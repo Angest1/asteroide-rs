@@ -104,3 +104,14 @@ fn prefs_store_recovers_safely_from_corrupt_file() {
     assert_eq!(reloaded.last_mode, LaunchMode::Radar);
     assert_eq!(reloaded.radar_retention_days, 14);
 }
+
+#[test]
+fn read_json_bounded_handles_windows_utf8_bom() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("bom.json");
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend_from_slice(br#"{"version":1,"lastMode":"radar"}"#);
+    std::fs::write(&path, bytes).unwrap();
+    let prefs: AppPrefs = asteroide_store::fs_atomic::read_json_bounded(&path, 4096).unwrap();
+    assert_eq!(prefs.last_mode, LaunchMode::Radar);
+}

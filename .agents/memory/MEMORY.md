@@ -3,7 +3,7 @@
 > Thin index (`<= 150` lines). Keep only 1-line links to `topics/*.md`. Protocol: `.agents/skills/memory-protocol/SKILL.md`.
 
 ## Architecture
-<!-- Add 1-line Markdown links to topics/*.md (e.g. topics/example-architecture.md — Short 1-sentence summary). -->
+- [topics/architecture.md](topics/architecture.md) — Layered 10-crate Rust workspace, Tauri v2 + CLI dual binaries, UTF-8 BOM resilience, and passive 6-provider Radar invariants.
 
 ## Gotchas
 <!-- Add 1-line Markdown links to topics/*.md (e.g. topics/example-gotcha.md — Short 1-sentence summary). -->

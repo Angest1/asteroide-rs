@@ -1,0 +1,46 @@
+# AsteroIDE Rust (`asteroide-rs`)
+
+> **Local Multi-Agent SWE Orchestrator + Passive Live Multi-Provider Agent Telemetry Radar**, refactored in Rust + Tauri v2 with `pingelo-skills` compliance built in.
+
+## Executables (Ready to Use)
+
+After `cargo build --release --workspace` (or inside `dist-release/`):
+
+| Binary | Role | Usage |
+|---|---|---|
+| **`asteroide.exe`** | Native Windows Desktop App (Tauri v2 / WebView2, no console window) | Double-click to open (remembers last mode), or `asteroide.exe --mode radar` / `asteroide.exe --mode orchestrator` |
+| **`asteroide-cli.exe`** | Console CLI & clean stdio MCP / headless server | `asteroide-cli.exe mcp`, `asteroide-cli.exe radar`, `asteroide-cli.exe ui`, `asteroide-cli.exe status`, `asteroide-cli.exe radar-snapshot`, `asteroide-cli.exe permission-bridge` |
+
+## Live Multi-Provider Radar Mode (Zero-Orchestrator)
+
+Open **Radar en Vivo** from the top bar (`Ctrl+Shift+G`) or launch directly with `asteroide.exe --mode radar` (or `asteroide-cli.exe radar`).
+
+- **Observes all 6 local AI agent providers passively (strictly read-only, zero credential reads)**:
+  - **Claude Code** (`~/.claude/projects/*/*.jsonl`)
+  - **Codex** (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`)
+  - **Antigravity / Gemini** (`~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`)
+  - **GitHub Copilot CLI** (`~/.copilot/session-state/*/events.jsonl` + `workspace.yaml`)
+  - **Cursor** (`~/.cursor/projects/*/agent-transcripts/*/*.jsonl`)
+  - **OpenCode** (`~/.local/share/opencode/opencode.db` opened `SQLITE_OPEN_READ_ONLY` + `storage/session_diff/*.json`)
+  - Plus live **AsteroIDE Orchestrator** runs.
+- **Interactive Telemetry Graph**: Workspaces → Agent Sessions (provider color/emblem, active pulse, inferred phase: `THINKING`, `EXPLORING`, `PLANNING`, `EDITING`, `RUNNING`, `REVIEWING`, `IDLE`) → Touched Files & Executed Commands, with animated action edges (`Read`, `Edit`/`Write`, `Command`, `Collision`).
+- **Multi-Agent File Collision Detection**: Alerts immediately when 2+ sessions mutate the same file within the conflict window.
+- **Redacted SQLite History (`%LOCALAPPDATA%\AsteroIDE\radar.db`)**: WAL mode, `foreign_keys = ON`, secret redaction before insert, 30-day automatic retention pruning, and manual clear with explicit confirmation.
+
+## Architecture & Security Invariants
+
+- Layered Cargo workspace: `asteroide-domain` ← `asteroide-store`, `asteroide-adapters`, `asteroide-workspace` ← `asteroide-orchestrator`, `asteroide-radar` ← `asteroide-server`, `asteroide-mcp`, `asteroide-cli`, `asteroide-desktop`.
+- `unsafe_code = "forbid"` workspace-wide; `serde_json/arbitrary_precision` disabled.
+- Loopback-only HTTP (`127.0.0.1`) with per-launch 256-bit Bearer token inside Tauri v2, strict CSP, and 4 narrow typed IPC commands (`get_runtime_bootstrap`, `pick_workspace_folder`, `set_last_mode`, `open_external_url`).
+- Executable allowlist + `shell: false` for every native harness, Git operation, and check command; strict path containment; append-only SHA-256 hash-linked `audit.jsonl`.
+
+## Verification Commands
+
+```powershell
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --release --workspace
+node .agents/hooks/audit-rules.mjs --all
+node E:\Proyectos\pingelo-skills\.agents\install.mjs E:\Proyectos\asteroide-rs --check
+```

@@ -63,7 +63,8 @@ pub fn read_json_bounded<T: serde::de::DeserializeOwned>(
         )));
     }
     let bytes = fs::read(path)?;
-    Ok(serde_json::from_slice(&bytes)?)
+    let slice = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+    Ok(serde_json::from_slice(slice)?)
 }
 
 use crate::error::StoreError;
