@@ -130,9 +130,11 @@ export class RadarGraphCanvas {
     this.camStart = { x: 0, y: 0 };
 
     this.visible = false;
-    // The still part is painted apart and reused; each frame only adds what moves.
+    // The still part is painted apart in two layers (edges under motion, cards over motion).
     this.scene = document.createElement('canvas');
     this.sceneCtx = this.scene.getContext('2d');
+    this.cardsScene = document.createElement('canvas');
+    this.cardsCtx = this.cardsScene.getContext('2d');
     this.sceneKey = '';
     this.version = 0;
     this.loop = createLoop((now, dt) => this.frameStep(now, dt), () => this.visible);
@@ -524,8 +526,11 @@ export class RadarGraphCanvas {
       if (this.scene.width !== width || this.scene.height !== height) {
         this.scene.width = width;
         this.scene.height = height;
+        this.cardsScene.width = width;
+        this.cardsScene.height = height;
       }
-      this.paintScene(this.sceneCtx, rect, pal);
+      this.paintEdgesScene(this.sceneCtx, rect, pal);
+      this.paintCardsScene(this.cardsCtx, rect, pal);
     }
 
     ctx.save();
@@ -533,7 +538,15 @@ export class RadarGraphCanvas {
     ctx.clearRect(0, 0, width, height);
     ctx.drawImage(this.scene, 0, 0);
     ctx.restore();
-    if (!this.reducedMotion) this.paintMotion(ctx, now, pal);
+
+    if (!this.reducedMotion) this.paintEdgeMotion(ctx, now, pal);
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.cardsScene, 0, 0);
+    ctx.restore();
+
+    if (!this.reducedMotion) this.paintNodeMotion(ctx, now, pal);
   }
 
   /** Ends and control points of the curve of an edge, or null when it is not drawn. */
@@ -554,7 +567,7 @@ export class RadarGraphCanvas {
     return { ax, ay: a.y, bx, by: b.y, midX, alpha };
   }
 
-  paintScene(ctx, rect, pal) {
+  paintEdgesScene(ctx, rect, pal) {
     const dpr = this.canvas.width / rect.width;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // No fill: the glow of the stage shows behind the graph.
@@ -573,7 +586,6 @@ export class RadarGraphCanvas {
     }
 
     const focusId = this.hoveredId || this.selectedId;
-    const connected = this.connectedNodeIds(focusId);
 
     ctx.save();
     ctx.translate(this.cam.x, this.cam.y);
@@ -605,7 +617,7 @@ export class RadarGraphCanvas {
 
     const maxWeight = Math.max(1, ...this.edges.map((e) => e.weight || 1));
 
-    // 1. Weighted Bezier synapses
+    // 1. Weighted Bezier synapses (strictly below cards)
     for (const edge of this.edges) {
       const c = this.edgeCurve(edge);
       if (!c) continue;
@@ -651,7 +663,22 @@ export class RadarGraphCanvas {
       ctx.restore();
     }
 
-    // 2. Cards
+    ctx.restore();
+  }
+
+  paintCardsScene(ctx, rect, pal) {
+    const dpr = this.canvas.width / rect.width;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+
+    const focusId = this.hoveredId || this.selectedId;
+    const connected = this.connectedNodeIds(focusId);
+
+    ctx.save();
+    ctx.translate(this.cam.x, this.cam.y);
+    ctx.scale(this.cam.zoom, this.cam.zoom);
+
+    // 2. Cards (always above edges and edge comets)
     for (const item of this.pool.values()) {
       if (item.opacity <= 0.02) continue;
       const node = item.data;
@@ -670,18 +697,46 @@ export class RadarGraphCanvas {
       ctx.restore();
     }
 
+    // 3. Discrete connection ports on card borders
+    for (const edge of this.edges) {
+      const c = this.edgeCurve(edge);
+      if (!c) continue;
+      const isFocus = focusId && (edge.source === focusId || edge.target === focusId);
+      const dimmed = focusId && !isFocus;
+      const color = edgeColor(edge.kind, pal);
+      const portAlpha = c.alpha * (dimmed ? 0.2 : isFocus || edge.active || edge.kind === 'collision' ? 0.92 : 0.48);
+      const r = isFocus || edge.kind === 'collision' ? 3 : 2.3;
+
+      ctx.save();
+      ctx.globalAlpha = portAlpha;
+      ctx.fillStyle = color;
+      ctx.strokeStyle = pal.surfaceRaised;
+      ctx.lineWidth = 1.2;
+
+      ctx.beginPath();
+      ctx.arc(c.ax, c.ay, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(c.bx, c.by, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
-  /** What moves on top of the scene: impulses, spinners and the beat of a new action. */
-  paintMotion(ctx, now, pal) {
+  /** Directional comet trails along active edges, rendered strictly beneath cards. */
+  paintEdgeMotion(ctx, now, pal) {
     const focusId = this.hoveredId || this.selectedId;
-    const connected = this.connectedNodeIds(focusId);
     const maxWeight = Math.max(1, ...this.edges.map((e) => e.weight || 1));
 
     ctx.save();
     ctx.translate(this.cam.x, this.cam.y);
     ctx.scale(this.cam.zoom, this.cam.zoom);
+    ctx.lineCap = 'round';
 
     for (const edge of this.edges) {
       if (!edge.active && edge.kind !== 'collision') continue;
@@ -690,17 +745,64 @@ export class RadarGraphCanvas {
       if (!c) continue;
       const weightRatio = Math.min(1, (edge.weight || 1) / maxWeight);
       const count = Math.min(3, Math.max(1, Math.ceil(weightRatio * 2.5)));
-      const speedMs = edge.kind === 'collision' ? 950 : Math.max(900, 1700 - weightRatio * 600);
-      ctx.globalAlpha = c.alpha * 0.95;
-      ctx.fillStyle = edgeColor(edge.kind, pal);
+      const speedMs = edge.kind === 'collision' ? 950 : Math.max(950, 1750 - weightRatio * 600);
+      const color = edgeColor(edge.kind, pal);
+      const headR = edge.kind === 'collision' ? 3.2 : 2.1 + weightRatio * 0.9;
+      const tailSpan = 0.075;
+
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+
       for (let k = 0; k < count; k += 1) {
         const t = ((now / speedMs) + (k / count) + (edge.id.length * 0.13)) % 1;
-        const pt = evalBezier(c.ax, c.ay, c.midX, c.ay, c.midX, c.by, c.bx, c.by, t);
+        const edgeFade = Math.min(1, t / 0.12) * Math.min(1, (1 - t) / 0.12);
+        if (edgeFade <= 0.02) continue;
+
+        const p0 = evalBezier(c.ax, c.ay, c.midX, c.ay, c.midX, c.by, c.bx, c.by, t);
+        const p1 = evalBezier(c.ax, c.ay, c.midX, c.ay, c.midX, c.by, c.bx, c.by, Math.max(0, t - tailSpan * 0.45));
+        const p2 = evalBezier(c.ax, c.ay, c.midX, c.ay, c.midX, c.by, c.bx, c.by, Math.max(0, t - tailSpan));
+
+        // Soft outer tail
+        ctx.globalAlpha = c.alpha * edgeFade * 0.28;
+        ctx.lineWidth = headR * 0.85;
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, edge.kind === 'collision' ? 4 : 2.6 + weightRatio * 1.2, 0, Math.PI * 2);
+        ctx.moveTo(p2.x, p2.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+
+        // Brighter inner tail
+        ctx.globalAlpha = c.alpha * edgeFade * 0.65;
+        ctx.lineWidth = headR * 1.45;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p0.x, p0.y);
+        ctx.stroke();
+
+        // Subtle halo around head (no shadowBlur)
+        ctx.globalAlpha = c.alpha * edgeFade * 0.22;
+        ctx.beginPath();
+        ctx.arc(p0.x, p0.y, headR * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp comet head
+        ctx.globalAlpha = c.alpha * edgeFade * 0.96;
+        ctx.beginPath();
+        ctx.arc(p0.x, p0.y, headR, 0, Math.PI * 2);
         ctx.fill();
       }
     }
+
+    ctx.restore();
+  }
+
+  /** Card-level motion rendered above cards: activity beats and running spinners. */
+  paintNodeMotion(ctx, now, pal) {
+    const focusId = this.hoveredId || this.selectedId;
+    const connected = this.connectedNodeIds(focusId);
+
+    ctx.save();
+    ctx.translate(this.cam.x, this.cam.y);
+    ctx.scale(this.cam.zoom, this.cam.zoom);
 
     for (const item of this.pool.values()) {
       if (item.opacity <= 0.02) continue;
@@ -833,6 +935,17 @@ export class RadarGraphCanvas {
     return toneColor(nodeAction({ ...node, background: isCmd && node.subtitle === 'background' }, this.ops.get(node.id)).tone, pal);
   }
 
+  fileDisplayParts(node) {
+    const raw = String(node.fullPath || node.label || '').replaceAll('\\', '/').replace(/\/+$/, '');
+    const parts = raw.split('/').filter(Boolean);
+    if (parts.length >= 2) {
+      const parent = parts[parts.length - 2];
+      const file = parts[parts.length - 1];
+      if (parent && !/^[a-zA-Z]:$/.test(parent)) return { parent, file };
+    }
+    return { parent: '', file: node.label || raw };
+  }
+
   drawLeafNode(ctx, node, pal, isSelected, isHovered) {
     const isCmd = node.kind === 'command';
     const ops = this.ops.get(node.id);
@@ -856,10 +969,41 @@ export class RadarGraphCanvas {
 
     const room = w - 54;
     ctx.textAlign = 'left';
-    ctx.fillStyle = pal.text;
-    ctx.font = `600 ${isCmd && node.detail ? 12 : 11.5}px ${isCmd && node.detail ? UI_FONT : MONO_FONT}`;
-    const name = isCmd ? fitText(ctx, nodeName(node), room) : fitMiddle(ctx, node.label, room);
-    ctx.fillText(name, x + 44, -3);
+    if (isCmd) {
+      ctx.fillStyle = pal.text;
+      ctx.font = `600 ${node.detail ? 12 : 11.5}px ${node.detail ? UI_FONT : MONO_FONT}`;
+      ctx.fillText(fitText(ctx, nodeName(node), room), x + 44, -3);
+    } else {
+      const { parent, file } = this.fileDisplayParts(node);
+      const fileFont = `600 11.5px ${MONO_FONT}`;
+      const dirFont = `500 9.5px ${MONO_FONT}`;
+      if (parent) {
+        ctx.font = fileFont;
+        const maxFileRoom = Math.min(room, Math.max(room * 0.58, ctx.measureText(file).width));
+        const shownFile = fitMiddle(ctx, file, maxFileRoom);
+        const fileW = ctx.measureText(shownFile).width;
+        const dirRoom = room - fileW - 2;
+        if (dirRoom >= 24) {
+          ctx.font = dirFont;
+          const slashW = ctx.measureText('/').width;
+          const shownParent = fitText(ctx, parent, Math.max(12, dirRoom - slashW));
+          const prefix = `${shownParent}/`;
+          const prefixW = ctx.measureText(prefix).width;
+          ctx.fillStyle = pal.muted;
+          ctx.fillText(prefix, x + 44, -3);
+          ctx.font = fileFont;
+          ctx.fillStyle = pal.text;
+          ctx.fillText(shownFile, x + 44 + prefixW, -3);
+        } else {
+          ctx.fillStyle = pal.text;
+          ctx.fillText(fitMiddle(ctx, file, room), x + 44, -3);
+        }
+      } else {
+        ctx.fillStyle = pal.text;
+        ctx.font = fileFont;
+        ctx.fillText(fitMiddle(ctx, file, room), x + 44, -3);
+      }
+    }
 
     // A running call shows how long it has been running; the rest, how often and how long ago.
     const when = node.running ? elapsed(Date.now() - node.lastActivityMs) : ago(node.lastActivityMs);

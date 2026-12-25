@@ -186,6 +186,36 @@ export function pipSyncTheme(theme) {
   return tauriInvoke('pip_sync_theme', { theme });
 }
 
+export function remoteGetStatus() {
+  return tauriInvoke('remote_get_status', {});
+}
+
+export function remoteSetEnabled(enabled, port = null) {
+  return tauriInvoke('remote_set_enabled', { enabled: Boolean(enabled), port });
+}
+
+export function remoteUpdateConfig(patch) {
+  return tauriInvoke('remote_update_config', { patch });
+}
+
+export function remoteDetectTailscale() {
+  return tauriInvoke('remote_detect_tailscale', {});
+}
+
+export function remoteGeneratePairingQr(allowLoopbackFallback = false) {
+  return tauriInvoke('remote_generate_pairing_qr', {
+    allowLoopbackFallback: Boolean(allowLoopbackFallback),
+  });
+}
+
+export function remoteRevokeSession(sessionId) {
+  return tauriInvoke('remote_revoke_session', { sessionId });
+}
+
+export function remoteRevokeAllSessions() {
+  return tauriInvoke('remote_revoke_all_sessions', {});
+}
+
 export async function openExternalUrl(url) {
   const invoked = tauriInvoke('open_external_url', { url });
   if (invoked) return invoked;

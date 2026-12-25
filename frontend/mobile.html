@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0D0E15">
+  <meta name="description" content="AsteroIDE — Radar remoto de agentes en solo lectura">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="AsteroIDE">
+  <title>AsteroIDE — Radar remoto</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/base.css">
+  <link rel="stylesheet" href="/styles/mobile.css">
+  <link rel="stylesheet" href="/styles/mobile-chat.css">
+  <script type="module" src="/js/mobile/mobile-app.js"></script>
+</head>
+
+<body class="m-body">
+  <div id="m-shell" class="m-shell">
+    <header class="m-topbar">
+      <div class="m-brand">
+        <img src="/icon.svg" alt="AsteroIDE" width="24" height="24">
+        <span class="m-brand-title">AsteroIDE</span>
+      </div>
+      <div id="m-conn-status" class="m-conn" data-state="connecting" role="status" aria-live="polite">
+        <span id="m-conn-icon" class="m-conn-icon" aria-hidden="true"></span>
+        <span id="m-conn-label">Conectando…</span>
+      </div>
+      <div class="m-topbar-actions">
+        <button id="m-theme-btn" class="m-icon-btn" type="button" aria-label="Cambiar tema" title="Cambiar tema">
+          <svg class="m-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button id="m-logout-btn" class="m-icon-btn" type="button" aria-label="Cerrar sesión" title="Cerrar sesión">
+          <svg class="m-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="m-main" class="m-main">
+      <section id="m-revoked-view" class="m-state-screen scroll-mt-20 hidden" aria-label="Sesión revocada">
+        <div class="m-state-card">
+          <svg class="m-state-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <h1>Sesión cerrada o revocada</h1>
+          <p id="m-revoked-desc">Escanea un nuevo código QR desde los ajustes de Acceso Remoto en AsteroIDE escritorio para reconectar en solo lectura.</p>
+          <button id="m-retry-btn" class="m-primary-btn" type="button">Reintentar conexión</button>
+        </div>
+      </section>
+
+      <section id="m-view-radar" class="m-view scroll-mt-20" role="tabpanel" aria-labelledby="m-tab-radar">
+        <div id="m-radar-summary" class="m-summary-strip" aria-label="Resumen del radar"></div>
+        <div id="m-radar-list" class="m-radar-list"></div>
+      </section>
+
+      <section id="m-view-chat" class="m-view scroll-mt-20 hidden" role="tabpanel" aria-labelledby="m-tab-chat">
+        <div class="m-chat-filters" aria-label="Filtros del chat en vivo">
+          <div id="m-filter-providers" class="m-filter-row" role="group" aria-label="Filtrar por proveedor"></div>
+          <div id="m-filter-projects" class="m-filter-row" role="group" aria-label="Filtrar por proyecto"></div>
+        </div>
+        <div id="m-chat-stream" class="m-chat-stream" role="log" aria-live="polite"></div>
+        <button id="m-chat-jump" class="m-jump-btn hidden" type="button">
+          <svg class="m-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <polyline points="19 12 12 19 5 12"></polyline>
+          </svg>
+          <span>Nuevos mensajes</span>
+        </button>
+      </section>
+    </main>
+
+    <nav class="m-bottom-nav" role="tablist" aria-label="Navegación móvil">
+      <button id="m-tab-radar" class="m-nav-btn active" type="button" role="tab" aria-selected="true" aria-controls="m-view-radar" data-tab="radar">
+        <svg class="m-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <circle cx="12" cy="12" r="4"></circle>
+          <line x1="12" y1="12" x2="18.5" y2="5.5"></line>
+        </svg>
+        <span>Radar</span>
+      </button>
+      <button id="m-tab-chat" class="m-nav-btn" type="button" role="tab" aria-selected="false" aria-controls="m-view-chat" data-tab="chat">
+        <svg class="m-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span>Chat en vivo</span>
+      </button>
+    </nav>
+  </div>
+</body>
+
+</html>

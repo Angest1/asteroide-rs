@@ -1,0 +1,368 @@
+/* ==========================================================================
+   remote-panel.css — Desktop Remote Access Settings Modal (`D-027`..`D-031`)
+   Uses AsteroIDE semantic tokens from tokens.css with compositor-only motion.
+   ========================================================================== */
+
+.remote-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  background: var(--sidebar);
+  color: var(--text);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.remote-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: remote-modal-in var(--dur-2) var(--ease-out);
+}
+
+.remote-dialog::backdrop {
+  background: rgba(5, 7, 13, 0.65);
+  backdrop-filter: blur(4px);
+}
+
+@keyframes remote-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.remote-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.remote-dialog-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.remote-dialog-sub {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.remote-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.remote-close-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.remote-dialog-body {
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.remote-card {
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.remote-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.remote-section-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.remote-pill {
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  color: var(--muted);
+}
+
+.remote-pill[data-active="true"],
+.remote-pill[data-tone="ok"] {
+  color: var(--diff-add);
+}
+
+.remote-pill[data-tone="warn"],
+.remote-pill[data-tone="pending"] {
+  color: var(--amber-500);
+}
+
+/* Switch */
+.remote-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.remote-switch input {
+  width: 42px;
+  height: 24px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Form controls */
+.remote-form-grid {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.remote-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.remote-ts-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.remote-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.remote-field label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-soft);
+}
+
+.remote-input {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+.remote-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.remote-cmd-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+}
+
+.remote-cmd-box code {
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--text-soft);
+  overflow-x: auto;
+}
+
+.remote-detail {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.remote-error {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--diff-del);
+}
+
+/* Buttons */
+.remote-btn-primary,
+.remote-btn-subtle,
+.remote-btn-danger {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
+}
+
+.remote-btn-primary {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.remote-btn-primary:disabled,
+.remote-btn-subtle:disabled,
+.remote-btn-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.remote-btn-subtle {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.remote-btn-subtle:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.remote-btn-subtle.is-copied {
+  color: var(--diff-add);
+  transform: scale(0.97);
+}
+
+.remote-btn-danger {
+  background: var(--diff-del-bg);
+  color: var(--diff-del);
+}
+
+/* QR stage */
+.remote-qr-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  text-align: center;
+}
+
+.remote-qr-box {
+  background: #ffffff;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  line-height: 0;
+}
+
+.remote-qr-countdown {
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-strong);
+}
+
+.remote-qr-countdown[data-expired="true"] {
+  color: var(--diff-del);
+}
+
+.remote-qr-origin {
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  font-size: 0.76rem;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.remote-loopback-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* Sessions list */
+.remote-sessions-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.remote-session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.remote-session-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.remote-session-ua {
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.remote-session-time {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.remote-empty {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.radar-chip-remote.active {
+  color: var(--diff-add);
+  border-color: var(--diff-add);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .remote-dialog[open] {
+    animation: none;
+  }
+  .remote-btn-primary,
+  .remote-btn-subtle,
+  .remote-btn-danger {
+    transition: none;
+  }
+}

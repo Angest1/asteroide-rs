@@ -80,6 +80,77 @@ impl PipPrefs {
     }
 }
 
+pub const DEFAULT_REMOTE_PORT: u16 = 43110;
+
+/// Persistent Remote Access preferences (`D-027`).
+/// Runtime enablement is intentionally NOT stored so the server always starts disabled on launch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemotePrefs {
+    /// Local loopback (`127.0.0.1`) port in `1024..=65535`. Defaults to `43110`.
+    #[serde(default = "default_remote_port")]
+    pub port: u16,
+    /// Optional user-supplied HTTPS base URL (e.g. `https://my-pc.tailnet.ts.net`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_base_url: Option<String>,
+}
+
+fn default_remote_port() -> u16 {
+    DEFAULT_REMOTE_PORT
+}
+
+impl Default for RemotePrefs {
+    fn default() -> Self {
+        Self {
+            port: DEFAULT_REMOTE_PORT,
+            custom_base_url: None,
+        }
+    }
+}
+
+impl RemotePrefs {
+    pub fn sanitized(mut self) -> Self {
+        if self.port < 1024 {
+            self.port = DEFAULT_REMOTE_PORT;
+        }
+        self.custom_base_url = self
+            .custom_base_url
+            .as_deref()
+            .and_then(sanitize_custom_https_url);
+        self
+    }
+}
+
+fn sanitize_custom_https_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() || trimmed.len() > 256 || trimmed.contains('\0') {
+        return None;
+    }
+    let with_scheme = if trimmed.starts_with("https://") {
+        trimmed.to_string()
+    } else if !trimmed.contains("://") {
+        format!("https://{trimmed}")
+    } else {
+        return None;
+    };
+    let rest = with_scheme.strip_prefix("https://")?;
+    if rest.is_empty()
+        || rest.contains('@')
+        || rest.contains('?')
+        || rest.contains('#')
+        || rest.contains('\\')
+        || rest.contains("..")
+        || rest.chars().any(char::is_whitespace)
+    {
+        return None;
+    }
+    let host_port = rest.split('/').next().unwrap_or("");
+    if host_port.is_empty() || host_port.starts_with('.') || host_port.starts_with(':') {
+        return None;
+    }
+    Some(with_scheme)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppPrefs {
@@ -93,6 +164,8 @@ pub struct AppPrefs {
     pub disabled_providers: Vec<String>,
     #[serde(default)]
     pub pip: PipPrefs,
+    #[serde(default)]
+    pub remote: RemotePrefs,
 }
 
 fn default_retention() -> u32 {
@@ -108,6 +181,7 @@ impl Default for AppPrefs {
             watched_workspaces: Vec::new(),
             disabled_providers: Vec::new(),
             pip: PipPrefs::default(),
+            remote: RemotePrefs::default(),
         }
     }
 }
@@ -145,6 +219,7 @@ impl PrefsStore {
         match read_json_bounded::<AppPrefs>(&self.path, 256 * 1024) {
             Ok(mut prefs) if prefs.version == 1 => {
                 prefs.pip = prefs.pip.sanitized();
+                prefs.remote = prefs.remote.sanitized();
                 prefs
             }
             _ => AppPrefs::default(),
@@ -154,6 +229,7 @@ impl PrefsStore {
     pub fn save(&self, prefs: &AppPrefs) -> StoreResult<()> {
         let mut clean = prefs.clone();
         clean.pip = clean.pip.sanitized();
+        clean.remote = clean.remote.sanitized();
         write_json_atomic(&self.path, &clean)
     }
 }
@@ -221,5 +297,35 @@ mod tests {
         let loaded = PrefsStore::new(path).load_or_default();
         assert!(loaded.pip.geometry.is_none());
         assert!(loaded.pip.geometry_v2);
+    }
+
+    #[test]
+    fn remote_prefs_default_sanitizes_port_and_https_url_without_persisting_enabled() {
+        let dir = TempDir::new().unwrap();
+        let store = PrefsStore::new(dir.path().join("prefs.json"));
+        let prefs = AppPrefs {
+            remote: RemotePrefs {
+                port: 80, // privileged port -> falls back to 43110
+                custom_base_url: Some("my-pc.tailnet.ts.net/".into()),
+            },
+            ..Default::default()
+        };
+        store.save(&prefs).unwrap();
+        let raw = std::fs::read_to_string(store.path()).unwrap();
+        assert!(!raw.contains("enabled"));
+        let loaded = store.load_or_default();
+        assert_eq!(loaded.remote.port, DEFAULT_REMOTE_PORT);
+        assert_eq!(
+            loaded.remote.custom_base_url.as_deref(),
+            Some("https://my-pc.tailnet.ts.net")
+        );
+
+        let insecure = RemotePrefs {
+            port: 43120,
+            custom_base_url: Some("http://insecure.example.com".into()),
+        }
+        .sanitized();
+        assert_eq!(insecure.port, 43120);
+        assert!(insecure.custom_base_url.is_none());
     }
 }

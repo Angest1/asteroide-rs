@@ -6,6 +6,14 @@ use rust_embed::Embed;
 #[folder = "../../frontend/"]
 struct FrontendAssets;
 
+pub(crate) fn get_embedded_asset(path: &str) -> Option<Vec<u8>> {
+    FrontendAssets::get(path).map(|a| a.data.into_owned())
+}
+
+pub(crate) fn mime_for_asset(path: &str) -> &'static str {
+    mime_for_path(path)
+}
+
 pub async fn serve_embedded(uri: Uri) -> Response {
     let raw_path = uri.path().trim_start_matches('/');
     let path = if raw_path.is_empty() || raw_path == "radar" || raw_path == "observer" {

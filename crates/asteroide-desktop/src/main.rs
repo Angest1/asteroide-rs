@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod pip_manager;
+mod remote_commands;
+mod remote_manager;
 
 use asteroide_domain::radar::RadarConfig;
 use asteroide_orchestrator::Orchestrator;
@@ -12,6 +14,7 @@ use clap::Parser;
 use pip_manager::snapshot::{build_pip_snapshot, PipSnapshot};
 use pip_manager::state_machine::PipEvent;
 use pip_manager::{PipManager, PipStatusPayload, MAIN_WINDOW_LABEL};
+use remote_manager::RemoteManager;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -43,13 +46,14 @@ struct RuntimeBootstrap {
     app_version: String,
 }
 
-struct DesktopRuntime {
+pub(crate) struct DesktopRuntime {
     bootstrap: RuntimeBootstrap,
     prefs_store: PrefsStore,
     cancel: CancellationToken,
     radar: Arc<RadarService>,
     feed: Arc<FeedService>,
     pip: Arc<PipManager>,
+    pub(crate) remote: Arc<RemoteManager>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -288,6 +292,12 @@ fn main() {
         });
 
     let pip = PipManager::new(PrefsStore::new(prefs_store.path().to_path_buf()));
+    let remote = RemoteManager::new(
+        PrefsStore::new(prefs_store.path().to_path_buf()),
+        radar.clone(),
+        feed.clone(),
+        rt.handle().clone(),
+    );
 
     let runtime_state = DesktopRuntime {
         bootstrap: RuntimeBootstrap {
@@ -301,6 +311,7 @@ fn main() {
         radar: radar.clone(),
         feed: feed.clone(),
         pip: pip.clone(),
+        remote: remote.clone(),
     };
 
     // Purge any stale WebView2 HTTP/ServiceWorker cache from earlier builds while preserving
@@ -327,13 +338,21 @@ fn main() {
             pip_dismiss,
             pip_set_hovered,
             pip_update_prefs,
-            pip_sync_theme
+            pip_sync_theme,
+            remote_commands::remote_get_status,
+            remote_commands::remote_set_enabled,
+            remote_commands::remote_update_config,
+            remote_commands::remote_detect_tailscale,
+            remote_commands::remote_generate_pairing_qr,
+            remote_commands::remote_revoke_session,
+            remote_commands::remote_revoke_all_sessions
         ])
         .on_window_event(|window, event| {
             let state = window.state::<DesktopRuntime>();
             state.pip.handle_window_event(window, event);
             if window.label() == MAIN_WINDOW_LABEL {
                 if let WindowEvent::CloseRequested { .. } = event {
+                    state.remote.shutdown();
                     state.cancel.cancel();
                     state.feed.shutdown();
                     state.radar.shutdown();
@@ -345,7 +364,8 @@ fn main() {
         eprintln!("AsteroIDE desktop runtime error: {err}");
     }
 
-    // Clean shutdown (`D-009`): stop background server and Radar watchers before exiting.
+    // Clean shutdown (`D-009`): stop remote server, background server, and Radar watchers before exiting.
+    remote.shutdown();
     cancel.cancel();
     feed.shutdown();
     radar.shutdown();

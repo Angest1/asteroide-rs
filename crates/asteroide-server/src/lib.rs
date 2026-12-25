@@ -1,8 +1,15 @@
 //! Loopback-only (`127.0.0.1`) Axum HTTP + SSE server for AsteroIDE Orchestrator and Live Radar.
 
 pub mod feed_routes;
+pub mod remote_assets;
+pub mod remote_auth;
+mod remote_auth_helpers;
+pub mod remote_sanitize;
+pub mod remote_server;
+mod remote_ws;
 pub mod routes;
 pub mod static_assets;
+pub mod tailscale_bridge;
 
 use asteroide_orchestrator::Orchestrator;
 use asteroide_radar::feed::FeedService;

@@ -34,9 +34,13 @@ import { initTooltips } from './js/tooltip.js';
 import { initRadarMode } from './js/radar/radar-view.js';
 import { initFullscreen } from './js/fullscreen.js';
 import { buildPipMenuItems, initPipControls, syncPipTheme } from './js/pip-controls.js';
+import { buildRemoteMenuItems, initRemoteControls } from './js/remote-controls.js';
 
-if (new URLSearchParams(window.location.search).get('view') === 'pip') {
+const viewParam = new URLSearchParams(window.location.search).get('view');
+if (viewParam === 'pip') {
   window.location.replace('/pip.html?view=pip');
+} else if (viewParam === 'mobile') {
+  window.location.replace('/mobile.html?view=mobile');
 }
 
 try { S.composerModels = JSON.parse(safeStorage('get', 'swe-models') || '{}') || {}; } catch { S.composerModels = {}; }
@@ -262,6 +266,7 @@ S.APP_MENU_ITEMS = [
     set: (on) => post('/api/config/correction-loop', { reviewerKeepsSession: on }),
   },
   ...buildPipMenuItems(),
+  ...buildRemoteMenuItems(),
   { separator: true },
   {
     id: 'reset-prefs', label: 'Restablecer preferencias', icon: 'undo',
@@ -1383,6 +1388,7 @@ initTooltips();
 initRadarMode();
 initFullscreen();
 initPipControls({ onChange: () => { if (!S.appMenu.classList.contains('hidden')) buildAppMenu(); } });
+initRemoteControls({ onChange: () => { if (!S.appMenu.classList.contains('hidden')) buildAppMenu(); } });
 
 S.restoredSession = readReloadSession();
 

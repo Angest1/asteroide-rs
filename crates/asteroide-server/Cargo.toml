@@ -14,11 +14,15 @@ asteroide-radar = { path = "../asteroide-radar" }
 asteroide-store = { path = "../asteroide-store" }
 asteroide-workspace = { path = "../asteroide-workspace" }
 axum.workspace = true
+chrono.workspace = true
+dirs.workspace = true
 futures.workspace = true
+qrcode.workspace = true
 rand.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 tokio-util.workspace = true
