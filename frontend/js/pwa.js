@@ -5,6 +5,27 @@ let deferredInstallPrompt = null;
 export function setupPwa(options = {}) {
   const { onNewChat, onSetDrawer, onShowNotice } = options;
 
+  const isDesktopWebView = Boolean(window.__TAURI_INTERNALS__)
+    || window.location.hostname === 'tauri.localhost'
+    || window.location.protocol === 'tauri:';
+
+  // In native Tauri desktop, assets are already bundled locally inside the binary.
+  // Never register a PWA Service Worker (it can pin stale HTML/JS across releases);
+  // actively unregister any legacy SW and purge CacheStorage instead.
+  if (isDesktopWebView) {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => {});
+    }
+    if ('caches' in window) {
+      caches.keys()
+        .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+        .catch(() => {});
+    }
+    return;
+  }
+
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js', { scope: '/' })

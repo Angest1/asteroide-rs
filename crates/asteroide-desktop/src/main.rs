@@ -107,6 +107,22 @@ fn open_external_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+fn purge_stale_webview_caches() {
+    #[cfg(windows)]
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        let profile = PathBuf::from(local_app_data)
+            .join("dev.asteroide.desktop")
+            .join("EBWebView")
+            .join("Default");
+        for sub in ["Service Worker", "Cache", "Code Cache"] {
+            let target = profile.join(sub);
+            if target.exists() {
+                let _ = std::fs::remove_dir_all(&target);
+            }
+        }
+    }
+}
+
 fn resolve_app_root(cli_root: Option<PathBuf>) -> PathBuf {
     if let Some(root) = cli_root.filter(|p| p.is_dir()) {
         return root;
@@ -187,6 +203,10 @@ fn main() {
         cancel: cancel.clone(),
         radar: radar.clone(),
     };
+
+    // Purge any stale WebView2 HTTP/ServiceWorker cache from earlier builds while preserving
+    // localStorage preferences so bundled frontend updates always render immediately.
+    purge_stale_webview_caches();
 
     let builder = tauri::Builder::default()
         .manage(runtime_state)

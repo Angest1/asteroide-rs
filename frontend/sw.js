@@ -1,5 +1,5 @@
-// Service Worker for AsteroIDE PWA
-const CACHE_NAME = 'asteroide-shell-v1';
+// Service Worker for AsteroIDE PWA (Web mode only; disabled in Tauri Desktop)
+const CACHE_NAME = 'asteroide-shell-v2';
 const ASSETS = [
   '/',
   '/index.html',
