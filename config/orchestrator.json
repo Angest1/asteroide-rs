@@ -1,0 +1,474 @@
+﻿{
+    "version":  1,
+    "workspaceRoot":  ".",
+    "consensus":  {
+                      "maxRounds":  2
+                  },
+    "limits":  {
+                   "agentTimeoutMs":  0,
+                   "maxOutputBytes":  4000000,
+                   "idleTimeoutMs":  0
+               },
+    "sandbox":  {
+                    "networkAccess":  false
+                },
+    "autoResume":  true,
+    "agents":  {
+                   "claude":  {
+                                  "enabled":  true,
+                                  "executable":  "claude",
+                                  "integration":  "cli",
+                                  "autoApprove":  true
+                              },
+                   "codex":  {
+                                 "enabled":  true,
+                                 "executable":  "codex",
+                                 "integration":  "app-server",
+                                 "autoApprove":  true
+                             },
+                   "gemini":  {
+                                  "enabled":  true,
+                                  "executable":  "gemini",
+                                  "integration":  "cli",
+                                  "autoApprove":  true
+                              },
+                   "opencode":  {
+                                    "enabled":  true,
+                                    "executable":  "opencode",
+                                    "integration":  "cli",
+                                    "autoApprove":  true
+                                },
+                   "cursor":  {
+                                  "enabled":  true,
+                                  "executable":  "cursor",
+                                  "integration":  "cli",
+                                  "autoApprove":  true
+                              },
+                   "copilot":  {
+                                   "enabled":  true,
+                                   "executable":  "copilot",
+                                   "integration":  "cli",
+                                   "autoApprove":  true
+                               }
+               },
+    "profiles":  {
+                     "copilot":  {
+                                     "agent":  "copilot",
+                                     "model":  null,
+                                     "enabled":  true,
+                                     "label":  "GitHub Copilot"
+                                 },
+                     "claude-planner":  {
+                                            "agent":  "claude",
+                                            "model":  "claude-opus-5-5",
+                                            "effort":  "high",
+                                            "enabled":  true,
+                                            "label":  "Claude planner"
+                                        },
+                     "claude-critic":  {
+                                           "agent":  "claude",
+                                           "model":  "claude-haiku-5-5",
+                                           "effort":  "medium",
+                                           "enabled":  true,
+                                           "label":  "Claude critic"
+                                       },
+                     "claude-reconciler":  {
+                                               "agent":  "claude",
+                                               "model":  "claude-sonnet-5-5",
+                                               "effort":  "medium",
+                                               "enabled":  true,
+                                               "label":  "Claude reconciler"
+                                           },
+                     "claude-implementer":  {
+                                                "agent":  "claude",
+                                                "model":  "claude-sonnet-5-5",
+                                                "effort":  "high",
+                                                "enabled":  true,
+                                                "label":  "Claude implementer"
+                                            },
+                     "claude-reviewer":  {
+                                             "agent":  "claude",
+                                             "model":  "claude-haiku-5-5",
+                                             "effort":  "high",
+                                             "enabled":  true,
+                                             "label":  "Claude reviewer"
+                                         },
+                     "claude-security":  {
+                                             "agent":  "claude",
+                                             "model":  "claude-sonnet-5-5",
+                                             "effort":  "medium",
+                                             "enabled":  true,
+                                             "label":  "Claude security"
+                                         },
+                     "gemini-planner":  {
+                                            "agent":  "gemini",
+                                            "model":  "gemini-3.8-flash-medium",
+                                            "enabled":  true,
+                                            "label":  "Gemini planner"
+                                        },
+                     "gemini-critic":  {
+                                           "agent":  "gemini",
+                                           "model":  "gemini-3.7-flash-high",
+                                           "enabled":  true,
+                                           "label":  "Gemini critic"
+                                       },
+                     "gemini-reconciler":  {
+                                               "agent":  "gemini",
+                                               "model":  "gemini-4-argon-high",
+                                               "enabled":  true,
+                                               "label":  "Gemini reconciler"
+                                           },
+                     "gemini-implementer":  {
+                                                "agent":  "gemini",
+                                                "model":  "gemini-3.8-flash-high",
+                                                "enabled":  true,
+                                                "label":  "Gemini implementer"
+                                            },
+                     "gemini-reviewer":  {
+                                             "agent":  "gemini",
+                                             "model":  "gemini-3.7-flash-high",
+                                             "enabled":  true,
+                                             "label":  "Gemini reviewer"
+                                         },
+                     "gemini-security":  {
+                                             "agent":  "gemini",
+                                             "model":  "gemini-3.8-flash-medium",
+                                             "enabled":  true,
+                                             "label":  "Gemini security"
+                                         },
+                     "codex-planner":  {
+                                           "agent":  "codex",
+                                           "model":  null,
+                                           "enabled":  true,
+                                           "label":  "Codex planner"
+                                       },
+                     "codex-critic":  {
+                                          "agent":  "codex",
+                                          "model":  "gpt-6-luna",
+                                          "effort":  "xhigh",
+                                          "enabled":  true,
+                                          "label":  "Codex critic"
+                                      },
+                     "codex-reconciler":  {
+                                              "agent":  "codex",
+                                              "model":  null,
+                                              "enabled":  true,
+                                              "label":  "Codex reconciler"
+                                          },
+                     "codex-implementer":  {
+                                               "agent":  "codex",
+                                               "model":  null,
+                                               "enabled":  true,
+                                               "label":  "Codex implementer"
+                                           },
+                     "codex-reviewer":  {
+                                            "agent":  "codex",
+                                            "model":  "gpt-6-luna",
+                                            "effort":  "xhigh",
+                                            "enabled":  true,
+                                            "label":  "Codex reviewer"
+                                        },
+                     "codex-security":  {
+                                            "agent":  "codex",
+                                            "model":  "gpt-6-luna",
+                                            "effort":  "xhigh",
+                                            "enabled":  true,
+                                            "label":  "Codex security"
+                                        },
+                     "opencode":  {
+                                      "agent":  "opencode",
+                                      "model":  "deepseek/deepseek-flash",
+                                      "enabled":  true,
+                                      "label":  "OpenCode"
+                                  },
+                     "cursor":  {
+                                    "agent":  "cursor",
+                                    "model":  null,
+                                    "enabled":  true,
+                                    "label":  "Cursor"
+                                },
+                     "gemini-auditor":  {
+                                            "agent":  "gemini",
+                                            "model":  null,
+                                            "enabled":  true,
+                                            "label":  "Gemini auditor"
+                                        },
+                     "gemini-unit-tests":  {
+                                               "agent":  "gemini",
+                                               "model":  "gemini-3.7-flash-high",
+                                               "enabled":  true,
+                                               "label":  "Gemini pruebas unitarias"
+                                           },
+                     "gemini-debugger":  {
+                                             "agent":  "gemini",
+                                             "model":  "gemini-3.7-flash-medium",
+                                             "enabled":  true,
+                                             "label":  "Gemini debugger"
+                                         }
+                 },
+    "roleProfiles":  {
+                         "planner":  "opencode",
+                         "critic":  "codex-critic",
+                         "reconciler":  "gemini-reconciler",
+                         "implementer":  "gemini-implementer",
+                         "reviewer":  "codex-reviewer",
+                         "security":  "codex-security",
+                         "auditor":  "claude-planner",
+                         "unit_tests":  "opencode",
+                         "debugger":  "claude-planner"
+                     },
+    "roleModels":  {
+                       "auditor":  "claude-haiku-5-5",
+                       "debugger":  "claude-sonnet-5-5",
+                       "critic":  "gpt-6-luna",
+                       "unit_tests":  "deepseek/deepseek-flash",
+                       "reconciler":  "gemini-4-argon-high",
+                       "security":  "gpt-6-luna",
+                       "implementer":  "gemini-3.8-flash-high"
+                   },
+    "roleEfforts":  {
+                        "auditor":  "medium",
+                        "unit_tests":  "Max",
+                        "critic":  "xhigh",
+                        "reviewer":  "xhigh",
+                        "security":  "xhigh"
+                    },
+    "roleConfigs":  {
+                        "planner":  {
+                                        "generateArtifact":  true,
+                                        "emitsVerdict":  false
+                                    },
+                        "critic":  {
+                                       "generateArtifact":  true,
+                                       "emitsVerdict":  true
+                                   },
+                        "reconciler":  {
+                                           "generateArtifact":  true,
+                                           "emitsVerdict":  false
+                                       },
+                        "implementer":  {
+                                            "generateArtifact":  true,
+                                            "emitsVerdict":  false
+                                        },
+                        "reviewer":  {
+                                         "generateArtifact":  true,
+                                         "emitsVerdict":  true
+                                     },
+                        "security":  {
+                                         "generateArtifact":  true,
+                                         "emitsVerdict":  true
+                                     },
+                        "auditor":  {
+                                        "generateArtifact":  true,
+                                        "emitsVerdict":  true
+                                    },
+                        "unit_tests":  {
+                                           "generateArtifact":  true,
+                                           "emitsVerdict":  true
+                                       },
+                        "debugger":  {
+                                         "generateArtifact":  true,
+                                         "emitsVerdict":  false
+                                     }
+                    },
+    "pipeline":  [
+                     {
+                         "id":  "planning",
+                         "profile":  "opencode",
+                         "role":  "planner",
+                         "enabled":  true,
+                         "dependsOn":  [
+
+                                       ],
+                         "gate":  {
+                                      "human":  "optional",
+                                      "consensus":  "bypass",
+                                      "review":  "bypass"
+                                  },
+                         "parallelSafe":  false
+                     },
+                     {
+                         "id":  "critique",
+                         "profile":  "codex-critic",
+                         "role":  "critic",
+                         "enabled":  true,
+                         "dependsOn":  [
+                                           "planning"
+                                       ],
+                         "gate":  {
+                                      "human":  "optional",
+                                      "consensus":  "bypass",
+                                      "review":  "bypass"
+                                  },
+                         "parallelSafe":  false
+                     },
+                     {
+                         "id":  "consensus",
+                         "profile":  "gemini-reconciler",
+                         "role":  "reconciler",
+                         "enabled":  false,
+                         "dependsOn":  [
+                                           "critique"
+                                       ],
+                         "gate":  {
+                                      "human":  "optional",
+                                      "consensus":  "bypass",
+                                      "review":  "optional"
+                                  },
+                         "parallelSafe":  false
+                     },
+                     {
+                         "id":  "architecture-audit",
+                         "profile":  "claude-planner",
+                         "role":  "auditor",
+                         "enabled":  false,
+                         "dependsOn":  [
+                                           "consensus"
+                                       ],
+                         "gate":  {
+                                      "human":  "optional",
+                                      "consensus":  "bypass",
+                                      "review":  "optional"
+                                  },
+                         "parallelSafe":  false
+                     },
+                     {
+                         "id":  "implementation",
+                         "profile":  "gemini-implementer",
+                         "role":  "implementer",
+                         "enabled":  true,
+                         "dependsOn":  [
+                                           "architecture-audit"
+                                       ],
+                         "gate":  {
+                                      "human":  "optional",
+                                      "consensus":  "bypass",
+                                      "review":  "bypass"
+                                  },
+                         "parallelSafe":  false
+                     },
+                     {
+                         "id":  "unit-tests",
+                         "profile":  "opencode",
+                         "role":  "unit_tests",
+                         "enabled":  false,
+                         "dependsOn":  [
+                                           "implementation"
+                                       ],
+                         "gate":  {
+                                      "human":  "optional",
+                                      "consensus":  "bypass",
+                                      "review":  "optional"
+                                  },
+                         "parallelSafe":  false
+                     },
+                     {
+                         "id":  "debugger",
+                         "profile":  "claude-planner",
+                         "role":  "debugger",
+                         "enabled":  false,
+                         "dependsOn":  [
+                                           "unit-tests"
+                                       ],
+                         "gate":  {
+                                      "human":  "optional",
+                                      "consensus":  "bypass",
+                                      "review":  "bypass"
+                                  },
+                         "parallelSafe":  false,
+                         "when":  "on_red_checks"
+                     },
+                     {
+                         "id":  "final-review",
+                         "profile":  "codex-reviewer",
+                         "role":  "reviewer",
+                         "enabled":  true,
+                         "dependsOn":  [
+                                           "debugger"
+                                       ],
+                         "gate":  {
+                                      "human":  "optional",
+                                      "consensus":  "bypass",
+                                      "review":  "bypass"
+                                  },
+                         "parallelSafe":  true
+                     },
+                     {
+                         "id":  "security-review",
+                         "profile":  "codex-security",
+                         "role":  "security",
+                         "enabled":  true,
+                         "dependsOn":  [
+                                           "debugger"
+                                       ],
+                         "gate":  {
+                                      "human":  "optional",
+                                      "consensus":  "bypass",
+                                      "review":  "bypass"
+                                  },
+                         "parallelSafe":  true,
+                         "when":  "on_risk"
+                     }
+                 ],
+    "newChatDefaults":  {
+                            "gate":  {
+                                         "human":  "required",
+                                         "consensus":  "optional"
+                                     },
+                            "roleGates":  {
+                                              "planner":  {
+                                                              "human":  "bypass",
+                                                              "consensus":  "bypass"
+                                                          },
+                                              "critic":  {
+                                                             "human":  "bypass",
+                                                             "consensus":  "bypass"
+                                                         },
+                                              "reconciler":  {
+                                                                 "human":  "required",
+                                                                 "consensus":  "bypass"
+                                                             },
+                                              "implementer":  {
+                                                                  "human":  "bypass",
+                                                                  "consensus":  "bypass"
+                                                              },
+                                              "reviewer":  {
+                                                               "human":  "bypass",
+                                                               "consensus":  "bypass"
+                                                           },
+                                              "security":  {
+                                                               "human":  "bypass",
+                                                               "consensus":  "bypass"
+                                                           },
+                                              "auditor":  {
+                                                              "human":  "required",
+                                                              "consensus":  "bypass"
+                                                          },
+                                              "unit_tests":  {
+                                                                 "human":  "required",
+                                                                 "consensus":  "bypass"
+                                                             },
+                                              "debugger":  {
+                                                               "human":  "required",
+                                                               "consensus":  "bypass"
+                                                           }
+                                          },
+                            "autoApproveAll":  false
+                        },
+    "correctionLoop":  {
+                           "maxIterations":  10,
+                           "reviewerKeepsSession":  true
+                       },
+    "routing":  {
+                    "auto":  false
+                },
+    "planHandoff":  {
+                        "shareSession":  true,
+                        "reviewChangedOnly":  true
+                    },
+    "memory":  {
+                   "enabled":  true,
+                   "digestMaxChars":  1400,
+                   "fileMaxKb":  64
+               }
+}

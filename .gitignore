@@ -1,0 +1,17 @@
+.agents/.state/
+.agents/remediation/
+.agents/remediation-reports/
+.agents/.backup-migrate-*/
+.agents/.backup-force-*/
+.agents/local/HANDOFF.md
+.agents/local/MEMORY.local.md
+.agents/local/handoff-respaldos/
+.agents/local/scripts/
+target/
+dist-release/
+.orchestrator/
+*.db
+*.db-wal
+*.db-shm
+.pingelo-cache/
+.env
