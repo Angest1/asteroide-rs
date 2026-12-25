@@ -98,11 +98,14 @@ const FRAME_TOP = 96;
 const FRAME_BOTTOM = 60;
 
 export class RadarGraphCanvas {
-  constructor(canvas, { onSelectNode, onHoverNode }) {
+  constructor(canvas, { onSelectNode, onHoverNode, framePadding } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onSelectNode = onSelectNode;
     this.onHoverNode = onHoverNode;
+    this.padTop = framePadding?.top ?? FRAME_TOP;
+    this.padBottom = framePadding?.bottom ?? FRAME_BOTTOM;
+    this.padSide = framePadding?.side ?? 48;
 
     this.nodes = [];
     this.edges = [];
@@ -254,13 +257,13 @@ export class RadarGraphCanvas {
     const rect = canvasSize(this.canvas);
     if (!rect.width || !rect.height || !targets.size) return null;
     const box = this.boundsOf(targets);
-    const width = Math.max(120, rect.width - 48 - this.inset.left);
-    const height = Math.max(120, rect.height - FRAME_TOP - FRAME_BOTTOM - this.inset.bottom);
+    const width = Math.max(80, rect.width - this.padSide - this.inset.left);
+    const height = Math.max(60, rect.height - this.padTop - this.padBottom - this.inset.bottom);
     const zoom = Math.min(1.12, width / (box.maxX - box.minX), height / (box.maxY - box.minY));
     return {
       zoom,
       x: (rect.width + this.inset.left) / 2 - ((box.minX + box.maxX) / 2) * zoom,
-      y: FRAME_TOP + height / 2 - ((box.minY + box.maxY) / 2) * zoom,
+      y: this.padTop + height / 2 - ((box.minY + box.maxY) / 2) * zoom,
     };
   }
 

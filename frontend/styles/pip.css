@@ -1,0 +1,219 @@
+/* ============================================================================
+   pip.css — Native Picture-in-Picture Mini-HUD (Live Graph + Compact Feed)
+   Editorial, sober, zero clutter, full 3-theme token support (`DESIGN.md`).
+   ============================================================================ */
+
+body.pip-page {
+  min-width: 280px;
+  min-height: 150px;
+  background: var(--bg-deep);
+  color: var(--text);
+  overflow: hidden;
+  user-select: none;
+}
+
+.pip-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+/* Non-Windows CSS fallback for idle opacity (Windows uses native WS_EX_LAYERED alpha). */
+.pip-shell.is-css-dimmed:not(:hover):not(:focus-within) { opacity: var(--pip-idle-opacity, 0.85); }
+
+/* ---------- Header (draggable topbar) ---------- */
+.pip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 32px;
+  padding: 0 7px 0 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex: 0 0 auto;
+  cursor: grab;
+}
+.pip-header:active { cursor: grabbing; }
+
+.pip-summary { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
+.pip-status-icon { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex: 0 0 auto; color: var(--muted); }
+.pip-shell[data-status="working"] .pip-status-icon { color: var(--accent); }
+.pip-shell[data-status="waiting"] .pip-status-icon { color: var(--warning, var(--amber-500)); }
+.pip-shell[data-status="error"] .pip-status-icon { color: var(--danger, var(--red-500)); }
+.pip-shell[data-status="idle"] .pip-status-icon { color: var(--muted); }
+
+.pip-agent-summary { font-size: 11.5px; font-weight: 600; color: var(--text); white-space: nowrap; flex: 0 0 auto; }
+.pip-status-text { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pip-shell[data-status="error"] .pip-status-text { color: var(--danger, var(--red-500)); font-weight: 500; }
+
+/* Hover-revealed controls (always reachable via keyboard focus-within too). */
+.pip-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  opacity: 0;
+  transform: translateY(-1px);
+  pointer-events: none;
+  transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+}
+.pip-shell:hover .pip-actions,
+.pip-shell:focus-within .pip-actions { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+.pip-mode-btn {
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--surface-soft, var(--bg));
+  color: var(--text-soft);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pip-mode-btn:hover,
+.pip-mode-btn:focus-visible { background: var(--surface-hover); color: var(--text); border-color: var(--accent-border); }
+
+.pip-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+.pip-icon-btn::after { content: ''; position: absolute; inset: -4px -2px; }
+.pip-icon-btn:hover,
+.pip-icon-btn:focus-visible { background: var(--surface-hover); color: var(--text); border-color: var(--border-light); }
+.pip-icon-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-border); }
+.pip-close-btn:hover,
+.pip-close-btn:focus-visible { color: var(--danger, var(--red-500)); background: var(--danger-soft, rgba(248, 113, 113, 0.14)); border-color: transparent; }
+
+/* ---------- Body & Layout Modes ---------- */
+.pip-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.pip-shell[data-layout="split"] .pip-featured { display: none; }
+.pip-shell[data-layout="graph"] .pip-featured,
+.pip-shell[data-layout="graph"] .pip-feed-section { display: none; }
+.pip-shell[data-layout="chat"] .pip-graph-stage,
+.pip-shell[data-layout="chat"] #pip-fit-graph { display: none; }
+.pip-shell[data-layout="chat"] .pip-body { background: var(--bg); padding: 8px 10px 9px; gap: 6px; }
+
+/* ---------- Live Graph Stage ---------- */
+.pip-graph-stage { position: relative; flex: 1 1 auto; min-height: 84px; width: 100%; background: var(--bg-deep); overflow: hidden; }
+.pip-graph-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.pip-graph-canvas.dragging { cursor: grabbing; }
+
+.pip-graph-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+  pointer-events: none;
+}
+
+.pip-tooltip {
+  position: absolute;
+  z-index: 5;
+  max-width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-light);
+  border-radius: 7px;
+  background: var(--surface-raised, var(--surface));
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.35;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+.pip-tooltip strong { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pip-tooltip span { display: block; color: var(--muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Featured active agent (Chat mode) ---------- */
+.pip-featured { padding: 7px 9px; border-radius: var(--radius-sm); background: var(--surface); flex: 0 0 auto; scroll-margin-top: 36px; }
+.pip-featured-inner { display: flex; flex-direction: column; gap: 3px; }
+.pip-featured-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.pip-featured-top .brand-logo { width: 15px; height: 15px; flex: 0 0 auto; }
+.pip-featured-project { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.pip-featured-provider,
+.pip-featured-phase { font-size: 11px; white-space: nowrap; flex: 0 0 auto; }
+.pip-featured-provider { color: var(--muted); }
+.pip-featured-phase { font-weight: 500; color: var(--text-soft); }
+.pip-featured-phase[data-tone="working"] { color: var(--accent-strong, var(--accent)); }
+.pip-featured-phase[data-tone="waiting"] { color: var(--warning, var(--amber-500)); }
+.pip-featured-phase[data-tone="error"] { color: var(--danger, var(--red-500)); }
+.pip-featured-task {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pip-empty-agent { font-size: 12px; color: var(--muted); }
+
+/* ---------- Compact Live Chat Feed ---------- */
+.pip-feed-section { display: flex; flex-direction: column; flex: 0 0 auto; min-height: 0; overflow: hidden; }
+.pip-shell[data-layout="split"] .pip-feed-section { background: var(--bg); border-top: 1px solid var(--border); padding: 5px 10px 6px; }
+.pip-shell[data-layout="chat"] .pip-feed-section { flex: 1 1 auto; }
+
+.pip-feed { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.pip-feed-row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px;
+  padding: 1px 0;
+  font-size: 11px;
+  line-height: 1.35;
+  animation: pip-row-in var(--dur-2) var(--ease-out);
+}
+.pip-feed-row .brand-logo { width: 12px; height: 12px; align-self: center; }
+.pip-feed-copy { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+.pip-feed-who { font-weight: 600; color: var(--text-soft); white-space: nowrap; flex: 0 0 auto; }
+.pip-feed-text { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.pip-feed-row.is-tool .pip-feed-text { font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace; font-size: 10.5px; }
+.pip-feed-row.is-user .pip-feed-text { color: var(--text); }
+.pip-feed-time { font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace; font-size: 9.5px; color: var(--subtle); white-space: nowrap; flex: 0 0 auto; }
+.pip-feed-empty { font-size: 11px; color: var(--subtle); }
+.pip-error { margin: 0; padding: 3px 10px 5px; font-size: 10.5px; color: var(--danger, var(--red-500)); background: var(--bg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Brand logo sizing reuse (subset of components.css so pip.html stays tiny) */
+.brand-logo { display: inline-block; width: 14px; height: 14px; flex: 0 0 auto; vertical-align: middle; line-height: 1; }
+.brand-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.brand-logo-mono {
+  background-color: currentColor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+}
+.brand-logo-unknown { display: inline-grid; place-items: center; font-size: 9px; font-weight: 700; }
+
+@keyframes pip-row-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pip-shell,
+  .pip-actions,
+  .pip-feed-row { animation: none; transition: none; }
+}

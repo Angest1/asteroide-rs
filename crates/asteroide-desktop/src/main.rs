@@ -1,16 +1,21 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod pip_manager;
+
 use asteroide_domain::radar::RadarConfig;
 use asteroide_orchestrator::Orchestrator;
 use asteroide_radar::feed::{FeedRoots, FeedService};
 use asteroide_radar::{ProviderRoots, RadarService};
 use asteroide_server::{generate_session_token, start_loopback_server, AppState};
-use asteroide_store::{LaunchMode, PrefsStore, RadarDb};
+use asteroide_store::{LaunchMode, PipTriggerMode, PrefsStore, RadarDb};
 use clap::Parser;
-use serde::Serialize;
+use pip_manager::snapshot::{build_pip_snapshot, PipSnapshot};
+use pip_manager::state_machine::PipEvent;
+use pip_manager::{PipManager, PipStatusPayload, MAIN_WINDOW_LABEL};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::{Manager, State, WindowEvent};
+use tauri::{AppHandle, Manager, State, WindowEvent};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Parser, Debug)]
@@ -44,6 +49,15 @@ struct DesktopRuntime {
     cancel: CancellationToken,
     radar: Arc<RadarService>,
     feed: Arc<FeedService>,
+    pip: Arc<PipManager>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PipPrefsPatch {
+    trigger_mode: Option<PipTriggerMode>,
+    idle_opacity_pct: Option<u8>,
+    idle_dim_enabled: Option<bool>,
 }
 
 /// Narrow IPC Command 1 (`DSK-01.4`): return ephemeral loopback URL, session token, and initial mode.
@@ -118,6 +132,71 @@ fn window_fullscreen(window: tauri::WebviewWindow, value: Option<bool>) -> Resul
         return Ok(value);
     }
     window.is_fullscreen().map_err(failed)
+}
+
+/// Narrow IPC Command 6 (`DSK-01.4`, `ADR-0007`): lightweight compact PiP snapshot reading directly
+/// from the shared `RadarService` and `FeedService` without spawning new watchers.
+#[tauri::command]
+fn get_pip_snapshot(state: State<'_, DesktopRuntime>) -> PipSnapshot {
+    build_pip_snapshot(&state.radar, &state.feed)
+}
+
+/// Narrow IPC Command 7 (`DSK-01.4`, `ADR-0007`): return current PiP visibility, state and prefs.
+#[tauri::command]
+fn get_pip_status(state: State<'_, DesktopRuntime>) -> PipStatusPayload {
+    state.pip.status()
+}
+
+/// Narrow IPC Command 8 (`DSK-01.4`, `ADR-0007`): toggle PiP manually from header button or shortcut.
+#[tauri::command]
+fn pip_toggle(app: AppHandle, state: State<'_, DesktopRuntime>) -> PipStatusPayload {
+    state.pip.dispatch(&app, PipEvent::ManualToggle);
+    state.pip.status()
+}
+
+/// Narrow IPC Command 9 (`DSK-01.4`, `ADR-0007`): restore and focus main window while hiding PiP.
+#[tauri::command]
+fn pip_expand(app: AppHandle, state: State<'_, DesktopRuntime>) -> PipStatusPayload {
+    state.pip.dispatch(&app, PipEvent::ExpandMain);
+    state.pip.status()
+}
+
+/// Narrow IPC Command 10 (`DSK-01.4`, `ADR-0007`): hide PiP and transition to `PipDismissed` if main is inactive.
+#[tauri::command]
+fn pip_dismiss(app: AppHandle, state: State<'_, DesktopRuntime>) -> PipStatusPayload {
+    state.pip.dispatch(&app, PipEvent::PipDismissedByUser);
+    state.pip.status()
+}
+
+/// Narrow IPC Command 11 (`DSK-01.4`, `ADR-0007`): update hover state for native idle translucency.
+#[tauri::command]
+fn pip_set_hovered(app: AppHandle, hovered: bool, state: State<'_, DesktopRuntime>) {
+    state.pip.set_hovered(&app, hovered);
+}
+
+/// Narrow IPC Command 12 (`DSK-01.4`, `ADR-0007`): persist PiP trigger mode and idle opacity preferences.
+#[tauri::command]
+fn pip_update_prefs(
+    app: AppHandle,
+    patch: PipPrefsPatch,
+    state: State<'_, DesktopRuntime>,
+) -> Result<PipStatusPayload, String> {
+    state.pip.update_prefs(
+        &app,
+        patch.trigger_mode,
+        patch.idle_opacity_pct,
+        patch.idle_dim_enabled,
+    )
+}
+
+/// Narrow IPC Command 13 (`DSK-01.4`, `ADR-0007`): sync active UI theme from `main` to `pip`.
+#[tauri::command]
+fn pip_sync_theme(
+    app: AppHandle,
+    theme: String,
+    state: State<'_, DesktopRuntime>,
+) -> Result<(), String> {
+    state.pip.sync_theme(&app, &theme)
 }
 
 fn purge_stale_webview_caches() {
@@ -208,6 +287,8 @@ fn main() {
             std::process::exit(1);
         });
 
+    let pip = PipManager::new(PrefsStore::new(prefs_store.path().to_path_buf()));
+
     let runtime_state = DesktopRuntime {
         bootstrap: RuntimeBootstrap {
             api_base_url: format!("http://{}", bound_addr),
@@ -219,6 +300,7 @@ fn main() {
         cancel: cancel.clone(),
         radar: radar.clone(),
         feed: feed.clone(),
+        pip: pip.clone(),
     };
 
     // Purge any stale WebView2 HTTP/ServiceWorker cache from earlier builds while preserving
@@ -227,19 +309,35 @@ fn main() {
 
     let builder = tauri::Builder::default()
         .manage(runtime_state)
+        .setup(|app| {
+            let state = app.state::<DesktopRuntime>();
+            state.pip.prewarm(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_runtime_bootstrap,
             pick_workspace_folder,
             set_last_mode,
             open_external_url,
-            window_fullscreen
+            window_fullscreen,
+            get_pip_snapshot,
+            get_pip_status,
+            pip_toggle,
+            pip_expand,
+            pip_dismiss,
+            pip_set_hovered,
+            pip_update_prefs,
+            pip_sync_theme
         ])
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
-                let state = window.state::<DesktopRuntime>();
-                state.cancel.cancel();
-                state.feed.shutdown();
-                state.radar.shutdown();
+            let state = window.state::<DesktopRuntime>();
+            state.pip.handle_window_event(window, event);
+            if window.label() == MAIN_WINDOW_LABEL {
+                if let WindowEvent::CloseRequested { .. } = event {
+                    state.cancel.cancel();
+                    state.feed.shutdown();
+                    state.radar.shutdown();
+                }
             }
         });
 

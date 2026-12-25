@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0D0E15">
+  <title>AsteroIDE — Mini-HUD</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/base.css">
+  <link rel="stylesheet" href="/styles/pip.css">
+  <script type="module" src="/js/pip/pip-view.js"></script>
+</head>
+
+<body class="pip-page">
+  <div id="pip-shell" class="pip-shell" data-status="idle" data-layout="split">
+    <header class="pip-header">
+      <div class="pip-summary" data-tauri-drag-region>
+        <span id="pip-status-icon" class="pip-status-icon" aria-hidden="true" data-tauri-drag-region></span>
+        <span id="pip-agent-summary" class="pip-agent-summary" data-tauri-drag-region>0 activos</span>
+        <span id="pip-status-text" class="pip-status-text" data-tauri-drag-region>En reposo</span>
+      </div>
+
+      <div class="pip-actions" role="toolbar" aria-label="Controles de ventana flotante">
+        <button id="pip-view-mode" class="pip-mode-btn" type="button"
+          title="Cambiar vista: Grafo + Chat, Solo Grafo o Solo Chat"
+          aria-label="Cambiar vista del PiP">Grafo + Chat</button>
+        <button id="pip-fit-graph" class="pip-icon-btn" type="button"
+          title="Reencuadrar grafo" aria-label="Reencuadrar grafo">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"></path>
+          </svg>
+        </button>
+        <button id="pip-pin-opacity" class="pip-icon-btn" type="button" aria-pressed="false"
+          title="Fijar opacidad al 100%" aria-label="Fijar opacidad al 100%">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+            <line x1="12" y1="17" x2="12" y2="22"></line>
+            <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+          </svg>
+        </button>
+        <button id="pip-expand" class="pip-icon-btn" type="button"
+          title="Expandir ventana principal" aria-label="Expandir ventana principal">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+        <button id="pip-close" class="pip-icon-btn pip-close-btn" type="button"
+          title="Cerrar modo PiP (Esc)" aria-label="Cerrar modo PiP">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="pip-body">
+      <section class="pip-graph-stage" aria-label="Lienzo del grafo en vivo">
+        <canvas id="pip-graph-canvas" class="pip-graph-canvas" aria-label="Grafo en vivo de agentes y archivos"></canvas>
+        <div id="pip-graph-empty" class="pip-graph-empty hidden">Sin agentes activos en el grafo</div>
+        <div id="pip-tooltip" class="pip-tooltip hidden" role="tooltip"></div>
+      </section>
+
+      <section class="pip-featured" aria-label="Agente destacado">
+        <div id="pip-featured" class="pip-featured-inner">
+          <div class="pip-empty-agent">Sin agentes activos</div>
+        </div>
+      </section>
+
+      <section class="pip-feed-section" aria-label="Actividad reciente">
+        <div id="pip-feed" class="pip-feed" role="log" aria-live="polite"></div>
+      </section>
+
+      <p id="pip-error" class="pip-error hidden" role="status"></p>
+    </main>
+  </div>
+</body>
+
+</html>

@@ -1,27 +1,82 @@
-/* Side panel of the radar: cards on the background, one for each type of item. */
+/* Unified left floating panel of the radar: translucent cards over the live canvas,
+   zero solid strip behind them, and on-demand scrollbars (`D-024`, `D-025`). */
+
 .radar-inspector {
+  position: absolute;
+  top: var(--space-2);
+  bottom: var(--space-3);
+  left: var(--space-3);
+  z-index: 5;
+  width: clamp(290px, 31%, 430px);
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-2);
+  padding: 0;
   border: 0;
-  background: var(--bg);
+  background: transparent;
+  pointer-events: none;
+  transition: opacity 380ms var(--ease-out), transform 380ms var(--ease-out), visibility 380ms;
 }
+
+.radar-inspector.is-faded,
+.radar-inspector.is-off {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-10px);
+}
+
+.radar-inspector.is-narrow {
+  top: auto;
+  right: var(--space-3);
+  width: auto;
+  height: 52%;
+}
+
+/* Full Chat view already renders its own conversation list on the left. */
+.radar-workspace[data-view="feed"] .radar-inspector { display: none; }
+
+/* Clear the collision banner when one is shown at the top of the stage. */
+.radar-body:has(.radar-collision-banner:not(.hidden)) .radar-inspector:not(.is-narrow) { top: 76px; }
+
+/* Keep non-graph views readable beside the floating left panel without hiding content. */
+.radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"]) .radar-view-panel {
+  padding-left: var(--radar-panel-inset, 0px);
+}
+
+/* Floating translucent card surfaces (consistent across Chat, Actividad, Lista, Fuentes). */
 .radar-inspector-tabs,
+.radar-inspector-head,
 .radar-ins-card,
 .radar-inspector-body > .radar-card {
   flex-shrink: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
 }
+
 .radar-inspector-tabs { padding: 4px; }
 .radar-ins-tab { padding-inline: 6px; }
 
-/* The selected tab already says the title; the header is only for going back. */
-.radar-inspector-head { min-height: 44px; padding: 0 var(--space-2); border: 0; }
+/* The selected tab already says the title; the header is only for going back from a node detail. */
+.radar-inspector-head {
+  min-height: 40px;
+  padding: 0 var(--space-3);
+}
 .radar-inspector-head:has(#radar-inspector-back.hidden) { display: none; }
 
-.radar-inspector-body { gap: var(--space-2); padding: 0; }
+.radar-inspector-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 2px 0 0;
+  background: transparent;
+  pointer-events: auto;
+}
 .radar-inspector-body.hidden { display: none; }
+
 .radar-ins-card { display: flex; flex-direction: column; gap: 6px; padding: var(--space-3); }
 .radar-ins-card > * { flex-shrink: 0; min-width: 0; }
 .radar-ins-card > p { margin: 0; }
@@ -30,8 +85,25 @@
   padding: 8px 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--surface-raised);
+  background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
 }
 .radar-ins-card .radar-node-list-btn:hover { background: var(--surface-hover); }
 .radar-ins-card .radar-node-list-btn.selected { border-color: var(--accent); }
 .radar-ins-more { align-self: flex-start; margin-top: 2px; }
+
+/* Auto-hiding scrollbar: invisible at rest, revealed temporarily only while scrolling (`D-024`). */
+.scroll-on-demand::-webkit-scrollbar { width: 6px; height: 6px; }
+.scroll-on-demand::-webkit-scrollbar-track { background: transparent; }
+.scroll-on-demand::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  background-clip: padding-box;
+  transition: background 180ms var(--ease-out);
+}
+.scroll-on-demand.is-scrolling::-webkit-scrollbar-thumb { background: var(--scroll-thumb); }
+.scroll-on-demand.is-scrolling::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-inspector { transition: none; }
+}

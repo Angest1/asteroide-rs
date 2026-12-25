@@ -129,6 +129,63 @@ export function nativeFullscreen(value) {
   return tauriInvoke('window_fullscreen', { value: value ?? null });
 }
 
+/** Subscribe to a Tauri v2 event using internal IPC without exposing global `__TAURI__`. */
+export async function listenTauriEvent(eventName, handler) {
+  const internals = window.__TAURI_INTERNALS__;
+  if (!internals || typeof internals.invoke !== 'function' || typeof internals.transformCallback !== 'function') {
+    return () => {};
+  }
+  const callbackId = internals.transformCallback((ev) => {
+    try { handler(ev?.payload, ev); } catch { /* isolate listener errors */ }
+  });
+  try {
+    const eventId = await internals.invoke('plugin:event|listen', {
+      event: eventName,
+      target: { kind: 'Any' },
+      handler: callbackId,
+    });
+    return async () => {
+      try {
+        await internals.invoke('plugin:event|unlisten', { event: eventName, eventId });
+      } catch { /* window closing */ }
+    };
+  } catch {
+    return () => {};
+  }
+}
+
+export function getPipSnapshot() {
+  return tauriInvoke('get_pip_snapshot', {});
+}
+
+export function getPipStatus() {
+  return tauriInvoke('get_pip_status', {});
+}
+
+export function pipToggle() {
+  return tauriInvoke('pip_toggle', {});
+}
+
+export function pipExpand() {
+  return tauriInvoke('pip_expand', {});
+}
+
+export function pipDismiss() {
+  return tauriInvoke('pip_dismiss', {});
+}
+
+export function pipSetHovered(hovered) {
+  return tauriInvoke('pip_set_hovered', { hovered: Boolean(hovered) });
+}
+
+export function pipUpdatePrefs(patch) {
+  return tauriInvoke('pip_update_prefs', { patch });
+}
+
+export function pipSyncTheme(theme) {
+  return tauriInvoke('pip_sync_theme', { theme });
+}
+
 export async function openExternalUrl(url) {
   const invoked = tauriInvoke('open_external_url', { url });
   if (invoked) return invoked;

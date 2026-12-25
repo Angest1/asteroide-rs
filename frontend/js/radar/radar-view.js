@@ -11,13 +11,14 @@ import { providerLogo } from '../brand-logos.js';
 import { animateNumber } from '../metrics-view.js';
 import { paintTokenGrid, dayKey } from '../token-grid.js';
 import { setCanvasFocus } from '../fullscreen.js';
+import { syncPipTheme } from '../pip-controls.js';
 import { showNotice } from '../ui.js';
 import { createLoop, FPS, Tween } from './radar-anim.js';
 import { RadarCortex3DCanvas } from './radar-cortex3d.js';
 import { RadarCouplingMatrixCanvas } from './radar-coupling.js';
 import { RadarFeedView } from './radar-feed.js';
 import { bindSummaryDetail } from './radar-summary.js';
-import { RadarLiveChat } from './radar-live-chat.js';
+import { bindAutoHideScroll, RadarLiveChat } from './radar-live-chat.js';
 import { phaseLabel, providerMeta, RadarGraphCanvas } from './radar-graph.js';
 import { actionIcon, nodeOps } from './radar-icons.js';
 import { renderInspectorContent } from './radar-inspector.js';
@@ -62,7 +63,7 @@ const R = {
   viewMode: savedView,
   provider: '',
   workspace: '',
-  inspectorTab: 'detail',
+  inspectorTab: 'chat',
   snapshot: null,
   selectedNode: null,
   sessionDetail: null,
@@ -92,8 +93,9 @@ function handleSelectNode(node) {
   R.selectedNode = node;
   R.sessionDetail = null;
   R.sessionError = false;
-  // The chat of the side panel follows a chosen agent without leaving its place.
+  // Selecting a file/command opens Actividad; selecting an agent while on Chat filters Chat.
   if (node && !(R.inspectorTab === 'chat' && node.kind === 'session')) setInspectorTab('detail');
+  if (node) R.liveChat?.wake();
   R.liveChat?.follow(node);
   $('#radar-inspector-body')?.scrollTo(0, 0);
   renderInspector();
@@ -164,8 +166,10 @@ export function initRadarMode() {
   }
 
   const liveHost = $('#radar-live-chat');
-  if (liveHost) {
-    R.liveChat = new RadarLiveChat(liveHost, $('#radar-inspector-chat'), $('#radar-chat-btn'), {
+  const inspectorPanel = $('#radar-inspector');
+  if (liveHost && inspectorPanel) {
+    bindAutoHideScroll($('#radar-inspector-body'));
+    R.liveChat = new RadarLiveChat(liveHost, inspectorPanel, $('#radar-chat-btn'), {
       onPick: (s) => {
         const id = `sess:${s.radarSessionId || s.id}`;
         const node = R.snapshot?.nodes?.find((n) => n.id === id);
@@ -174,8 +178,12 @@ export function initRadarMode() {
       },
       onAll: clearSelection,
       onOpen: openChat,
-      onInset: (inset) => R.graph?.setInset(inset),
-      onMode: dockChat,
+      onInset: (inset) => {
+        $('#radar-workspace')?.style.setProperty('--radar-panel-inset', `${Math.round(inset.left || 0)}px`);
+        R.graph?.setInset(inset);
+        R.mindmap?.setInset?.(inset);
+      },
+      onMode: () => syncLiveChat(),
     });
   }
 
@@ -239,24 +247,24 @@ export function initRadarMode() {
   document.querySelector('.radar-stage')?.addEventListener('radar-autoframe', syncFrameButton);
   $('#radar-refresh-btn')?.addEventListener('click', () => void refreshSnapshot(false));
   $('#radar-theme-btn')?.addEventListener('click', () => {
-    if (window.SWETheme) window.SWETheme.toggle();
+    if (window.SWETheme) {
+      const next = window.SWETheme.toggle();
+      syncPipTheme(next);
+    }
     renderActiveVisualizer(false);
     sparkline?.start();
   });
 
-  // Inspector tabs
+  // Inspector tabs (all live inside the unified floating left panel)
   for (const tabBtn of document.querySelectorAll('.radar-ins-tab')) {
     tabBtn.addEventListener('click', () => {
-      if (tabBtn.dataset.insTab === 'chat' && R.liveChat && !R.liveChat.docked) {
-        R.liveChat.setMode('panel');
-        return;
-      }
-      // Coming from the chat, the panel shows the agent it was following.
       if (tabBtn.dataset.insTab === 'detail' && R.inspectorTab !== 'chat') {
         R.selectedNode = null;
         R.liveChat?.follow(null);
       }
-      setInspectorTab(tabBtn.dataset.insTab || 'detail');
+      if (R.liveChat && !R.liveChat.on) R.liveChat.setMode('fixed');
+      setInspectorTab(tabBtn.dataset.insTab || 'chat');
+      R.liveChat?.wake();
       renderInspector();
     });
   }
@@ -358,34 +366,13 @@ function toggleMoreMenu(open) {
   if (open) (menu.querySelector('[aria-checked="true"]') || menu.firstElementChild).focus();
 }
 
-/** In the panel, the chat is one of its tabs and the panel moves to the left. */
-function dockChat(mode) {
-  const docked = mode === 'panel';
-  const workspace = $('#radar-workspace');
-  const moves = workspace.classList.contains('is-chat-docked') !== docked;
-  workspace.classList.toggle('is-chat-docked', docked);
-  if (moves && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    $('.radar-inspector').animate([{ opacity: 0, transform: `translateX(${docked ? -32 : 32}px)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-  }
-  if (docked && R.viewMode !== 'feed') setInspectorTab('chat');
-  else if (R.inspectorTab === 'chat') setInspectorTab('detail');
-  renderInspector();
-}
-
 function syncLiveChat() {
   if (!R.liveChat) return;
   const inFeed = R.viewMode === 'feed';
-  // The whole chat is already on screen there.
-  if (inFeed && R.inspectorTab === 'chat') {
-    R.chatParked = true;
-    setInspectorTab('detail');
-    renderInspector();
-  } else if (!inFeed && R.chatParked) {
-    R.chatParked = false;
-    if (R.liveChat.docked) setInspectorTab('chat');
-    renderInspector();
-  }
-  R.liveChat.setVisible(R.open && (R.liveChat.docked ? R.inspectorTab === 'chat' : R.viewMode === 'graph'));
+  R.liveChat.setPanelState({
+    panelOpen: R.open && !inFeed,
+    chatActive: R.inspectorTab === 'chat',
+  });
 }
 
 function setInspectorTab(tab) {
@@ -526,6 +513,7 @@ function startRadarStream() {
       }
     },
     onEvent: () => {
+      R.liveChat?.wake();
       // Many events can arrive together: one refresh is enough.
       R.eventTimer ??= setTimeout(() => {
         R.eventTimer = null;

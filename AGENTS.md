@@ -44,7 +44,7 @@ Verify manually: `node .agents/hooks/audit-rules.mjs --changed`
 
 ## Security & Operations
 - Bind HTTP strictly to loopback (`127.0.0.1`). Keep MCP on stdio and validate every JSON-RPC message with strict schemas.
-- Use `unsafe_code = "forbid"` across the Cargo workspace and keep `serde_json/arbitrary_precision` disabled (`OPS-05.2`).
+- Use `unsafe_code = "forbid"` across the 9 non-desktop Cargo crates and `unsafe_code = "deny"` on `asteroide-desktop` with `#[allow(unsafe_code)]` restricted strictly to `pip_manager/win32.rs` (`ADR-0007`); keep `serde_json/arbitrary_precision` disabled (`OPS-05.2`).
 - Use the executable allowlist and argument arrays with `shell: false`; never interpolate prompts or paths into shell strings (`DSK-01.9`).
 - Keep all workspace/task paths contained within configured roots; reject traversal and symlink escapes.
 - Never read or copy harness credential stores (`auth.json`, `*cred*`, `*token*`, `*oauth*`, `*secret*`, `.sandbox-secrets`). Redact secrets before persistence (`radar.db`, `.orchestrator/`) and SSE/logs.

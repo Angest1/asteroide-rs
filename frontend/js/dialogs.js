@@ -24,19 +24,29 @@ export function clearAllLocalData() {
 }
 
 export function buildAppMenu() {
-  S.appMenu.replaceChildren(...S.APP_MENU_ITEMS.map((item) => {
+  const visibleItems = S.APP_MENU_ITEMS.filter((item) => !(typeof item.hidden === 'function' ? item.hidden() : item.hidden));
+  S.appMenu.replaceChildren(...visibleItems.map((item) => {
     if (item.separator) return element('div', 'app-menu-separator');
     if (item.heading) return element('div', 'app-menu-heading', item.heading);
-    const entry = element('button', `app-menu-item${item.danger ? ' danger' : ''}`);
+    const isChecked = typeof item.checked === 'function' ? item.checked() : false;
+    const isSelected = Boolean(item.radio && isChecked);
+    const entry = element('button', `app-menu-item${item.danger ? ' danger' : ''}${isSelected ? ' selected' : ''}`);
     entry.type = 'button';
-    entry.setAttribute('role', item.checked ? 'menuitemcheckbox' : 'menuitem');
+    entry.setAttribute('role', item.radio ? 'menuitemradio' : item.checked && !item.stayOpen ? 'menuitemcheckbox' : 'menuitem');
     entry.dataset.menu = item.id;
     if (item.title) entry.title = item.title;
-    if (item.icon) entry.append(icon(item.icon));
-    entry.append(element('span', 'app-menu-item-label', item.label));
-    if (item.hint) entry.append(element('span', 'app-menu-item-meta', item.hint));
-    // A setting of the server: the switch shows what the configuration holds right now.
-    if (item.checked) { entry.setAttribute('aria-checked', String(item.checked())); entry.append(element('span', 'app-menu-switch')); }
+    if (item.radio) entry.append(icon(isChecked ? 'check' : 'circle'));
+    else if (item.icon) entry.append(icon(item.icon));
+    const labelText = typeof item.label === 'function' ? item.label() : item.label;
+    entry.append(element('span', 'app-menu-item-label', labelText));
+    const hintText = typeof item.hint === 'function' ? item.hint() : item.hint;
+    if (hintText) entry.append(element('span', 'app-menu-item-meta', hintText));
+    if (item.radio) {
+      entry.setAttribute('aria-checked', String(isChecked));
+    } else if (item.checked && !item.stayOpen) {
+      entry.setAttribute('aria-checked', String(isChecked));
+      entry.append(element('span', 'app-menu-switch'));
+    }
     return entry;
   }));
 }

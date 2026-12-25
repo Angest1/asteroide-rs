@@ -12,6 +12,74 @@ pub enum LaunchMode {
     Radar,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PipTriggerMode {
+    #[default]
+    OnMinimize,
+    OnBlur,
+    Manual,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipGeometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipPrefs {
+    #[serde(default)]
+    pub trigger_mode: PipTriggerMode,
+    /// Idle window opacity percentage (50..=100). Defaults to 85%.
+    #[serde(default = "default_pip_idle_opacity")]
+    pub idle_opacity_pct: u8,
+    /// When false, the PiP window stays 100% opaque even when idle (pinned opacity).
+    #[serde(default = "default_true")]
+    pub idle_dim_enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry: Option<PipGeometry>,
+    /// Distinguishes exact physical-pixel geometry (`D-026`) from earlier DPI-inflated values.
+    #[serde(default)]
+    pub geometry_v2: bool,
+}
+
+fn default_pip_idle_opacity() -> u8 {
+    85
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for PipPrefs {
+    fn default() -> Self {
+        Self {
+            trigger_mode: PipTriggerMode::OnMinimize,
+            idle_opacity_pct: default_pip_idle_opacity(),
+            idle_dim_enabled: true,
+            geometry: None,
+            geometry_v2: true,
+        }
+    }
+}
+
+impl PipPrefs {
+    /// Clamp persisted values to safe, visible bounds (`DSK-01.10`, `D-026`).
+    pub fn sanitized(mut self) -> Self {
+        self.idle_opacity_pct = self.idle_opacity_pct.clamp(50, 100);
+        if !self.geometry_v2 {
+            self.geometry = None;
+            self.geometry_v2 = true;
+        }
+        self
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppPrefs {
@@ -23,6 +91,8 @@ pub struct AppPrefs {
     pub watched_workspaces: Vec<String>,
     #[serde(default)]
     pub disabled_providers: Vec<String>,
+    #[serde(default)]
+    pub pip: PipPrefs,
 }
 
 fn default_retention() -> u32 {
@@ -37,6 +107,7 @@ impl Default for AppPrefs {
             radar_retention_days: 30,
             watched_workspaces: Vec::new(),
             disabled_providers: Vec::new(),
+            pip: PipPrefs::default(),
         }
     }
 }
@@ -72,12 +143,83 @@ impl PrefsStore {
     /// Load preferences; corrupt or mismatched files are safely discarded and rebuilt (`DSK-01.10`).
     pub fn load_or_default(&self) -> AppPrefs {
         match read_json_bounded::<AppPrefs>(&self.path, 256 * 1024) {
-            Ok(prefs) if prefs.version == 1 => prefs,
+            Ok(mut prefs) if prefs.version == 1 => {
+                prefs.pip = prefs.pip.sanitized();
+                prefs
+            }
             _ => AppPrefs::default(),
         }
     }
 
     pub fn save(&self, prefs: &AppPrefs) -> StoreResult<()> {
-        write_json_atomic(&self.path, prefs)
+        let mut clean = prefs.clone();
+        clean.pip = clean.pip.sanitized();
+        write_json_atomic(&self.path, &clean)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn legacy_v1_prefs_without_pip_field_loads_with_defaults() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("prefs.json");
+        std::fs::write(
+            &path,
+            r#"{"version":1,"lastMode":"radar","radarRetentionDays":14}"#,
+        )
+        .unwrap();
+        let loaded = PrefsStore::new(path).load_or_default();
+        assert_eq!(loaded.last_mode, LaunchMode::Radar);
+        assert_eq!(loaded.radar_retention_days, 14);
+        assert_eq!(loaded.pip, PipPrefs::default());
+        assert_eq!(loaded.pip.trigger_mode, PipTriggerMode::OnMinimize);
+        assert_eq!(loaded.pip.idle_opacity_pct, 85);
+        assert!(loaded.pip.idle_dim_enabled);
+        assert!(loaded.pip.geometry.is_none());
+    }
+
+    #[test]
+    fn pip_prefs_roundtrip_and_opacity_clamping() {
+        let dir = TempDir::new().unwrap();
+        let store = PrefsStore::new(dir.path().join("prefs.json"));
+        let prefs = AppPrefs {
+            pip: PipPrefs {
+                trigger_mode: PipTriggerMode::OnBlur,
+                idle_opacity_pct: 10, // below safe floor -> clamped to 50
+                idle_dim_enabled: false,
+                geometry: Some(PipGeometry {
+                    x: 1520,
+                    y: 810,
+                    width: 380,
+                    height: 220,
+                }),
+                geometry_v2: true,
+            },
+            ..Default::default()
+        };
+        store.save(&prefs).unwrap();
+        let loaded = store.load_or_default();
+        assert_eq!(loaded.pip.trigger_mode, PipTriggerMode::OnBlur);
+        assert_eq!(loaded.pip.idle_opacity_pct, 50);
+        assert!(!loaded.pip.idle_dim_enabled);
+        assert_eq!(loaded.pip.geometry, prefs.pip.geometry);
+    }
+
+    #[test]
+    fn legacy_pre_v2_pip_geometry_is_discarded_for_exact_physical_sizing() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("prefs.json");
+        std::fs::write(
+            &path,
+            r#"{"version":1,"lastMode":"radar","pip":{"triggerMode":"on_minimize","idleOpacityPct":85,"idleDimEnabled":true,"geometry":{"x":1353,"y":833,"width":583,"height":207}}}"#,
+        )
+        .unwrap();
+        let loaded = PrefsStore::new(path).load_or_default();
+        assert!(loaded.pip.geometry.is_none());
+        assert!(loaded.pip.geometry_v2);
     }
 }

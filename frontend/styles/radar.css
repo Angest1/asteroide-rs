@@ -239,7 +239,7 @@
 .radar-body {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 370px;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
 }
@@ -450,8 +450,8 @@ body.radar-open .shell * { animation-play-state: paused !important; }
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--sidebar);
-  border-left: 1px solid var(--border);
+  background: transparent;
+  border: 0;
 }
 
 .radar-inspector-head {
@@ -593,11 +593,9 @@ body.radar-open .shell * { animation-play-state: paused !important; }
 @media (max-width: 980px) {
   .radar-body {
     grid-template-columns: 1fr;
-    grid-template-rows: 1fr 290px;
   }
   .radar-inspector {
-    border-left: 0;
-    border-top: 1px solid var(--border);
+    border: 0;
   }
 }
 

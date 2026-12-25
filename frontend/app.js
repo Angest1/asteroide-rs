@@ -33,6 +33,11 @@ import { setupPwa } from './js/pwa.js';
 import { initTooltips } from './js/tooltip.js';
 import { initRadarMode } from './js/radar/radar-view.js';
 import { initFullscreen } from './js/fullscreen.js';
+import { buildPipMenuItems, initPipControls, syncPipTheme } from './js/pip-controls.js';
+
+if (new URLSearchParams(window.location.search).get('view') === 'pip') {
+  window.location.replace('/pip.html?view=pip');
+}
 
 try { S.composerModels = JSON.parse(safeStorage('get', 'swe-models') || '{}') || {}; } catch { S.composerModels = {}; }
 
@@ -178,7 +183,10 @@ S.chatRail?.addEventListener('click', (event) => {
 });
 
 if (S.themeToggle) S.themeToggle.addEventListener('click', () => {
-  if (window.SWETheme) window.SWETheme.toggle(); else return;
+  if (window.SWETheme) {
+    const next = window.SWETheme.toggle();
+    syncPipTheme(next);
+  } else return;
   renderThemeToggle();
 });
 
@@ -253,6 +261,7 @@ S.APP_MENU_ITEMS = [
     checked: () => S.state?.config?.correctionLoop?.reviewerKeepsSession === true,
     set: (on) => post('/api/config/correction-loop', { reviewerKeepsSession: on }),
   },
+  ...buildPipMenuItems(),
   { separator: true },
   {
     id: 'reset-prefs', label: 'Restablecer preferencias', icon: 'undo',
@@ -316,10 +325,13 @@ S.appMenu.addEventListener('click', (event) => {
   if (!entry) return;
   const item = S.APP_MENU_ITEMS.find((candidate) => candidate.id === entry.dataset.menu);
   if (!item) return;
-  // A switch stays in the open menu and shows the value the server kept.
+  // A switch or radio stays in the open menu and shows the value kept by the runtime/server.
   if (item.checked) {
     void (async () => {
-      try { await item.set(!item.checked()); await refresh(); }
+      try {
+        await item.set(!item.checked());
+        if (!item.id.startsWith('pip-')) await refresh();
+      }
       catch (error) { showNotice(error.message, true); }
       buildAppMenu();
     })();
@@ -1370,6 +1382,7 @@ if (S.composerZone && typeof ResizeObserver === 'function') new ResizeObserver((
 initTooltips();
 initRadarMode();
 initFullscreen();
+initPipControls({ onChange: () => { if (!S.appMenu.classList.contains('hidden')) buildAppMenu(); } });
 
 S.restoredSession = readReloadSession();
 

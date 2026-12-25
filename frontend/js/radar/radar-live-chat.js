@@ -1,6 +1,7 @@
 /**
- * Live chat over the graph: the latest of every agent, like the comments of a live stream.
- * Read-only. Following an agent of the graph leaves only its conversation.
+ * Unified left floating panel & live chat controller (`D-024`, `D-025`).
+ * Always anchored on the left over the canvas with card-only translucent styling (no solid strip).
+ * Modes: `fixed` (always visible), `auto` (fades after 12s idle, wakes on news or hover), `off`.
  */
 import { api } from '../api.js';
 import { element, icon, safeStorage } from '../dom.js';
@@ -14,24 +15,38 @@ import { actionIcon } from './radar-icons.js';
 import { flash } from './radar-morph.js';
 
 const STORE_KEY = 'asteroide.graph.chat';
-/** What the chat button goes through, in order. */
 const MODES = {
-  fixed: { label: 'Fijo', text: 'siempre visible' },
-  auto: { label: 'Auto', text: 'se oculta solo y vuelve con cada novedad' },
-  panel: { label: 'Panel', text: 'en el panel lateral' },
-  off: { label: 'Apagado', text: 'apagado' },
+  fixed: { label: 'Fijo', text: 'panel izquierdo siempre visible' },
+  auto: { label: 'Auto', text: 'se atenúa tras 12 s sin actividad y vuelve con novedades' },
+  off: { label: 'Oculto', text: 'panel izquierdo oculto' },
 };
-/** With nothing new for this long, the chat of the `auto` mode fades out. */
 const HIDE_AFTER = 12_000;
+const SCROLL_HIDE_MS = 900;
 const LOAD = 80;
 const SHOWN = 60;
 const AT_END_PX = 32;
 const DRAW_EVERY = 80;
-/** Below this width the chat sits under the graph instead of beside it. */
 const NARROW_PX = 760;
 
+/** Reveals the scrollbar thumb only while the user is actively scrolling overflowed content. */
+export function bindAutoHideScroll(container) {
+  if (!container) return;
+  container.classList.add('scroll-on-demand');
+  let timer = null;
+  const reveal = () => {
+    if (container.scrollHeight <= container.clientHeight + 2) {
+      container.classList.remove('is-scrolling');
+      return;
+    }
+    container.classList.add('is-scrolling');
+    clearTimeout(timer);
+    timer = setTimeout(() => container.classList.remove('is-scrolling'), SCROLL_HIDE_MS);
+  };
+  container.addEventListener('scroll', reveal, { passive: true });
+  container.addEventListener('wheel', reveal, { passive: true });
+}
+
 const rowMaker = {
-  // A list of actions grows and changes line by line.
   inPlace: (block) => block.role === 'tool_event',
   version: (block, session, view) => [
     sessionTitle(session),
@@ -41,7 +56,6 @@ const rowMaker = {
   build: (block, session, view) => {
     const row = element('article', `live-row live-${block.role}`);
     row.dataset.key = block.key;
-    // Every row says who speaks and where, so none depends on the one above.
     row.append(buildHead(block, session, view));
     if (block.role === 'tool_event') {
       for (const ev of block.events) row.append(toolLine(ev));
@@ -54,7 +68,6 @@ const rowMaker = {
   },
 };
 
-/** Logo, agent, project and time in one line, so that the text has the whole width. */
 function buildHead(block, session, view) {
   const ev = block.events[0];
   const provider = session?.provider || ev.provider;
@@ -88,18 +101,15 @@ function toolLine(ev) {
 }
 
 export class RadarLiveChat {
-  /**
-   * `onPick(session)` chooses its agent, `onAll()` goes back to all, `onOpen(id)` opens the whole chat
-   * `onInset({ left, bottom })` tells how much of the graph is covered and `onMode(mode)` how it is shown.
-   * `dock` is its place in the side panel.
-   */
-  constructor(root, dock, toggle, { onPick, onAll, onOpen, onInset, onMode }) {
-    Object.assign(this, { root, dock, toggle, onInset, onMode, stage: root.parentElement });
+  constructor(root, panel, toggle, { onPick, onAll, onOpen, onInset, onMode }) {
+    Object.assign(this, { root, panel, toggle, onInset, onMode, body: panel.parentElement });
     const saved = safeStorage('get', STORE_KEY);
-    this.mode = saved === '0' ? 'off' : MODES[saved] ? saved : 'fixed';
+    // Migrate legacy `panel` -> `fixed` and `0` -> `off` cleanly (`D-024`).
+    this.mode = saved === '0' ? 'off' : saved === 'panel' ? 'fixed' : MODES[saved] ? saved : 'fixed';
     this.faded = false;
     this.newest = '';
-    this.visible = false;
+    this.panelOpen = false;
+    this.chatActive = false;
     this.following = true;
     this.unread = 0;
     this.asked = new Set();
@@ -125,9 +135,10 @@ export class RadarLiveChat {
       const names = Object.keys(MODES);
       this.setMode(names[(names.indexOf(this.mode) + 1) % names.length]);
     };
+    this.bindAutoWake();
     const size = new ResizeObserver(() => this.measure());
-    size.observe(this.stage);
-    size.observe(dock);
+    if (this.body) size.observe(this.body);
+    size.observe(this.panel);
     this.setMode(this.mode);
   }
 
@@ -143,19 +154,14 @@ export class RadarLiveChat {
     open.setAttribute('aria-label', 'Abrir el chat completo');
     open.append(icon('external-link'));
     open.onclick = () => onOpen(this.filters.sessionId);
-    this.undock = element('button', 'radar-chip live-open');
-    this.undock.type = 'button';
-    this.undock.title = 'Mostrar el chat sobre el grafo';
-    this.undock.setAttribute('aria-label', this.undock.title);
-    this.undock.append(icon('panel'));
-    this.undock.onclick = () => this.setMode('fixed');
-    head.append(this.title, this.all, open, this.undock);
+    head.append(this.title, this.all, open);
 
     this.scroller = element('div', 'live-scroll');
     this.scroller.tabIndex = 0;
     this.scroller.setAttribute('role', 'log');
     this.scroller.setAttribute('aria-live', 'off');
     this.scroller.setAttribute('aria-label', 'Últimos mensajes de los agentes');
+    bindAutoHideScroll(this.scroller);
     this.status = element('p', 'live-status');
     this.list = element('div', 'live-list');
     this.scroller.append(this.status, this.list);
@@ -173,64 +179,64 @@ export class RadarLiveChat {
     this.root.append(head, this.scroller, this.jump);
   }
 
-  /* ---------- state ---------- */
-
-  get on() {
-    return this.mode !== 'off';
+  bindAutoWake() {
+    this.panel.addEventListener('pointerenter', () => { if (this.mode === 'auto') this.wake(); });
+    this.panel.addEventListener('focusin', () => { if (this.mode === 'auto') this.wake(); });
+    this.body?.addEventListener('pointermove', (e) => {
+      if (this.mode !== 'auto' || !this.faded || !this.panelOpen) return;
+      const rect = this.body.getBoundingClientRect();
+      if (e.clientX - rect.left <= 24) this.wake();
+    }, { passive: true });
   }
 
-  get docked() {
-    return this.mode === 'panel';
-  }
+  get on() { return this.mode !== 'off'; }
 
   setMode(mode) {
-    this.mode = mode;
-    safeStorage('set', STORE_KEY, mode);
-    (this.docked ? this.dock : this.stage).append(this.root);
-    this.root.classList.toggle('is-off', !this.on);
-    this.root.classList.toggle('is-docked', this.docked);
-    this.undock.classList.toggle('hidden', !this.docked);
+    this.mode = MODES[mode] ? mode : 'fixed';
+    safeStorage('set', STORE_KEY, this.mode);
+    this.panel.classList.toggle('is-off', !this.on);
     const names = Object.keys(MODES);
-    const next = MODES[names[(names.indexOf(mode) + 1) % names.length]];
-    this.toggle.dataset.mode = mode;
-    this.toggle.title = `Chat en vivo: ${MODES[mode].text}. Pulsa para cambiar a: ${next.text}`;
+    const next = MODES[names[(names.indexOf(this.mode) + 1) % names.length]];
+    this.toggle.dataset.mode = this.mode;
+    this.toggle.title = `Panel izquierdo: ${MODES[this.mode].text}. Pulsa para cambiar a: ${next.text}`;
     this.toggle.setAttribute('aria-label', this.toggle.title);
-    this.toggle.querySelector('.radar-chat-mode').textContent = MODES[mode].label;
-    this.onMode(mode);
+    this.toggle.querySelector('.radar-chat-mode').textContent = MODES[this.mode].label;
+    this.onMode?.(this.mode);
     this.sync();
   }
 
-  /** Shows the chat again and, in the `auto` mode, counts the time until it fades out. */
   wake() {
     clearTimeout(this.hideTimer);
     if (this.faded) {
       this.faded = false;
-      this.root.classList.remove('is-faded');
+      this.panel.classList.remove('is-faded');
       this.measure();
     }
-    if (this.mode === 'auto' && this.visible) this.hideTimer = setTimeout(() => this.fade(), HIDE_AFTER);
+    if (this.mode === 'auto' && this.panelOpen) {
+      this.hideTimer = setTimeout(() => this.fade(), HIDE_AFTER);
+    }
   }
 
   fade() {
-    // Never while someone reads it.
-    if (!this.following || this.root.matches(':hover') || this.root.querySelector(':focus-visible')) {
+    if (!this.following || this.panel.matches(':hover') || this.panel.querySelector(':focus-visible')) {
       this.wake();
       return;
     }
     this.faded = true;
-    this.root.classList.add('is-faded');
+    this.panel.classList.add('is-faded');
     this.measure();
   }
 
-  setVisible(visible) {
-    if (visible === this.visible) return;
-    this.visible = visible;
+  setPanelState({ panelOpen, chatActive }) {
+    const changed = panelOpen !== this.panelOpen || chatActive !== this.chatActive;
+    if (!changed) return;
+    this.panelOpen = panelOpen;
+    this.chatActive = chatActive;
     this.sync();
   }
 
-  /** Only reads while it is on screen, so the server can rest. */
   sync() {
-    const reading = this.on && this.visible;
+    const reading = this.on && this.panelOpen && this.chatActive;
     if (reading) {
       this.source.open();
       this.restart();
@@ -249,7 +255,7 @@ export class RadarLiveChat {
     this.unread = 0;
     this.newest = '';
     this.drawHead();
-    if (this.on && this.visible) void this.source.load();
+    if (this.on && this.panelOpen && this.chatActive) void this.source.load();
   }
 
   setFilters({ provider, workspace }) {
@@ -258,7 +264,6 @@ export class RadarLiveChat {
     this.restart();
   }
 
-  /** With an agent, only its conversation; with nothing, all. A file or a command changes nothing. */
   follow(node) {
     if (node && node.kind !== 'session') return;
     const id = node ? node.id.replace(/^sess:/, '') : '';
@@ -268,20 +273,16 @@ export class RadarLiveChat {
     this.restart();
   }
 
-  resolve(id) {
-    return (id && this.model.sessionOf(id)?.id) || id;
-  }
+  resolve(id) { return (id && this.model.sessionOf(id)?.id) || id; }
 
   loaded() {
     this.failed = false;
-    // The first answer tells the name the chat gives to a conversation of the radar.
     const id = this.resolve(this.agent?.id || '');
     if (id !== this.filters.sessionId) {
       this.filters.sessionId = id;
       this.restart();
       return;
     }
-    // A reconnection reads everything again; only something new brings the chat back.
     const newest = this.model.events.at(-1)?.id || '';
     if (newest !== this.newest) this.wake();
     this.newest = newest;
@@ -295,24 +296,18 @@ export class RadarLiveChat {
     return query;
   }
 
-  /** The graph frames its cards in the room that the chat leaves free. */
   measure() {
-    const width = this.stage.clientWidth;
-    const narrow = width < NARROW_PX;
-    this.root.classList.toggle('is-narrow', narrow && !this.docked);
-    const shown = this.on && this.visible && !this.docked && !this.faded;
-    if (!width) {
-      if (this.docked) this.settle();
-      return;
-    }
-    this.onInset({
-      left: shown && !narrow ? this.root.offsetLeft + this.root.offsetWidth : 0,
-      bottom: shown && narrow ? this.root.offsetHeight : 0,
-    });
+    const width = this.body?.clientWidth || 0;
+    const narrow = width > 0 && width < NARROW_PX;
+    this.panel.classList.toggle('is-narrow', narrow);
+    const shown = this.on && this.panelOpen && !this.faded;
+    if (!width) return;
+    const left = shown && !narrow ? this.panel.offsetLeft + this.panel.offsetWidth + 12 : 0;
+    const bottom = shown && narrow ? this.panel.offsetHeight + 12 : 0;
+    this.onInset?.({ left, bottom });
     this.settle();
   }
 
-  /** Only a move of the reader pauses the follow, not one caused by a new size or by showing the view. */
   noteScroll() {
     const { scrollHeight, scrollTop, clientHeight } = this.scroller;
     if (!clientHeight || this.settledSize !== `${scrollHeight}x${clientHeight}`) return;
@@ -326,14 +321,11 @@ export class RadarLiveChat {
     this.settledSize = `${this.scroller.scrollHeight}x${this.scroller.clientHeight}`;
   }
 
-  /* ---------- drawing ---------- */
-
   draw() {
     clearTimeout(this.drawTimer);
     this.drawTimer = null;
-    if (!this.visible || !this.on) return;
+    if (!this.panelOpen || !this.chatActive || !this.on) return;
     const events = this.model.events.filter((ev) => eventMatches(ev, this.model.sessions.get(ev.sessionId), this.filters));
-    // While someone reads above, the start of the list stays.
     const blocks = toBlocks(events).slice(-(SHOWN + this.unread));
     this.rows.draw(blocks, this.model.sessions, this.following);
     this.complete(blocks);
@@ -348,7 +340,6 @@ export class RadarLiveChat {
     this.settle();
   }
 
-  /** The server sends the start of a very long message; here every message is shown whole. */
   complete(blocks) {
     const shown = new Set(blocks.map((b) => b.key));
     for (const id of this.view.full.keys()) if (!shown.has(id)) this.view.full.delete(id);
@@ -359,7 +350,7 @@ export class RadarLiveChat {
       api(`/api/feed/event?id=${encodeURIComponent(ev.id)}`).then(({ content }) => {
         this.view.full.set(ev.id, content);
         this.drawTimer ??= setTimeout(() => this.draw(), DRAW_EVERY);
-      }, () => { /* The log no longer has it: its start stays on screen. */ });
+      }, () => {});
     }
   }
 
