@@ -7,6 +7,7 @@ pub mod fs_atomic;
 pub mod orchestrator_store;
 pub mod prefs;
 pub mod radar_db;
+pub mod usage_db;
 
 pub use audit::AuditStore;
 pub use error::{StoreError, StoreResult};

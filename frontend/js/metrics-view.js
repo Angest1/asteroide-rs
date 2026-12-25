@@ -4,6 +4,15 @@ import { duration, fmtCost, fmtTokens, stamp, wallClockMs } from './format.js';
 import { effectiveUsage } from './messages-view.js';
 import { gated, metricsSignature, safeSignature, safely } from './render.js';
 import { S } from './state.js';
+import { paintTokenGrid } from './token-grid.js';
+import { renderProviderUsage } from './usage-view.js';
+
+/** Same headline as the provider totals (`D-010`): cache reads are shown apart. */
+export function headlineTokens(usage) {
+  if (!usage) return 0;
+  if (usage.inputTokens == null && usage.outputTokens == null) return usage.totalTokens ?? 0;
+  return (usage.inputTokens ?? 0) + (usage.cacheWriteTokens ?? 0) + (usage.outputTokens ?? 0);
+}
 
 export function sumMessages(messages) {
   const totals = { messages: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, total: 0, cost: 0, duration: 0, tools: 0 };
@@ -13,7 +22,7 @@ export function sumMessages(messages) {
     const usage = effectiveUsage(message); if (!usage) continue;
     totals.input += usage.inputTokens ?? 0; totals.output += usage.outputTokens ?? 0; totals.cacheRead += usage.cacheReadTokens ?? 0;
     totals.cacheWrite += usage.cacheWriteTokens ?? 0; totals.reasoning += usage.reasoningTokens ?? 0;
-    totals.total += usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0) + (usage.outputTokens ?? 0);
+    totals.total += headlineTokens(usage);
     totals.cost += usage.costUsd ?? 0; totals.duration += usage.durationMs ?? 0;
   }
   return totals;
@@ -142,7 +151,7 @@ export function totalsStats(totals, parent) {
   let grid = parent.querySelector('.stat-grid');
   const prompt = totals.input + totals.cacheRead + totals.cacheWrite;
   const cardsData = [
-    { label: 'Tokens totales', raw: totals.total, fmt: fmtTokens, hint: `${totals.messages} respuestas` },
+    { label: 'Tokens totales', raw: totals.total, fmt: fmtTokens, hint: `${totals.messages} respuestas, sin caché leída` },
     { label: 'Entrada', raw: totals.input, fmt: fmtTokens, hint: 'sin caché' },
     { label: 'Salida', raw: totals.output, fmt: fmtTokens, hint: '' },
     { label: 'Caché leída', raw: totals.cacheRead, fmt: fmtTokens, hint: prompt ? `${Math.round(totals.cacheRead / prompt * 100)}% del prompt` : '' },
@@ -223,46 +232,22 @@ export function totalsStats(totals, parent) {
   }
 }
 
-export function heatLevel(value, max) {
-  const ratio = max > 0 ? value / max : 0;
-  if (ratio > 0.66) return 4;
-  if (ratio > 0.33) return 3;
-  if (ratio > 0.1) return 2;
-  return 1;
-}
-
 export function renderHeatmap(byDay = {}) {
-  const root = $('#metrics-heatmap'); root.replaceChildren();
-  const weeks = 20;
-  const end = new Date(); end.setHours(0, 0, 0, 0);
-  const pad = (value) => String(value).padStart(2, '0');
-  const keyOf = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  const max = Math.max(1, ...Object.values(byDay));
-  // Build a fixed weeks*7 grid from local date components. Never add hours via setDate: across a DST change that
-  // shifts midnight to 01:00, the loop would skip today (and its only data point), showing an all-zero heatmap.
-  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (end.getDay() + (weeks - 1) * 7));
-  const card = element('div', 'heatmap-card');
-  const scroll = element('div', 'heatmap-scroll');
-  const grid = element('div', 'heatmap');
-  let total = 0; let activeDays = 0;
-  for (let index = 0; index < weeks * 7; index += 1) {
-    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
-    const inRange = date <= end;
-    const key = keyOf(date);
-    const value = inRange ? (byDay[key] ?? 0) : 0;
-    total += value; if (value > 0) activeDays += 1;
-    const cell = element('span', `heatmap-cell${value > 0 ? ` lvl-${heatLevel(value, max)}` : ''}`);
-    cell.title = inRange ? `${key} · ${value > 0 ? fmtTokens(value) : 'sin uso'}` : `${key} · futuro`;
-    grid.append(cell);
+  const root = $('#metrics-heatmap');
+  let card = root.querySelector(':scope > .heatmap-card');
+  if (!card) {
+    card = element('div', 'heatmap-card');
+    const scroll = element('div', 'heatmap-scroll');
+    scroll.append(element('div', 'heatmap'));
+    const legend = element('div', 'heatmap-legend');
+    legend.append(element('span', 'heatmap-total'), element('span', 'spacer'), element('span', '', 'Menos'));
+    for (const level of [1, 2, 3, 4]) legend.append(element('span', `heatmap-cell lvl-${level}`));
+    legend.append(element('span', '', 'Más'));
+    card.append(element('h3', 'metrics-title', 'Tokens por día'), scroll, legend);
+    root.replaceChildren(card);
   }
-  scroll.append(grid);
-  card.append(scroll);
-  const legend = element('div', 'heatmap-legend');
-  legend.append(element('span', '', `${fmtTokens(total)} · ${activeDays} día${activeDays === 1 ? '' : 's'} con uso`), element('span', 'spacer'), element('span', '', 'Menos'));
-  for (const level of [1, 2, 3, 4]) legend.append(element('span', `heatmap-cell lvl-${level}`));
-  legend.append(element('span', '', 'Más'));
-  card.append(legend);
-  root.append(card);
+  const { total, activeDays } = paintTokenGrid(card.querySelector('.heatmap'), byDay);
+  card.querySelector('.heatmap-total').textContent = `${fmtTokens(total)} · ${activeDays} día${activeDays === 1 ? '' : 's'} con uso`;
 }
 
 export function renderConversationMetrics() {
@@ -347,14 +332,11 @@ export function renderConversationMetrics() {
     };
   }));
 
-  const replyBlock = ensureBlock('replies', 'Respuesta (tokens totales)');
-  const maxMessage = Math.max(1, ...agentMessages.map((message) => {
-    const eff = effectiveUsage(message);
-    return eff?.totalTokens ?? ((eff?.inputTokens ?? 0) + (eff?.outputTokens ?? 0) + (eff?.cacheReadTokens ?? 0) + (eff?.cacheWriteTokens ?? 0));
-  }));
+  const replyBlock = ensureBlock('replies', 'Por respuesta');
+  const maxMessage = Math.max(1, ...agentMessages.map((message) => headlineTokens(effectiveUsage(message))));
   syncBarRows(replyBlock, agentMessages.map((message, index) => {
     const eff = effectiveUsage(message);
-    const total = eff ? (eff.totalTokens ?? ((eff.inputTokens ?? 0) + (eff.outputTokens ?? 0) + (eff.cacheReadTokens ?? 0) + (eff.cacheWriteTokens ?? 0))) : 0;
+    const total = headlineTokens(eff);
     const durTxt = eff?.durationMs ? duration(eff.durationMs) : '—';
     const label = `#${index + 1} ${stamp(message.timestamp)}`;
     const txt = eff ? `${fmtTokens(total)} · ${durTxt}` : message.outcome === 'error' ? 'falló' : message.outcome === 'interrupted' ? 'interrumpida' : '—';
@@ -392,12 +374,11 @@ export async function renderGlobalMetrics(force = false) {
 
     const hadGrid = !!root.querySelector('.stat-grid');
     if (!hadGrid) {
-      root.replaceChildren(element('h3', 'metrics-title', 'Todas las conversaciones'));
+      root.replaceChildren(element('h3', 'metrics-title', 'Tareas de AsteroIDE'));
     } else if (!root.querySelector('.metrics-title')) {
-      root.prepend(element('h3', 'metrics-title', 'Todas las conversaciones'));
+      root.prepend(element('h3', 'metrics-title', 'Tareas de AsteroIDE'));
     }
 
-    renderHeatmap(metrics.byDay || {});
     const pick = (totals) => ({ messages: totals.messages, input: totals.inputTokens, output: totals.outputTokens, cacheRead: totals.cacheReadTokens, cacheWrite: totals.cacheWriteTokens, reasoning: totals.reasoningTokens, total: totals.totalTokens, cost: totals.costUsd, duration: totals.durationMs, tools: totals.toolCalls });
     totalsStats(pick(metrics.total), root);
 
@@ -487,6 +468,7 @@ export function showMetrics(force = false) {
   }
   renderConversationMetrics();
   S.renderSigs.set('metrics', safeSignature(metricsSignature));
+  void renderProviderUsage();
   void renderGlobalMetrics(force);
 }
 
@@ -497,6 +479,7 @@ export function scheduleMetrics() {
     S.metricsQueued = false;
     safely('metrics', () => gated('metrics', safeSignature(metricsSignature), renderConversationMetrics));
     // The heatmap/global totals ride the same token-update flow instead of a fixed poll.
+    void renderProviderUsage();
     void renderGlobalMetrics(false);
   }, 1000);
 }

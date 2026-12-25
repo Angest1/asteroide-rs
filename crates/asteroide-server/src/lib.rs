@@ -1,9 +1,11 @@
 //! Loopback-only (`127.0.0.1`) Axum HTTP + SSE server for AsteroIDE Orchestrator and Live Radar.
 
+pub mod feed_routes;
 pub mod routes;
 pub mod static_assets;
 
 use asteroide_orchestrator::Orchestrator;
+use asteroide_radar::feed::FeedService;
 use asteroide_radar::RadarService;
 use axum::extract::Request;
 use axum::http::{header, HeaderValue, Method, StatusCode};
@@ -24,11 +26,12 @@ use tower_http::limit::RequestBodyLimitLayer;
 pub struct AppState {
     pub orchestrator: Arc<Orchestrator>,
     pub radar: Arc<RadarService>,
+    pub feed: Arc<FeedService>,
     pub session_token: Option<String>,
     pub default_mode: String,
 }
 
-/// Generate a cryptographically random 256-bit hex session token for Tauri desktop loopback isolation.
+/// Generate a cryptographically random 256-bit hex token for one launch, in desktop and browser mode.
 pub fn generate_session_token() -> String {
     let mut bytes = [0u8; 32];
     rand::rng().fill(&mut bytes);
@@ -141,6 +144,7 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::post_git_branch_create),
         )
         // Live Multi-Provider Radar
+        .route("/api/usage", get(routes::get_usage))
         .route("/api/radar/snapshot", get(routes::get_radar_snapshot))
         .route("/api/radar/stream", get(routes::radar_sse))
         .route("/api/radar/session/{id}", get(routes::get_radar_session))
@@ -148,6 +152,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/radar/sources", get(routes::get_radar_sources))
         .route("/api/radar/config", post(routes::post_radar_config))
         .route("/api/radar/clear", post(routes::post_radar_clear))
+        // Live chat feed (read-only)
+        .route("/api/feed/snapshot", get(feed_routes::snapshot))
+        .route("/api/feed/stream", get(feed_routes::stream))
+        .route("/api/feed/event", get(feed_routes::full_event))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_session_token,

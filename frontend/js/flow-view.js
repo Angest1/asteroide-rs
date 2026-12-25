@@ -1,7 +1,8 @@
 import { S } from './state.js';
-import { $, SVG_ICONS, element, icon, button } from './dom.js';
+import { $, element, icon, button, svgNode } from './dom.js';
 import { roleName, statusClass, displayStatus } from './format.js';
 import { selectElement } from './select.js';
+import { hasLogo, providerLogo } from './brand-logos.js';
 
 export const GATE_ICONS = {
   required: '<svg class="flow-gate-icon" viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><polyline points="8 12 11 15 16 9"/></svg>',
@@ -13,7 +14,7 @@ export const GATE_ICONS = {
 export function modelBadgeElement(profile, modelName) {
   const badge = element('span', 'flow-card-model-badge');
   const brand = S.AGENT_BRAND?.[profile?.agent];
-  if (brand && SVG_ICONS[brand]) badge.append(icon(brand, `badge-brand-icon agent-${profile.agent}`, true));
+  if (hasLogo(brand)) badge.append(providerLogo(brand, 'badge-brand-icon'));
   badge.append(element('span', 'badge-model-name', modelName));
   return badge;
 }
@@ -26,7 +27,7 @@ export function stageDisplayName(stage) {
     'architecture-audit': 'Auditoría',
     implementation: 'Implementación',
     'unit-tests': 'Pruebas Unitarias',
-    debugger: 'Depuración',
+    debugger: 'Depuración', // agent-lint-ignore code-no-debugger: id of a pipeline stage, not the statement
     'final-review': 'Revisión Final',
     'security-review': 'Seguridad',
   };
@@ -38,40 +39,40 @@ export function renderStageStatusIcon(view, stage) {
   if (!stage.enabled) {
     el.classList.add('disabled');
     el.title = 'Desactivada';
-    el.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/></svg>';
+    el.append(svgNode('<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/></svg>'));
     return el;
   }
   switch (view.status) {
     case 'completed':
       el.classList.add('completed');
       el.title = 'Completada';
-      el.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';
+      el.append(svgNode('<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>'));
       break;
     case 'running':
       el.classList.add('running');
       el.title = 'En curso / Trabajando';
-      el.innerHTML = '<svg class="spin-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor"/></svg>';
+      el.append(svgNode('<svg class="spin-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor"/></svg>'));
       break;
     case 'awaiting_approval':
       el.classList.add('awaiting_approval');
       el.title = 'Esperando aprobación';
-      el.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>';
+      el.append(svgNode('<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>'));
       break;
     case 'failed':
       el.classList.add('failed');
       el.title = 'Error / Fallida';
-      el.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
+      el.append(svgNode('<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>'));
       break;
     case 'blocked':
       el.classList.add('blocked');
       el.title = 'Bloqueada';
-      el.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="5" y1="5" x2="19" y2="19"/></svg>';
+      el.append(svgNode('<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="5" y1="5" x2="19" y2="19"/></svg>'));
       break;
     case 'ready':
     default:
       el.classList.add('ready');
       el.title = 'Lista';
-      el.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>';
+      el.append(svgNode('<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>'));
       break;
   }
   return el;
@@ -203,7 +204,7 @@ export function createFlowController({
       btn.setAttribute('aria-label', `${label}: ${statusText}`);
 
       const iconSpan = element('span', 'flow-gate-icon-wrap');
-      iconSpan.innerHTML = GATE_ICONS[val] || '';
+      if (GATE_ICONS[val]) iconSpan.append(svgNode(GATE_ICONS[val]));
       const labelSpan = element('span', 'flow-gate-label', label);
       btn.append(iconSpan, labelSpan);
 
@@ -493,7 +494,7 @@ export function createFlowController({
       card.style.height = `${node.height}px`;
 
       const dragHandle = element('span', 'flow-card-drag-handle');
-      dragHandle.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><circle cx="8" cy="6" r="1.5"/><circle cx="16" cy="6" r="1.5"/><circle cx="8" cy="12" r="1.5"/><circle cx="16" cy="12" r="1.5"/><circle cx="8" cy="18" r="1.5"/><circle cx="16" cy="18" r="1.5"/></svg>';
+      dragHandle.append(svgNode('<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><circle cx="8" cy="6" r="1.5"/><circle cx="16" cy="6" r="1.5"/><circle cx="8" cy="12" r="1.5"/><circle cx="16" cy="12" r="1.5"/><circle cx="8" cy="18" r="1.5"/><circle cx="16" cy="18" r="1.5"/></svg>'));
       dragHandle.title = 'Arrastra para reordenar en el flujo';
 
       const statusIcon = renderStageStatusIcon(view, stage);

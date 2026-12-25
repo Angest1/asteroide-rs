@@ -280,12 +280,15 @@
   --danger-border: #f2c9c8;
   --danger-text: #98211f;
 
-  --warning: #a86a12;
+  --warning: #8a5208;
   --warning-soft: #fdf3e2;
   --warning-border: #f0d9b0;
   --warning-text: #7c4c0c;
 
-  --info: #0284c7;
+  --diff-add: #046c4e;
+  --diff-del: #b91c1c;
+
+  --info: #0369a1;
 
   --glass: rgba(255, 255, 255, 0.85);
   --glass-strong: rgba(255, 255, 255, 0.95);

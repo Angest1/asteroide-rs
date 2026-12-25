@@ -1,0 +1,139 @@
+/* Live chat over the graph: a column of messages that rises and fades at the top. */
+.radar-live {
+  position: absolute;
+  top: var(--space-2);
+  bottom: var(--space-3);
+  left: var(--space-3);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: clamp(290px, 36%, 460px);
+}
+.radar-live .hidden { display: none; }
+.radar-live.is-narrow { top: auto; right: var(--space-3); width: auto; height: 52%; }
+
+/* `auto` mode: it leaves with a fade and comes back with the next message. */
+.radar-live { transition: opacity 500ms var(--ease-out), visibility 500ms; }
+.radar-live:is(.is-faded, .is-off) { opacity: 0; visibility: hidden; pointer-events: none; }
+
+/* Inside the side panel it is one more tab. */
+.radar-live.is-docked { position: relative; inset: auto; flex: 1; width: auto; min-height: 0; }
+.radar-live.is-docked .live-row { background: var(--surface); }
+.radar-live.is-docked .live-user { background: var(--bubble-user-bg); }
+.radar-inspector-chat { display: flex; flex: 1; min-height: 0; }
+.radar-inspector-chat.hidden { display: none; }
+
+/* Below, the panel is as tall as its content and the chat needs a height of its own. */
+@media (max-width: 980px) {
+  .radar-inspector-chat { flex: none; height: min(64dvh, 560px); }
+}
+
+@media (min-width: 981px) {
+  /* The panel takes the whole height at the left; the summary, filters and view share the rest. */
+  .radar-workspace.is-chat-docked { grid-template-columns: clamp(340px, 30vw, 480px) minmax(0, 1fr); }
+  .is-chat-docked > :is(.radar-topbar, .radar-footer) { grid-column: 1 / -1; }
+  .is-chat-docked > :is(.radar-kpi-strip, .radar-filter-bar) { grid-column: 2; }
+  .is-chat-docked > .radar-body { display: contents; }
+  .is-chat-docked .radar-inspector { grid-column: 1; grid-row: 2 / 5; border-right: 1px solid var(--border); }
+  .is-chat-docked .radar-stage { grid-column: 2; grid-row: 4; }
+  .is-chat-docked.radar-focus :is(.radar-inspector, .radar-stage) { grid-row: 1; }
+}
+
+.live-head { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding-left: 4px; }
+.live-head strong { flex: 1; min-width: 0; color: var(--text); font-size: 13px; font-weight: 600; }
+.live-open { min-width: 44px; justify-content: center; }
+.live-open .ui-icon,
+.live-jump .ui-icon { width: 14px; height: 14px; }
+
+.live-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 4px 0 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  mask-image: linear-gradient(to bottom, transparent, #000 32px);
+}
+/* Rows that move do not count as content to scroll. */
+.live-list { overflow: clip; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: 100%; }
+.live-status { margin: 0; color: var(--muted); font-size: 13px; }
+.live-status:empty { display: none; }
+
+.live-row {
+  padding: 8px 12px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.live-user { background: var(--bubble-user-bg); color: var(--bubble-user-text); }
+.live-who {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 24px;
+  margin-bottom: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.live-who::after { content: ''; position: absolute; inset: -8px -12px -6px; }
+.live-who:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.live-who .brand-logo { width: 15px; height: 15px; flex-shrink: 0; }
+.live-who strong { flex-shrink: 0; color: var(--text); font-weight: 600; }
+.live-where { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.live-user .live-where { color: inherit; }
+.live-row .feed-message { font-size: 13px; line-height: 1.5; color: inherit; }
+.live-row :is(.feed-user, .feed-system) .feed-body,
+.live-user .feed-body,
+.live-system .feed-body { white-space: pre-wrap; }
+.live-row .feed-body > :first-child { margin-top: 0; }
+.live-row .feed-body > :last-child { margin-bottom: 0; }
+.live-thinking_summary .feed-message { display: flex; gap: 8px; color: var(--muted); }
+.live-thinking_summary .feed-body { min-width: 0; }
+.live-thinking_summary .radar-icon { width: 14px; height: 14px; flex-shrink: 0; margin-top: 3px; color: var(--accent-purple); }
+.live-tool { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; }
+.live-tool .radar-event-icon { width: 20px; height: 20px; flex-shrink: 0; }
+.live-tool-text { min-width: 0; overflow-wrap: anywhere; }
+.live-state { margin-left: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.live-jump { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); background: var(--surface-raised); box-shadow: var(--shadow-1); }
+
+/* Nothing appears or changes at once. */
+.live-jump { transition: opacity var(--dur-3) var(--ease-out), translate var(--dur-3) var(--ease-out), visibility var(--dur-3); }
+.radar-live .live-jump.hidden { display: inline-flex; opacity: 0; visibility: hidden; translate: 0 8px; }
+.radar-live:not(.is-off),
+.live-status:not(:empty),
+.live-head .radar-chip:not(.hidden),
+.radar-inspector-body:not(.hidden) { animation: radar-panel-fade var(--dur-3) var(--ease-out); }
+.live-tool .radar-event-icon { transition: background-color var(--dur-3), color var(--dur-3); }
+.live-state.is-entering { display: inline-block; }
+
+/* The buttons of a canvas sit at its top right, so the chat reaches the bottom. */
+.radar-workspace:is([data-view="graph"], [data-view="mindmap"], [data-view="cortex3d"]) .radar-hud-dock { inset: var(--space-3) var(--space-3) auto auto; }
+
+/* The warning of a collision takes the top of the stage. */
+.radar-collision-banner:not(.hidden) ~ .radar-view-panel .radar-live:not(.is-narrow) { top: 76px; }
+.radar-workspace .radar-collision-banner:not(.hidden) ~ .radar-hud-dock { margin-top: 64px; }
+
+.radar-chat-btn { display: none; }
+.radar-workspace[data-view="graph"] .radar-chat-btn { display: inline-flex; }
+.radar-chat-btn { padding-inline: 12px; }
+.radar-chat-btn:not([data-mode="off"]) { border-color: var(--accent-border); background: var(--accent-soft); }
+.radar-chat-mode { font-size: 12px; font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-live,
+  .live-jump,
+  .live-tool .radar-event-icon { transition: none; }
+  .radar-live,
+  .radar-live *,
+  .radar-inspector-body { animation: none !important; }
+}

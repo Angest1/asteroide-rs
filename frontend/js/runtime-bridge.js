@@ -13,6 +13,34 @@ let cachedRuntime = {
   appVersion: '0.1.0',
 };
 
+const TOKEN_KEY = 'swe-token';
+
+/**
+ * Token of browser mode (`D-019`). The console prints it after `#`, which never reaches a server;
+ * it leaves the address bar at once so it stays out of the history.
+ */
+function browserToken() {
+  const found = /^#token=([\w-]+)$/.exec(window.location.hash)?.[1];
+  if (found) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    saveToken(found);
+  }
+  try {
+    return found || localStorage.getItem(TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+/** Remembers the token in this browser; an empty one forgets it. */
+export function saveToken(token) {
+  cachedRuntime.sessionToken = token;
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch { /* It lasts until the page closes. */ }
+}
+
 function tauriInvoke(cmd, args = {}) {
   const internals = window.__TAURI_INTERNALS__;
   if (internals && typeof internals.invoke === 'function') {
@@ -48,10 +76,14 @@ export async function initRuntime() {
     cachedRuntime = {
       isTauri: false,
       apiBaseUrl: '',
-      sessionToken: '',
+      sessionToken: browserToken(),
       launchMode: pathMode || (storedMode === 'radar' ? 'radar' : null),
       appVersion: '0.1.0',
     };
+    // A new address pasted in an open tab only changes the part after `#`.
+    window.addEventListener('hashchange', () => {
+      if (window.location.hash.startsWith('#token=')) window.location.reload();
+    });
     return cachedRuntime;
   })();
   return bootstrapPromise;
@@ -90,6 +122,11 @@ export async function pickNativeFolder(initialPath) {
   const invoked = tauriInvoke('pick_workspace_folder', { initialPath: initialPath || null });
   if (!invoked) return undefined;
   return invoked;
+}
+
+/** Full screen of the desktop window (`null` value only reads it); `null` result in a browser. */
+export function nativeFullscreen(value) {
+  return tauriInvoke('window_fullscreen', { value: value ?? null });
 }
 
 export async function openExternalUrl(url) {

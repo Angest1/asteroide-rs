@@ -113,10 +113,14 @@
     width: min(86vw, 340px);
     transform: translateX(108%);
     transition: transform var(--dur-3) var(--ease-spring);
-    box-shadow: -18px 0 60px rgba(0, 0, 0, 0.55);
+    /* No shadow and no focus while closed: both would show at the edge of the chat. */
+    box-shadow: none;
+    visibility: hidden;
     border: 0; border-radius: 0;
   }
-  .sidebar.open { transform: none; }
+  .sidebar.open { transform: none; visibility: visible; box-shadow: -18px 0 60px rgba(0, 0, 0, 0.55); }
+  /* The header already has the panel button. */
+  .shell .drawer-handle, body .drawer-handle { display: none; }
   .drawer {
     position: fixed;
     top: 0; right: 0; bottom: 0; left: 0;
@@ -128,18 +132,23 @@
   /* The two-column role form is too cramped on phones; stack it so nothing overlaps. */
   .role-settings { grid-template-columns: 1fr; }
   .composer-zone { padding: 0 10px 8px; }
-  .composer { border-radius: var(--radius-md); }
   /* Icon-only header buttons keep the bar from overflowing. */
   #header-install-app { width: 34px; height: 34px; padding: 0; }
   #header-install-app > span { display: none; }
   #toggle-hidden { height: 34px; padding: 0 7px; gap: 4px; }
   .suggestions { grid-template-columns: 1fr; }
-  .composer textarea { padding-right: 96px; }
-  .composer-hint { right: 4px; max-width: 84px; font-size: 10px; }
+  /* 16px keeps phones from zooming into the field. */
+  .composer textarea { font-size: 16px; }
   .dialog-action-btn { padding: 6px 8px; }
   .dialog-action-btn > span { display: none; }
   .message-tools { opacity: 1; }
   .shell { background: var(--bg-deep); }
+}
+
+@media (max-width: 560px) {
+  /* The title keeps its place: exporting is also the /exportar command. */
+  #export-chat, .app-menu-chevron, #mode-toggle-radar .mode-label-extra { display: none; }
+  .chat-header .toolbar-button, .chat-header .theme-toggle { width: 36px; height: 36px; padding: 0; justify-content: center; }
 }
 
 @media (max-width: 430px) {
@@ -147,4 +156,15 @@
   .drawer-tabs { gap: 2px; }
   .drawer-tab { width: 32px; height: 32px; }
   .stat-grid { grid-template-columns: 1fr; }
+}
+
+/* In the side panel the chat has the width of a phone: leave room for its title. */
+#chat-host #export-chat,
+#chat-host .app-menu-chevron,
+#chat-host .mode-label-extra { display: none; }
+#chat-host .chat-header { gap: 8px; padding: 0 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scrim,
+  .drawer { animation: none; }
 }

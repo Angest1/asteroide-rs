@@ -23,7 +23,7 @@ use tokio_stream::StreamExt;
 
 use crate::AppState;
 
-fn err_resp(status: StatusCode, msg: impl std::fmt::Display) -> Response {
+pub(crate) fn err_resp(status: StatusCode, msg: impl std::fmt::Display) -> Response {
     (
         status,
         Json(json!({ "error": redact_secrets(&msg.to_string()) })),
@@ -785,6 +785,7 @@ pub async fn get_radar_history(
         provider: q.get("provider").and_then(|p| ProviderKind::from_str_id(p)),
         workspace_contains: q.get("workspace").cloned(),
         session_id: q.get("sessionId").cloned(),
+        running_only: false,
         limit: q
             .get("limit")
             .and_then(|v| v.parse::<usize>().ok())
@@ -792,6 +793,17 @@ pub async fn get_radar_history(
     };
     match state.radar.query_history(&query) {
         Ok(events) => Json(json!({ "events": events })).into_response(),
+        Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+/// Token totals of every provider, from their own local history.
+pub async fn get_usage(State(state): State<AppState>) -> Response {
+    // Adds up the whole ledger: blocking work.
+    let radar = state.radar.clone();
+    match tokio::task::spawn_blocking(move || radar.usage_report()).await {
+        Ok(Ok(report)) => Json(report).into_response(),
+        Ok(Err(e)) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, e),
         Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
 }

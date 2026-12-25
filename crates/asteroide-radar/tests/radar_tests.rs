@@ -88,6 +88,7 @@ async fn scans_all_six_providers_detects_collision_and_ignores_credentials() {
         copilot_sessions: root.join("copilot"),
         cursor_projects: root.join("cursor"),
         opencode_data: oc_root,
+        ..Default::default()
     };
 
     let db = RadarDb::open(root.join("radar.db")).unwrap();

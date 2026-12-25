@@ -1,17 +1,23 @@
 /**
- * Vista 4: Matrix & Swimlane Timeline — Live Execution Lanes + Codebase File Heatmap.
- * Top: Canvas 2D horizontal swimlane Gantt timeline per session with glowing event pips.
- * Bottom: Interactive file activity heatmap sorted by touch intensity and multi-agent collisions.
+ * Vista 6: Matrix & Swimlane Timeline — Continuous Execution Spans + Codebase File Heatmap.
+ * Top: Canvas 2D horizontal swimlane Gantt timeline per session with continuous activity spans
+ *      and glowing event pips (shows duration of work blocks, not just isolated dots).
+ * Bottom: Interactive file activity heatmap sorted deterministically by collisions & weight.
  */
 import { element } from '../dom.js';
+import { canvasSize, createLoop, fitCanvas, fitText, hexToRgba, prefersReducedMotion, readRadarPalette } from './radar-anim.js';
+import { drawLogo, onLogoReady, providerLogo } from '../brand-logos.js';
 import { phaseLabel, providerMeta } from './radar-graph.js';
+import { actionIcon, drawIcon, eventAction, nodeAction, nodeOps, phaseIcon } from './radar-icons.js';
+import { morph } from './radar-morph.js';
+import { ago, commandText, fileNodeId, nodeName } from './radar-model.js';
 
-function phaseColor(phase, fileAction) {
-  if (fileAction === 'delete' || phase === 'error') return '#f87171';
-  if (fileAction === 'edit' || fileAction === 'write' || phase === 'editing') return '#34d399';
-  if (phase === 'running_command') return '#fbbf24';
-  if (phase === 'thinking' || phase === 'planning') return '#c084fc';
-  return '#38bdf8';
+function eventColor(phase, fileAction, pal) {
+  if (fileAction === 'delete' || phase === 'error') return pal.del;
+  if (fileAction === 'edit' || fileAction === 'write' || phase === 'editing') return pal.write;
+  if (phase === 'running_command') return pal.exec;
+  if (phase === 'thinking' || phase === 'planning') return pal.think;
+  return pal.read;
 }
 
 function baseName(p) {
@@ -20,9 +26,11 @@ function baseName(p) {
   return parts[parts.length - 1] || s;
 }
 
+// One formatter for every mark: building one per call was a tenth of the view's work.
+const clockFormat = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
 function fmtClock(ms) {
-  const d = new Date(ms);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return clockFormat.format(ms);
 }
 
 export class RadarMatrixView {
@@ -37,6 +45,10 @@ export class RadarMatrixView {
     this.selectedId = null;
     this.pips = [];
     this.visible = false;
+    this.still = prefersReducedMotion();
+    this.born = new Map();
+    this.loop = createLoop(() => this.drawSwimlanes(), () => this.visible);
+    onLogoReady(() => this.loop.start());
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     if (this.canvas.parentElement) this.resizeObserver.observe(this.canvas.parentElement);
@@ -79,18 +91,14 @@ export class RadarMatrixView {
   setVisible(isVisible) {
     this.visible = isVisible;
     if (isVisible) {
-      this.resize();
       this.render();
+    } else {
+      this.loop.stop();
     }
   }
 
   resize() {
-    const rect = this.canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.round(rect.width * dpr);
-    this.canvas.height = Math.round(rect.height * dpr);
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!fitCanvas(this.canvas, this.ctx)) return;
     this.drawSwimlanes();
   }
 
@@ -101,7 +109,8 @@ export class RadarMatrixView {
   }
 
   render() {
-    this.drawSwimlanes();
+    fitCanvas(this.canvas, this.ctx);
+    this.loop.start();
     this.renderHeatmap();
   }
 
@@ -115,115 +124,154 @@ export class RadarMatrixView {
 
   drawSwimlanes() {
     const ctx = this.ctx;
-    const rect = this.canvas.getBoundingClientRect();
+    const rect = canvasSize(this.canvas);
     if (!rect.width || !rect.height) return;
 
-    const cs = getComputedStyle(document.documentElement);
-    const bg = cs.getPropertyValue('--bg-deep').trim() || '#07080d';
-    const surface = cs.getPropertyValue('--surface').trim() || '#16192b';
-    const border = cs.getPropertyValue('--border').trim() || '#242942';
-    const text = cs.getPropertyValue('--text').trim() || '#f5f7fc';
-    const muted = cs.getPropertyValue('--muted').trim() || '#929cb8';
-    const accent = cs.getPropertyValue('--accent').trim() || '#60a5fa';
-
+    const pal = readRadarPalette();
     ctx.clearRect(0, 0, rect.width, rect.height);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, rect.width, rect.height);
 
-    const sessions = (this.snapshot?.sessions || []).slice(0, 10);
+    const all = [...(this.snapshot?.sessions || [])]
+      .sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || a.sessionId.localeCompare(b.sessionId));
     const events = this.snapshot?.recentEvents || [];
+    const withEvents = new Set(events.map((ev) => ev.sessionId));
+    const busy = all.filter((s) => s.active || withEvents.has(s.sessionId));
+    // Only whole rows: agents without anything to draw leave first.
+    const fit = Math.max(1, Math.floor((rect.height - 34) / 32));
+    const sessions = (busy.length ? busy : all).slice(0, fit);
     this.pips = [];
 
     if (!sessions.length) {
-      ctx.fillStyle = muted;
+      ctx.fillStyle = pal.muted;
       ctx.font = '500 12.5px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Sin carriles activos en esta ventana temporal.', rect.width / 2, rect.height / 2);
+      ctx.fillText('No hay actividad en este periodo.', rect.width / 2, rect.height / 2);
       return;
     }
 
-    const labelW = 195;
-    const padRight = 24;
+    const narrow = rect.width < 560;
+    const labelW = narrow ? 150 : Math.min(300, Math.max(198, rect.width * 0.26));
+    const padRight = 36;
     const headerH = 28;
     const trackW = Math.max(120, rect.width - labelW - padRight);
-    const rowH = Math.max(28, Math.min(44, (rect.height - headerH - 12) / sessions.length));
+    const rowH = Math.max(32, Math.min(44, (rect.height - headerH - 6) / sessions.length));
 
-    const now = this.snapshot?.generatedAtMs || Date.now();
+    // The clock of this computer, so the marks slide instead of jumping with each update.
+    const now = this.still ? this.snapshot?.generatedAtMs || Date.now() : Date.now();
     const minEvTs = events.reduce((acc, ev) => Math.min(acc, ev.timestampMs), now - 60_000);
     const spanMs = Math.max(30_000, now - minEvTs);
     const startMs = now - spanMs;
 
+    // Row bands go below the time lines, and the activity marks above both.
+    sessions.forEach((sess, idx) => {
+      const y = headerH + idx * rowH;
+      ctx.fillStyle = idx % 2 === 0 ? pal.surface : hexToRgba(pal.surfaceRaised, 0.45);
+      ctx.fillRect(0, y + 2, rect.width, rowH - 4);
+    });
+
+    if (all.length > sessions.length) {
+      ctx.fillStyle = pal.muted;
+      ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${sessions.length} de ${all.length} agentes`, 14, 18);
+    }
+
     // Vertical time ticks
-    const ticks = 5;
+    // As many hours as fit without touching.
+    const ticks = Math.max(1, Math.min(5, Math.floor(trackW / 96)));
     ctx.save();
     for (let i = 0; i <= ticks; i += 1) {
       const frac = i / ticks;
       const tx = labelW + frac * trackW;
       ctx.beginPath();
       ctx.moveTo(tx, headerH);
-      ctx.lineTo(tx, rect.height - 6);
-      ctx.strokeStyle = i === ticks ? accent : border;
-      ctx.globalAlpha = i === ticks ? 0.65 : 0.45;
-      ctx.lineWidth = i === ticks ? 1.5 : 1;
+      ctx.lineTo(tx, headerH + sessions.length * rowH);
+      ctx.strokeStyle = i === ticks ? pal.accent : pal.border;
+      ctx.globalAlpha = i === ticks ? 1 : 0.6;
+      ctx.lineWidth = i === ticks ? 2 : 1;
       ctx.stroke();
 
       ctx.globalAlpha = 1;
-      ctx.fillStyle = i === ticks ? accent : muted;
-      ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
-      ctx.textAlign = i === ticks ? 'right' : 'center';
-      const label = i === ticks ? 'AHORA' : fmtClock(startMs + frac * spanMs);
-      ctx.fillText(label, tx, 18);
+      ctx.fillStyle = i === ticks ? pal.accent : pal.muted;
+      ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(i === ticks ? 'ahora' : fmtClock(startMs + frac * spanMs), tx, 18);
     }
     ctx.restore();
 
-    // Draw each session lane
     sessions.forEach((sess, idx) => {
       const y = headerH + idx * rowH;
       const cy = y + rowH / 2;
       const meta = providerMeta(sess.provider);
 
-      // Alternating lane backdrop
-      ctx.fillStyle = idx % 2 === 0 ? surface : 'rgba(22, 25, 43, 0.45)';
-      ctx.fillRect(0, y + 2, rect.width, rowH - 4);
-
-      // Left provider pill & label
       ctx.fillStyle = meta.color;
-      ctx.fillRect(4, y + 6, 4, rowH - 12);
+      ctx.fillRect(4, y + 6, 3, rowH - 12);
+      drawLogo(ctx, sess.provider, 22, cy, 17, pal.text);
 
-      ctx.fillStyle = text;
+      ctx.fillStyle = pal.text;
       ctx.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'left';
-      const title = (sess.title || meta.label).slice(0, 20);
-      ctx.fillText(`${sess.active ? '● ' : '○ '}${title}`, 14, cy - 1);
+      ctx.fillText(fitText(ctx, sess.title || meta.label, labelW - 46), 37, cy - 2);
 
-      ctx.fillStyle = muted;
-      ctx.font = '600 9.5px "JetBrains Mono", Consolas, monospace';
-      ctx.fillText(`${meta.emblem} · ${phaseLabel(sess.phase)}`, 14, cy + 11);
+      drawIcon(ctx, phaseIcon(sess.phase), 42, cy + 7.5, 10, pal.muted);
+      ctx.fillStyle = pal.muted;
+      ctx.font = '500 10.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(fitText(ctx, `${meta.label} · ${phaseLabel(sess.phase)}${sess.active ? ' · en vivo' : ''}`, labelW - 60), 51, cy + 11);
 
-      // Track baseline
       ctx.beginPath();
       ctx.moveTo(labelW, cy);
       ctx.lineTo(labelW + trackW, cy);
-      ctx.strokeStyle = border;
+      ctx.strokeStyle = pal.border;
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      // Plot events belonging to this session
-      const laneEvents = events.filter((ev) => ev.sessionId === sess.sessionId);
+      const laneEvents = events
+        .filter((ev) => ev.sessionId === sess.sessionId)
+        .sort((a, b) => a.timestampMs - b.timestampMs);
+
+      // Draw continuous activity span bars between nearby events (<18% of window)
+      for (let i = 1; i < laneEvents.length; i += 1) {
+        const prev = laneEvents[i - 1];
+        const curr = laneEvents[i];
+        const x0 = labelW + Math.max(0, Math.min(1, (prev.timestampMs - startMs) / spanMs)) * trackW;
+        const x1 = labelW + Math.max(0, Math.min(1, (curr.timestampMs - startMs) / spanMs)) * trackW;
+        if (x1 - x0 > 1 && x1 - x0 < trackW * 0.25) {
+          ctx.fillStyle = hexToRgba(eventColor(curr.phase, curr.fileAction, pal), 0.26);
+          ctx.fillRect(x0, cy - 4, x1 - x0, 8);
+        }
+      }
+
+      let lastIconX = -Infinity;
       for (const ev of laneEvents) {
         const frac = Math.max(0, Math.min(1, (ev.timestampMs - startMs) / spanMs));
         const px = labelW + frac * trackW;
-        const col = phaseColor(ev.phase, ev.fileAction);
+        const col = eventColor(ev.phase, ev.fileAction, pal);
+        // A new mark pops in.
+        const key = `${ev.sessionId}|${ev.timestampMs}|${ev.callId || ev.targetPath || ev.commandSummary || ''}`;
+        if (!this.born.has(key)) this.born.set(key, this.born.size && this.primed ? performance.now() : 0);
+        const age = this.still ? 1 : Math.min(1, (performance.now() - this.born.get(key)) / 600);
+        const pop = 1 + Math.sin(age * Math.PI) * 0.8;
+        // Marks with room carry their icon; crowded ones stay as dots.
+        const roomy = px - lastIconX >= 18;
+        if (roomy) lastIconX = px;
+        const radius = (roomy ? 8.5 : 3.5) * pop;
 
         ctx.save();
         ctx.beginPath();
-        ctx.arc(px, cy, ev.fileAction === 'edit' || ev.fileAction === 'write' ? 5.5 : 4.2, 0, Math.PI * 2);
+        ctx.arc(px, cy, radius, 0, Math.PI * 2);
         ctx.fillStyle = col;
-        ctx.globalAlpha = 0.88;
         ctx.fill();
-        ctx.strokeStyle = bg;
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = pal.bg;
+        ctx.lineWidth = 1.5;
         ctx.stroke();
+        if (age < 1) {
+          ctx.globalAlpha = 1 - age;
+          ctx.beginPath();
+          ctx.arc(px, cy, radius + age * 14, 0, Math.PI * 2);
+          ctx.strokeStyle = col;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        if (roomy) drawIcon(ctx, eventAction(ev).icon, px, cy, 10.5 * pop, pal.bg);
         ctx.restore();
 
         this.pips.push({
@@ -231,79 +279,78 @@ export class RadarMatrixView {
           y: cy,
           ev,
           sessionLabel: sess.title || meta.label,
-          targetNodeId: ev.targetPath ? `file:${ev.targetPath}` : `sess:${sess.sessionId}`,
+          targetNodeId: ev.targetPath ? fileNodeId(ev.targetPath) : `sess:${ev.sessionId}`,
         });
       }
     });
+    if (events.length) this.primed = true;
   }
 
   renderHeatmap() {
     if (!this.heatmapHost) return;
-    this.heatmapHost.replaceChildren();
 
     const files = (this.snapshot?.nodes || [])
       .filter((n) => n.kind === 'file' || n.kind === 'command')
-      .sort((a, b) => (b.collision ? 1 : 0) - (a.collision ? 1 : 0) || b.eventCount - a.eventCount)
+      .sort((a, b) => (b.collision ? 1 : 0) - (a.collision ? 1 : 0) || b.eventCount - a.eventCount || a.id.localeCompare(b.id))
       .slice(0, 48);
 
     if (!files.length) {
-      this.heatmapHost.append(element('p', 'muted', 'Sin archivos ni comandos registrados en la ventana actual.'));
+      morph(this.heatmapHost, [element('p', 'muted', 'Sin archivos ni comandos registrados en la ventana actual.')]);
       return;
     }
 
     const maxCount = Math.max(1, ...files.map((f) => f.eventCount || 1));
     const edges = this.snapshot?.edges || [];
+    const ops = nodeOps(edges);
     const sessById = new Map((this.snapshot?.sessions || []).map((s) => [`sess:${s.sessionId}`, s]));
 
-    for (const node of files) {
+    morph(this.heatmapHost, files.map((node) => {
       const intensity = Math.max(0.18, Math.min(1, (node.eventCount || 1) / maxCount));
+      const isCmd = node.kind === 'command';
+      const action = nodeAction({ ...node, background: isCmd && node.subtitle === 'background' }, ops.get(node.id));
       const tile = element(
         'button',
         `heatmap-tile${node.collision ? ' is-collision' : ''}${this.selectedId === node.id ? ' is-selected' : ''}`,
       );
       tile.type = 'button';
-      tile.title = node.fullPath || node.label;
+      tile.dataset.key = node.id;
+      tile.title = node.fullPath || commandText(node);
 
       const top = element('div', 'heatmap-tile-top');
-      top.append(
-        element('span', 'heatmap-tile-kind', node.collision ? '⚠ COLISIÓN' : node.kind === 'command' ? 'CMD' : 'FILE'),
-        element('span', 'heatmap-tile-count', `×${node.eventCount}`),
-      );
+      const kind = element('span', `heatmap-tile-kind tone-${action.tone}`);
+      kind.append(actionIcon(action.icon), node.collision ? 'Colisión' : isCmd ? 'Comando' : 'Archivo');
+      const count = element('span', 'heatmap-tile-count', `×${node.eventCount} · ${ago(node.lastActivityMs)}`);
+      count.dataset.flash = '';
+      top.append(kind, count);
       tile.append(top);
-      tile.append(element('div', 'heatmap-tile-name radar-mono', node.label));
+      tile.append(element('div', 'heatmap-tile-name radar-mono', nodeName(node)));
+      if (!isCmd && node.fullPath) tile.append(element('div', 'heatmap-tile-path radar-mono', node.fullPath));
 
-      // Heat bar
       const bar = element('div', 'heatmap-bar');
-      const fill = element('div', `heatmap-bar-fill${node.collision ? ' collision' : node.kind === 'command' ? ' exec' : node.heat > 0.65 ? ' write' : ' read'}`);
-      fill.style.width = `${Math.round(intensity * 100)}%`;
+      const fill = element('div', `heatmap-bar-fill${node.collision ? ' collision' : isCmd ? ' exec' : action.tone === 'write' ? ' write' : ' read'}`);
+      fill.style.transform = `scaleX(${intensity.toFixed(3)})`;
       bar.append(fill);
       tile.append(bar);
 
-      // Provider dots touching this file
-      const touchingProvs = new Set();
+      const touching = new Set();
       for (const e of edges) {
-        if (e.target === node.id) {
-          const s = sessById.get(e.source);
-          if (s) touchingProvs.add(s.provider);
-        }
+        if (e.target === node.id && sessById.has(e.source)) touching.add(sessById.get(e.source).provider);
       }
-      if (touchingProvs.size) {
-        const dots = element('div', 'heatmap-providers');
-        for (const p of touchingProvs) {
-          const meta = providerMeta(p);
-          const badge = element('span', 'heatmap-prov-pill', meta.emblem);
-          badge.style.borderColor = meta.color;
-          badge.style.color = meta.color;
-          dots.append(badge);
+      if (touching.size) {
+        const marks = element('div', 'heatmap-providers');
+        for (const p of touching) {
+          const badge = element('span', 'heatmap-prov-pill');
+          badge.append(providerLogo(p), providerMeta(p).label);
+          marks.append(badge);
         }
-        tile.append(dots);
+        tile.append(marks);
       }
 
-      tile.addEventListener('click', () => {
+      tile.onclick = () => {
         this.selectedId = node.id;
         this.onSelectNode?.(node);
-      });
-      this.heatmapHost.append(tile);
-    }
+      };
+      return tile;
+    }));
   }
 }

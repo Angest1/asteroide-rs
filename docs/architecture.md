@@ -30,3 +30,5 @@
 - [ADR-0002](decisions/ADR-0002-tauri-security-boundary.md): Tauri v2 Shell Hardening & Loopback Token Bridge
 - [ADR-0003](decisions/ADR-0003-passive-radar-collectors.md): Passive Multi-Provider Radar Collectors & Redacted SQLite History
 - [ADR-0004](decisions/ADR-0004-orchestrator-compatibility.md): `.orchestrator/` & `config/*.json` Schema Compatibility
+- [ADR-0005](decisions/ADR-0005-live-lifecycle-and-usage-ledger.md): Live Lifecycle, Delegated CLIs & Token Usage Ledger
+- [ADR-0006](decisions/ADR-0006-live-chat-feed.md): Live Chat Feed (read-only, in memory)

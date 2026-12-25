@@ -1,0 +1,103 @@
+/* Top of the radar: one thin bar of figures and one line of filters. The view gets the rest. */
+.radar-kpi-strip {
+  position: relative;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.15fr) minmax(0, 1.35fr);
+  gap: 0;
+  padding: 0 var(--space-2);
+  container: radar-summary / inline-size;
+}
+.radar-kpi-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 16px 22px;
+  align-content: center;
+  align-items: center;
+  gap: 0 8px;
+  height: 52px;
+  padding: 0 12px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  cursor: default;
+}
+.radar-kpi-card:first-child { border-left: 0; }
+.radar-kpi-card:hover { background: var(--surface-hover); }
+.radar-kpi-label { grid-column: 1 / -1; gap: 5px; font-size: 11.5px; line-height: 16px; }
+.radar-kpi-label .radar-icon { width: 12px; height: 12px; }
+.radar-kpi-value { font-size: 17px; line-height: 22px; }
+.radar-kpi-strip .radar-kpi-card small { display: block; font-size: 11.5px; line-height: 22px; }
+.radar-kpi-strip .radar-kpi-card > .radar-kpi-extra { display: none; }
+
+/* The two charts sit at the right of their figures. */
+/* The detail says it whole: no second hint from the texts. */
+.radar-kpi-card > :not(.heatmap) { pointer-events: none; }
+.radar-kpi-spark { grid-template-columns: auto minmax(0, 1fr); }
+.radar-kpi-spark .radar-kpi-label,
+.radar-kpi-grid-card .radar-kpi-label { grid-column: 1; }
+.radar-kpi-spark-head { display: flex; gap: 8px; min-width: 0; }
+.radar-sparkline { grid-column: 2; grid-row: 1 / 3; width: 100%; height: 30px; margin: 0; }
+.radar-kpi-grid-card { grid-template-columns: minmax(0, 1fr) minmax(72px, 116px); grid-column: auto; min-width: 0; }
+.radar-kpi-grid-card .heatmap.radar-token-grid { grid-column: 2; grid-row: 1 / 3; grid-template-rows: repeat(7, 4px); gap: 1.5px; margin: 0; }
+.radar-kpi-grid-card small { grid-column: 1; grid-row: 2; }
+
+@container radar-summary (max-width: 1180px) {
+  .radar-kpi-card { padding: 0 9px; }
+  .radar-kpi-label .radar-icon { display: none; }
+  .radar-kpi-strip .radar-kpi-card small { display: none; }
+  .radar-kpi-grid-card .radar-kpi-label { grid-row: 1 / 3; }
+  .radar-kpi-grid-card { grid-template-columns: auto minmax(0, 1fr); }
+}
+@container radar-summary (max-width: 760px) {
+  .radar-kpi-card { padding: 0 7px; }
+  .radar-kpi-label { font-size: 11px; }
+}
+
+/* What does not fit in the bar, for the figure under the pointer or the focus. */
+.radar-kpi-pop {
+  position: fixed;
+  z-index: 70;
+  display: grid;
+  gap: 4px;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.4;
+  pointer-events: none;
+  animation: radar-panel-fade var(--dur-2) var(--ease-out);
+}
+.radar-kpi-pop.hidden { display: none; }
+.radar-kpi-pop strong { color: var(--text); font-weight: 600; }
+.radar-kpi-pop .radar-kpi-extra { min-height: 0; margin: 0; font-size: 12.5px; white-space: normal; overflow-wrap: anywhere; }
+
+@media (min-width: 721px) {
+  .radar-filter-bar { flex-wrap: nowrap; gap: var(--space-2); min-height: 46px; padding-block: 5px; }
+  .radar-provider-chips { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; gap: 5px; overflow: auto hidden; scrollbar-width: none; }
+  .radar-provider-chips .radar-chip { flex-shrink: 0; min-height: 34px; padding-inline: 10px; }
+  /* A provider without agents is only its logo; its name is in the hint. */
+  .radar-provider-chips .radar-chip.is-idle:not(.selected) { justify-content: center; min-width: 34px; padding-inline: 0; opacity: 0.7; }
+  .radar-provider-chips .radar-chip.is-idle:not(.selected):is(:hover, :focus-visible) { opacity: 1; }
+  .radar-provider-chips .radar-chip.is-idle:not(.selected) > span:not(.brand-logo) { display: none; }
+  .radar-filter-inputs { flex: 0 0 auto; flex-wrap: nowrap; }
+  .radar-search-input { width: clamp(116px, 9vw, 230px); min-width: 0; min-height: 34px; }
+  .radar-window-btn { min-width: 40px; min-height: 34px; padding-inline: 9px; }
+}
+
+/* On phones the bar scrolls and shows the detail instead of the context. */
+@media (max-width: 720px) {
+  .radar-kpi-strip { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(148px, 1fr); container-type: normal; }
+  .radar-kpi-strip .radar-kpi-card small { display: none; }
+  .radar-kpi-strip .radar-kpi-card > .radar-kpi-extra { display: flex; align-items: center; min-height: 0; margin: 0; }
+  .radar-kpi-grid-card { min-width: 210px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radar-kpi-pop { animation: none; }
+}

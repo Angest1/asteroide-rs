@@ -17,7 +17,7 @@ import { showMetrics } from './js/metrics-view.js';
 import { renderRolesNow, schedulePoll, updateScrollButton } from './js/render.js';
 import { handleRoleFormSubmit, openRoleDialog, resetRolePrompt } from './js/roles-view.js';
 import { clearSearch, focusSearchInput, openSearchMatch, renderSearchResults, replaceSearch, runSearch, scheduleSearch, showSearchFileContextMenu, updateSearchControls } from './js/search-view.js';
-import { applySidebarView, closeSidebar, openSidebar, renderThemeToggle, setDrawer, setSidebarView, setTab } from './js/shell.js';
+import { applySidebarView, closeSidebar, initDrawer, openSidebar, renderThemeToggle, setDrawer, setSidebarView, setTab } from './js/shell.js';
 import { persistSession, readReloadSession } from './js/state.js';
 import { activateWorkspace, connectEvents, newChat, refresh, refreshModels, render, renderHeader, selectTask, setConnection, startRename, tickElapsed, upsertTask } from './js/tasks-view.js';
 import { closeContextMenu, revealInFileExplorer, searchInDirectory, showContextMenu, treeCreate, treeDelete, treeDuplicate, treeRename } from './js/tree-ops.js';
@@ -28,9 +28,11 @@ import { initAlertTriggers } from './js/alerts.js';
 import { confirmDialog } from './js/confirm.js';
 import { $, button, element, icon, safeStorage } from './js/dom.js';
 import { fullDate, roleName } from './js/format.js';
+import { saveToken } from './js/runtime-bridge.js';
 import { setupPwa } from './js/pwa.js';
 import { initTooltips } from './js/tooltip.js';
 import { initRadarMode } from './js/radar/radar-view.js';
+import { initFullscreen } from './js/fullscreen.js';
 
 try { S.composerModels = JSON.parse(safeStorage('get', 'swe-models') || '{}') || {}; } catch { S.composerModels = {}; }
 
@@ -272,12 +274,11 @@ S.APP_MENU_ITEMS = [
     id: 'logout', label: 'Cerrar sesión', icon: 'external-link',
     run: async () => {
       const ok = await confirmDialog({
-        eyebrow: 'SESIÓN', title: 'Cerrar sesión remota', variant: 'warning', iconName: 'external-link', confirmText: 'Cerrar sesión',
-        message: 'Se olvidará el token de acceso remoto guardado en este navegador.',
+        eyebrow: 'SESIÓN', title: 'Cerrar sesión', variant: 'warning', iconName: 'external-link', confirmText: 'Cerrar sesión',
+        message: 'Se olvidará el token de acceso guardado en este navegador. Para volver, abre la dirección que muestra la consola.',
       });
       if (!ok) return;
-      safeStorage('remove', 'swe-token');
-      S.accessToken = '';
+      saveToken('');
       window.location.reload();
     },
   },
@@ -1368,6 +1369,7 @@ if (S.composerZone && typeof ResizeObserver === 'function') new ResizeObserver((
 
 initTooltips();
 initRadarMode();
+initFullscreen();
 
 S.restoredSession = readReloadSession();
 
@@ -1378,7 +1380,7 @@ if (S.restoredSession) {
   if (S.restoredSession.sidebarView === 'tree' || S.restoredSession.sidebarView === 'git' || S.restoredSession.sidebarView === 'search') S.sidebarView = S.restoredSession.sidebarView;
 }
 
-setDrawer(S.isMobile ? false : !(S.restoredSession && S.restoredSession.drawer === false));
+initDrawer(!(S.restoredSession && S.restoredSession.drawer === false));
 
 setTab(S.activeTab);
 

@@ -2,8 +2,10 @@
 //! and Claude Code stdio permission-bridge.
 
 use asteroide_domain::config::{AgentId, GateConfig, GateMode, Role, StageCondition};
+use asteroide_domain::radar::ProviderKind;
 use asteroide_domain::security::redact_secrets;
 use asteroide_orchestrator::{CreateTaskOptions, Orchestrator};
+use asteroide_radar::RadarService;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -114,7 +116,35 @@ pub fn list_tool_descriptors() -> Vec<Value> {
             "Reset a task while preserving audit history",
             false,
         ),
+        tool_with(
+            "radar_live",
+            "What every local agent is doing now: sessions with their phase, running command or file, parent agent, process and tokens. Covers Claude Code, Codex, Antigravity (app and agy CLI), Copilot, Cursor and OpenCode, including CLIs launched by another agent. Command output is never included.",
+            json!({
+                "provider": { "type": "string", "enum": ["claude", "codex", "antigravity", "copilot", "cursor", "opencode"] },
+                "workspace": { "type": "string", "description": "Only sessions whose folder contains this text" }
+            }),
+            &[],
+        ),
+        tool_with(
+            "radar_session",
+            "One session in detail: recent commands, files read or edited with their line ranges, and token counters. Use an id from radar_live.",
+            json!({ "sessionId": { "type": "string" } }),
+            &["sessionId"],
+        ),
+        tool_with(
+            "radar_usage",
+            "Token totals per provider, model and day, from each provider's own local history. The total excludes cache reads, which are reported apart.",
+            json!({}),
+            &[],
+        ),
     ]
+}
+
+fn tool_with(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    let mut out = tool(name, description, true);
+    out["inputSchema"] =
+        json!({ "type": "object", "properties": properties, "required": required });
+    out
 }
 
 fn tool(name: &str, description: &str, read_only: bool) -> Value {
@@ -132,6 +162,7 @@ fn tool(name: &str, description: &str, read_only: bool) -> Value {
 
 pub async fn dispatch_tool(
     orchestrator: &Arc<Orchestrator>,
+    radar: &Arc<RadarService>,
     name: &str,
     args: &Value,
 ) -> Result<Value, String> {
@@ -317,6 +348,38 @@ pub async fn dispatch_tool(
                 .ok_or("missing taskId")?;
             Ok(json!(orchestrator.reset(task_id).map_err(map_err)?))
         }
+        "radar_live" => {
+            let provider = match args.get("provider").and_then(Value::as_str) {
+                Some(raw) => Some(ProviderKind::from_str_id(raw).ok_or("invalid provider")?),
+                None => None,
+            };
+            let workspace = args.get("workspace").and_then(Value::as_str);
+            radar.refresh_now();
+            let snap = radar
+                .get_snapshot("live", true, provider, workspace)
+                .map_err(|e| redact_secrets(&e.to_string()))?;
+            Ok(json!({
+                "generatedAtMs": snap.generated_at_ms,
+                "sessions": snap.sessions,
+                "running": snap.recent_events.iter().filter(|e| e.is_running()).collect::<Vec<_>>(),
+                "collisions": snap.collisions,
+            }))
+        }
+        "radar_session" => {
+            let id = args
+                .get("sessionId")
+                .and_then(Value::as_str)
+                .ok_or("missing sessionId")?;
+            radar
+                .get_session_detail(id)
+                .map_err(|e| redact_secrets(&e.to_string()))?
+                .map(|d| json!(d))
+                .ok_or_else(|| "Radar session not found".into())
+        }
+        "radar_usage" => radar
+            .usage_report()
+            .map(|r| json!(r))
+            .map_err(|e| redact_secrets(&e.to_string())),
         _ => Err(format!("Unknown tool: {}", name)),
     }
 }
@@ -324,6 +387,7 @@ pub async fn dispatch_tool(
 pub async fn handle_mcp_message(
     raw: Value,
     orchestrator: &Arc<Orchestrator>,
+    radar: &Arc<RadarService>,
     lifecycle: &mut McpLifecycle,
 ) -> Option<Value> {
     let id = raw.get("id").cloned();
@@ -418,7 +482,7 @@ pub async fn handle_mcp_message(
                 .get("arguments")
                 .cloned()
                 .unwrap_or_else(|| json!({}));
-            match dispatch_tool(orchestrator, name, &args).await {
+            match dispatch_tool(orchestrator, radar, name, &args).await {
                 Ok(result) => ok(json!({
                     "content": [{ "type": "text", "text": serde_json::to_string_pretty(&result).unwrap_or_default() }],
                     "isError": false
@@ -434,7 +498,10 @@ pub async fn handle_mcp_message(
 }
 
 /// Serve JSON-RPC 2.0 MCP over stdio cleanly (zero non-JSON stdout noise).
-pub async fn serve_mcp_stdio(orchestrator: Arc<Orchestrator>) -> std::io::Result<()> {
+pub async fn serve_mcp_stdio(
+    orchestrator: Arc<Orchestrator>,
+    radar: Arc<RadarService>,
+) -> std::io::Result<()> {
     let stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
     let mut lines = BufReader::new(stdin).lines();
@@ -459,7 +526,8 @@ pub async fn serve_mcp_stdio(orchestrator: Arc<Orchestrator>) -> std::io::Result
                 continue;
             }
         };
-        if let Some(resp) = handle_mcp_message(parsed, &orchestrator, &mut lifecycle).await {
+        if let Some(resp) = handle_mcp_message(parsed, &orchestrator, &radar, &mut lifecycle).await
+        {
             stdout.write_all(resp.to_string().as_bytes()).await?;
             stdout.write_all(b"\n").await?;
             stdout.flush().await?;

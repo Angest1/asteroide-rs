@@ -14,13 +14,21 @@ import { loadGitTreeStatus, refreshTreeNow, sidebarTreeSignature, updateTreeRoot
 import { renderFlowView } from './workflow.js';
 import { $, icon } from './dom.js';
 
+/** Below this width the panel floats over the chat instead of sitting beside it (layout.css). */
+const panelFloats = window.matchMedia('(max-width: 1180px)');
+
+/** A floating panel would cover the chat, so it only opens when the user asks. */
+export function initDrawer(open) {
+  setDrawer(open && !panelFloats.matches);
+  panelFloats.addEventListener('change', (e) => { if (e.matches && !isChatInDrawer()) setDrawer(false); });
+}
+
 export function isChatInDrawer() {
   return !!document.querySelector('#chat-host > .chat');
 }
 
 export function autoSelectDrawerTab(tab) {
-  // On phones the drawer is full-screen, so opening it on its own would hide the chat; the user opens it manually.
-  if (window.innerWidth <= 820 || isChatInDrawer()) return false;
+  if (panelFloats.matches || isChatInDrawer()) return false;
   setDrawer(true);
   setTab(tab);
   return true;

@@ -1,19 +1,22 @@
 /**
- * Vista 3: Mission Floor / Ops Pods — Animated Agent Workstations by Phase.
- * Displays live agents as cyber pods docked in their current cognitive/execution station
- * (THINKING, EXPLORING, PLANNING, EDITING, RUNNING, REVIEWING) with live action bubbles
- * and clickable touched-file chips. Zero innerHTML; strict CSP safe.
+ * Vista 5: Mission Floor / Ops Pods — Smooth Keyed Agent Workstations by Phase.
+ * Uses keyed DOM updates (no full replaceChildren blink on every poll) and
+ * displays each agent's live activity weight bar, current action, and touched files.
  */
 import { element } from '../dom.js';
-import { phaseLabel, providerMeta } from './radar-graph.js';
+import { providerLogo } from '../brand-logos.js';
+import { originLabel, phaseLabel, providerMeta } from './radar-graph.js';
+import { actionIcon, actionTag, fileIcon, phaseIcon } from './radar-icons.js';
+import { morph } from './radar-morph.js';
+import { actionTarget, fileKey, fileNodeId, isRunning } from './radar-model.js';
 
 const STATIONS = [
-  { id: 'thinking', title: 'THINKING', subtitle: 'Razonamiento y contexto', phases: ['thinking'] },
-  { id: 'exploring', title: 'EXPLORING', subtitle: 'Lectura y búsqueda', phases: ['exploring'] },
-  { id: 'planning', title: 'PLANNING', subtitle: 'Arquitectura y plan', phases: ['planning'] },
-  { id: 'editing', title: 'EDITING', subtitle: 'Modificación de código', phases: ['editing'] },
-  { id: 'running', title: 'TERMINAL', subtitle: 'Comandos y tests', phases: ['running_command'] },
-  { id: 'reviewing', title: 'REVIEW / WAIT', subtitle: 'Revisión y espera', phases: ['reviewing', 'waiting_input', 'error'] },
+  { id: 'thinking', title: 'Pensando', subtitle: '', phases: ['thinking'] },
+  { id: 'exploring', title: 'Explorando', subtitle: 'lee y busca', phases: ['exploring'] },
+  { id: 'planning', title: 'Planificando', subtitle: 'o espera a otro agente', phases: ['planning'] },
+  { id: 'editing', title: 'Editando', subtitle: '', phases: ['editing'] },
+  { id: 'running', title: 'Ejecutando', subtitle: 'comandos', phases: ['running_command'] },
+  { id: 'reviewing', title: 'Revisa o espera', subtitle: 'también errores', phases: ['reviewing', 'waiting_input', 'error'] },
 ];
 
 function relTime(ms) {
@@ -31,19 +34,59 @@ function baseName(p) {
   return parts[parts.length - 1] || s;
 }
 
-export function renderOpsFloor(container, snapshot, { selectedId, onSelectNode }) {
+function ensureGridShell(container) {
+  if (container._opsShell) return container._opsShell;
   container.replaceChildren();
+  const grid = element('div', 'opsfloor-grid');
+  const bays = new Map();
+
+  for (const st of STATIONS) {
+    const bay = element('section', `opsfloor-bay opsfloor-bay-${st.id}`);
+    const head = element('header', 'opsfloor-bay-head');
+    const titleWrap = element('div', 'opsfloor-bay-title');
+    titleWrap.append(
+      actionIcon(phaseIcon(st.phases[0]), `opsfloor-bay-icon opsfloor-icon-${st.id}`),
+      element('strong', '', st.title),
+      element('small', 'muted', st.subtitle),
+    );
+    const countEl = element('span', 'opsfloor-bay-count', '0');
+    countEl.dataset.flash = '';
+    head.append(titleWrap, countEl);
+    const podsHost = element('div', 'opsfloor-pods');
+    bay.append(head, podsHost);
+    grid.append(bay);
+    bays.set(st.id, { bay, countEl, podsHost, spec: st });
+  }
+
+  const dock = element('section', 'opsfloor-dock hidden');
+  const dockHead = element('header', 'opsfloor-bay-head');
+  const dockTitle = element('strong', '', 'En pausa (0)');
+  dockHead.append(dockTitle, element('small', 'muted', 'Sin actividad ahora'));
+  const dockPods = element('div', 'opsfloor-dock-grid');
+  dock.append(dockHead, dockPods);
+
+  container.append(grid, dock);
+  container._opsShell = { bays, dock, dockTitle, dockPods };
+  return container._opsShell;
+}
+
+export function renderOpsFloor(container, snapshot, { selectedId, onSelectNode }) {
   if (!snapshot) return;
+  const shell = ensureGridShell(container);
 
-  const sessions = snapshot.sessions || [];
+  const sessions = [...(snapshot.sessions || [])].sort((a, b) =>
+    (b.active ? 1 : 0) - (a.active ? 1 : 0) || a.sessionId.localeCompare(b.sessionId)
+  );
   const events = snapshot.recentEvents || [];
-  const collisions = new Set((snapshot.collisions || []).map((c) => c.filePath));
+  const collisions = new Set((snapshot.collisions || []).map((c) => c.filePath)); // keys, see fileKey;
+  const maxEvents = Math.max(1, ...sessions.map((s) => s.eventCount || 1));
 
-  // Map latest event & recent files per session
   const latestBySession = new Map();
   const filesBySession = new Map();
   for (const ev of events) {
-    if (!latestBySession.has(ev.sessionId)) latestBySession.set(ev.sessionId, ev);
+    if (ev.kind === 'phase_changed') continue;
+    const latest = latestBySession.get(ev.sessionId);
+    if (!latest || (isRunning(ev) && !isRunning(latest))) latestBySession.set(ev.sessionId, ev);
     if (ev.targetPath) {
       if (!filesBySession.has(ev.sessionId)) filesBySession.set(ev.sessionId, []);
       const arr = filesBySession.get(ev.sessionId);
@@ -53,71 +96,51 @@ export function renderOpsFloor(container, snapshot, { selectedId, onSelectNode }
     }
   }
 
-  const grid = element('div', 'opsfloor-grid');
   const assignedIds = new Set();
 
-  for (const st of STATIONS) {
-    const stationSessions = sessions.filter((s) => st.phases.includes(s.phase));
+  for (const { bay, countEl, podsHost, spec } of shell.bays.values()) {
+    const stationSessions = sessions.filter((s) => spec.phases.includes(s.phase));
     for (const s of stationSessions) assignedIds.add(s.sessionId);
-
-    const bay = element('section', `opsfloor-bay opsfloor-bay-${st.id}${stationSessions.length ? ' has-agents' : ''}`);
-    const head = element('header', 'opsfloor-bay-head');
-    const titleWrap = element('div', 'opsfloor-bay-title');
-    titleWrap.append(
-      element('span', `opsfloor-bay-dot opsfloor-dot-${st.id}`),
-      element('strong', '', st.title),
-      element('small', 'muted', st.subtitle),
-    );
-    head.append(titleWrap, element('span', 'opsfloor-bay-count', String(stationSessions.length)));
-    bay.append(head);
-
-    const podsHost = element('div', 'opsfloor-pods');
-    if (!stationSessions.length) {
-      podsHost.append(element('div', 'opsfloor-empty-slot', 'Estación libre'));
-    } else {
-      for (const sess of stationSessions) {
-        podsHost.append(
-          buildPodCard(sess, latestBySession.get(sess.sessionId), filesBySession.get(sess.sessionId) || [], collisions, selectedId, onSelectNode, snapshot),
-        );
-      }
-    }
-    bay.append(podsHost);
-    grid.append(bay);
+    bay.classList.toggle('has-agents', stationSessions.length > 0);
+    morph(countEl, [document.createTextNode(String(stationSessions.length))]);
+    reconcilePods(podsHost, stationSessions, latestBySession, filesBySession, collisions, maxEvents, selectedId, onSelectNode, snapshot, 'Ningún agente');
   }
 
-  container.append(grid);
-
-  // Idle / Standby dock (shown if any sessions are idle, e.g. in historical windows)
-  const idleSessions = sessions.filter((s) => !assignedIds.has(s.sessionId));
-  if (idleSessions.length) {
-    const dock = element('section', 'opsfloor-dock');
-    const dockHead = element('header', 'opsfloor-bay-head');
-    dockHead.append(
-      element('strong', '', `STANDBY / IDLE (${idleSessions.length})`),
-      element('small', 'muted', 'Sesiones en reposo dentro de la ventana seleccionada'),
-    );
-    dock.append(dockHead);
-
-    const dockPods = element('div', 'opsfloor-dock-grid');
-    for (const sess of idleSessions.slice(0, 24)) {
-      dockPods.append(
-        buildPodCard(sess, latestBySession.get(sess.sessionId), filesBySession.get(sess.sessionId) || [], collisions, selectedId, onSelectNode, snapshot),
-      );
-    }
-    dock.append(dockPods);
-    container.append(dock);
+  const idleSessions = sessions.filter((s) => !assignedIds.has(s.sessionId)).slice(0, 24);
+  shell.dock.classList.toggle('hidden', idleSessions.length === 0);
+  if (idleSessions.length > 0) {
+    shell.dockTitle.textContent = `En pausa (${idleSessions.length})`;
+    reconcilePods(shell.dockPods, idleSessions, latestBySession, filesBySession, collisions, maxEvents, selectedId, onSelectNode, snapshot, '');
   }
 }
 
-function buildPodCard(sess, latestEv, recentFiles, collisions, selectedId, onSelectNode, snapshot) {
+function reconcilePods(host, list, latestBySession, filesBySession, collisions, maxEvents, selectedId, onSelectNode, snapshot, emptyText) {
+  if (!list.length) {
+    morph(host, emptyText ? [element('div', 'opsfloor-empty-slot', emptyText)] : []);
+    return;
+  }
+  morph(host, list.map((sess) => buildPodCard(
+    sess,
+    latestBySession.get(sess.sessionId),
+    filesBySession.get(sess.sessionId) || [],
+    collisions,
+    maxEvents,
+    selectedId,
+    onSelectNode,
+    snapshot,
+  )));
+}
+
+function buildPodCard(sess, latestEv, recentFiles, collisions, maxEvents, selectedId, onSelectNode, snapshot) {
   const meta = providerMeta(sess.provider);
   const nodeId = `sess:${sess.sessionId}`;
-  const hasCollision = recentFiles.some((f) => collisions.has(f.path));
+  const hasCollision = recentFiles.some((f) => collisions.has(fileKey(f.path)));
 
   const card = element(
     'article',
     `ops-pod${sess.active ? ' is-live' : ''}${selectedId === nodeId ? ' is-selected' : ''}${hasCollision ? ' is-collision' : ''}`,
   );
+  card.dataset.key = nodeId;
   card.tabIndex = 0;
   card.setAttribute('role', 'button');
   card.setAttribute('aria-label', `${meta.label} ${sess.title || sess.sessionId} en ${phaseLabel(sess.phase)}`);
@@ -137,66 +160,68 @@ function buildPodCard(sess, latestEv, recentFiles, collisions, selectedId, onSel
     onSelectNode?.(node);
   };
 
-  card.addEventListener('click', selectSession);
-  card.addEventListener('keydown', (e) => {
+  card.onclick = selectSession;
+  card.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       selectSession();
     }
-  });
+  };
 
-  // Header: Provider avatar + title + live timer
   const top = element('div', 'ops-pod-head');
-  const avatar = element('div', `ops-pod-avatar${sess.active ? ' pulse' : ''}`, meta.emblem);
-  avatar.style.borderColor = meta.color;
-  avatar.style.color = meta.color;
+  const avatar = element('div', `ops-pod-avatar${sess.active ? ' pulse' : ''}`);
+  avatar.title = meta.label;
+  avatar.append(providerLogo(sess.provider));
 
   const info = element('div', 'ops-pod-info');
-  info.append(
-    element('strong', 'ops-pod-title', sess.title || `${meta.label} · ${sess.sessionId.slice(0, 8)}`),
-    element('div', 'ops-pod-meta', `${meta.label} · ${baseName(sess.workspacePath)} · ${relTime(sess.lastSeenMs)}`),
+  const where = element('div', 'ops-pod-meta');
+  where.append(
+    actionIcon('folder'),
+    element('span', 'radar-clip', [baseName(sess.workspacePath), originLabel(sess.origin), relTime(sess.lastSeenMs)].filter(Boolean).join(' · ')),
   );
+  const title = element('strong', 'ops-pod-title', sess.title || `${meta.label} · ${sess.sessionId.slice(0, 8)}`);
+  title.title = title.textContent;
+  info.append(title, element('div', 'ops-pod-provider', [meta.label, `${sess.eventCount || 0} eventos`].join(' · ')), where);
 
-  const badge = element('span', `ops-pod-status${sess.active ? ' live' : ''}`, sess.active ? '● LIVE' : '○ IDLE');
+  const badge = element('span', `ops-pod-status${sess.active ? ' live' : ''}`, sess.active ? '● En vivo' : 'En pausa');
   top.append(avatar, info, badge);
   card.append(top);
 
+  // Activity weight bar
+  const weightPct = Math.max(6, Math.round(((sess.eventCount || 1) / maxEvents) * 100));
+  const meter = element('div', 'ops-pod-meter');
+  const fill = element('div', 'ops-pod-meter-fill');
+  fill.style.transform = `scaleX(${weightPct / 100})`;
+  fill.style.background = meta.color;
+  meter.append(fill);
+  card.append(meter);
+
   // Live action speech bubble
   const bubble = element('div', 'ops-pod-bubble');
-  if (latestEv?.targetPath) {
-    bubble.append(
-      element('span', `ops-action-tag ops-act-${latestEv.fileAction || 'read'}`, (latestEv.fileAction || 'FILE').toUpperCase()),
-      element('span', 'radar-mono', baseName(latestEv.targetPath)),
-    );
-  } else if (latestEv?.commandSummary) {
-    bubble.append(
-      element('span', 'ops-action-tag ops-act-exec', 'CMD'),
-      element('span', 'radar-mono', latestEv.commandSummary),
-    );
-  } else if (latestEv?.toolName) {
-    bubble.append(
-      element('span', 'ops-action-tag ops-act-tool', 'TOOL'),
-      element('span', 'radar-mono', latestEv.toolName),
-    );
+  bubble.dataset.flash = '';
+  if (latestEv) {
+    const text = latestEv.targetPath ? baseName(latestEv.targetPath) : actionTarget(latestEv);
+    bubble.append(actionTag(latestEv), element('span', 'radar-mono radar-clip-2', text));
+    bubble.title = actionTarget(latestEv);
   } else {
-    bubble.append(element('span', 'muted', `${phaseLabel(sess.phase)} · ${sess.eventCount} eventos`));
+    bubble.append(actionIcon(phaseIcon(sess.phase)), element('span', 'muted', phaseLabel(sess.phase)));
   }
   card.append(bubble);
 
-  // Recent file chips
   if (recentFiles.length) {
     const chips = element('div', 'ops-pod-files');
     for (const f of recentFiles) {
-      const isCol = collisions.has(f.path);
-      const chip = element('button', `ops-file-chip${isCol ? ' collision' : ''}`);
-      chip.type = 'button';
+      const isCol = collisions.has(fileKey(f.path));
+      const chip = element('span', `ops-file-chip${isCol ? ' collision' : ''}`);
+      chip.dataset.key = f.path;
       chip.title = f.path;
-      chip.textContent = `${isCol ? '⚠ ' : ''}${baseName(f.path)}`;
-      chip.addEventListener('click', (e) => {
+      const chipIcon = isCol ? 'alert' : ['edit', 'write'].includes(f.action) ? 'pencil' : f.action === 'delete' ? 'trash' : fileIcon(f.path);
+      chip.append(actionIcon(chipIcon, `tone-${isCol || f.action === 'delete' ? 'del' : ['edit', 'write'].includes(f.action) ? 'write' : 'read'}`), baseName(f.path));
+      chip.onclick = (e) => {
         e.stopPropagation();
-        const fileNode = (snapshot.nodes || []).find((n) => n.id === `file:${f.path}`);
+        const fileNode = (snapshot.nodes || []).find((n) => n.id === fileNodeId(f.path));
         if (fileNode) onSelectNode?.(fileNode);
-      });
+      };
       chips.append(chip);
     }
     card.append(chips);

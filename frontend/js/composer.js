@@ -207,8 +207,6 @@ export function renderComposer() {
   $('#use-worktree').closest('label').classList.toggle('hidden', locked);
   $('#stop').classList.toggle('hidden', !active);
   $('#send').classList.toggle('hidden', active);
-  // The "Detener" button is wider than the send icon, so reserve more footer space while running.
-  $('#composer')?.classList.toggle('running', active);
   const completedPipeline = task && mode === 'pipeline' && task.status === 'completed';
   const hint = $('#composer-hint');
   if (completedPipeline) hint.textContent = 'Flujo completado';
@@ -267,7 +265,7 @@ export async function changeSelectedTaskMode(mode) {
 export function autoGrow() {
   const field = $('#message');
   field.style.height = 'auto';
-  field.style.height = `${Math.min(field.scrollHeight, 220)}px`;
+  field.style.height = `${field.scrollHeight}px`;
 }
 
 export function saveDraft() {

@@ -5,7 +5,7 @@ import { renderFlowDiagram } from './flow-diagram.js';
 import { renderRoleAssignments } from './roles-view.js';
 import { refresh, render, upsertTask } from './tasks-view.js';
 import { showNotice } from './ui.js';
-import { $, button, element, icon } from './dom.js';
+import { $, button, element, icon, svgNode } from './dom.js';
 import { GATE_ICONS, stageDisplayName } from './flow-view.js';
 import { roleName } from './format.js';
 import { selectElement } from './select.js';
@@ -40,7 +40,7 @@ export function getLoopConnections() {
     { fromRole: 'reviewer', toRole: 'implementer', kind: 'correction', label: 'corrige' },
     { fromRole: 'security', toRole: 'implementer', kind: 'correction', label: 'corrige' },
     { fromRole: 'unit_tests', toRole: 'implementer', kind: 'correction', label: 'corrige' },
-    { fromRole: 'debugger', toRole: 'implementer', kind: 'correction', label: 'corrige' },
+    { fromRole: 'debugger', toRole: 'implementer', kind: 'correction', label: 'corrige' }, // agent-lint-ignore code-no-debugger: id of a pipeline stage, not the statement
   ];
 }
 
@@ -134,7 +134,7 @@ export function renderFlowCardGates(stage) {
     btn.setAttribute('aria-label', `${label}: ${statusText}`);
 
     const iconSpan = element('span', 'flow-gate-icon-wrap');
-    iconSpan.innerHTML = GATE_ICONS[val] || '';
+    if (GATE_ICONS[val]) iconSpan.append(svgNode(GATE_ICONS[val]));
     const labelSpan = element('span', 'flow-gate-label', label);
     btn.append(iconSpan, labelSpan);
 

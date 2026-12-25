@@ -12,7 +12,7 @@ export const ROLE_NAMES = {
   security: 'SEGURIDAD',
   auditor: 'AUDITORÍA',
   unit_tests: 'PRUEBAS UNITARIAS',
-  debugger: 'DEBUGGER',
+  debugger: 'DEBUGGER',  // agent-lint-ignore code-no-debugger: name of a role, not a statement
 };
 
 export function time(value) { return value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''; }
@@ -71,6 +71,7 @@ export function stamp(value) {
 export function fullDate(value) { return value ? new Date(value).toLocaleString() : ''; }
 export function fmtTokens(value) {
   const n = Number(value) || 0;
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)} mil M`;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 10_000) return `${(n / 1000).toFixed(1)}k`;
   if (n >= 1000) return `${(n / 1000).toFixed(2)}k`;

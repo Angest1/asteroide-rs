@@ -47,7 +47,11 @@ pub struct PrefsStore {
 }
 
 impl PrefsStore {
+    /// `ASTEROIDE_DATA_DIR` moves every per-user file, for tests and portable installs.
     pub fn default_app_data_dir() -> PathBuf {
+        if let Some(dir) = std::env::var_os("ASTEROIDE_DATA_DIR").filter(|d| !d.is_empty()) {
+            return PathBuf::from(dir);
+        }
         dirs::data_local_dir()
             .unwrap_or_else(std::env::temp_dir)
             .join("AsteroIDE")

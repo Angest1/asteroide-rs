@@ -104,6 +104,16 @@ pub struct UsageTotals {
     pub tool_calls: u64,
 }
 
+/// Same headline as the provider ledger (`D-010`): cache reads are counted apart.
+fn headline_tokens(u: &asteroide_domain::task::Usage) -> u64 {
+    match (u.input_tokens, u.output_tokens) {
+        (None, None) => u.total_tokens.unwrap_or(0),
+        (input, output) => {
+            input.unwrap_or(0) + output.unwrap_or(0) + u.cache_write_tokens.unwrap_or(0)
+        }
+    }
+}
+
 impl UsageTotals {
     fn add(&mut self, usage: Option<&asteroide_domain::task::Usage>, tool_calls: u64) {
         self.messages += 1;
@@ -118,7 +128,7 @@ impl UsageTotals {
         self.cache_read_tokens += cr;
         self.cache_write_tokens += cw;
         self.reasoning_tokens += u.reasoning_tokens.unwrap_or(0);
-        self.total_tokens += u.total_tokens.unwrap_or(input + cr + cw + output);
+        self.total_tokens += headline_tokens(u);
         self.cost_usd += u.cost_usd.unwrap_or(0.0);
         self.duration_ms += u.duration_ms.unwrap_or(0);
     }
@@ -412,18 +422,7 @@ impl Orchestrator {
                         }
                     }
                 }
-                let msg_tokens = msg
-                    .usage
-                    .as_ref()
-                    .map(|u| {
-                        u.total_tokens.unwrap_or(
-                            u.input_tokens.unwrap_or(0)
-                                + u.output_tokens.unwrap_or(0)
-                                + u.cache_read_tokens.unwrap_or(0)
-                                + u.cache_write_tokens.unwrap_or(0),
-                        )
-                    })
-                    .unwrap_or(0);
+                let msg_tokens = msg.usage.as_ref().map(headline_tokens).unwrap_or(0);
                 if msg_tokens > 0 && msg.timestamp.len() >= 10 {
                     *by_day.entry(msg.timestamp[..10].to_string()).or_insert(0) += msg_tokens;
                 }

@@ -4,7 +4,11 @@
  * + searchable, filterable audit table + safe JSON / CSV export (with formula neutralization).
  */
 import { element } from '../dom.js';
-import { phaseLabel, providerMeta } from './radar-graph.js';
+import { elapsed, phaseLabel, providerMeta } from './radar-graph.js';
+import { providerTag } from './radar-inspector.js';
+import { actionIcon, actionTag, phaseIcon } from './radar-icons.js';
+import { morph } from './radar-morph.js';
+import { actionTarget, commandPurpose, fileNodeId, isRunning } from './radar-model.js';
 
 function fmtTime(ms) {
   const d = new Date(ms);
@@ -49,7 +53,6 @@ export class RadarTelemetryConsole {
     this.onSelectNode = onSelectNode;
     this.snapshot = null;
     this.query = '';
-    this.phaseFilter = '';
     this.actionFilter = '';
     this.initialized = false;
   }
@@ -68,54 +71,36 @@ export class RadarTelemetryConsole {
     const toolbar = element('div', 'telemetry-toolbar');
     const search = element('input', 'radar-search-input telemetry-search');
     search.type = 'search';
-    search.placeholder = 'Buscar en el log (archivo, comando, tool, workspace)…';
-    search.setAttribute('aria-label', 'Buscar en el log de trazabilidad');
+    search.placeholder = 'Buscar archivo, comando o proyecto';
+    search.setAttribute('aria-label', 'Buscar en el registro');
     search.addEventListener('input', (e) => {
       this.query = (e.target.value || '').trim().toLowerCase();
       this.renderTable();
     });
 
-    const phaseSel = element('select', 'telemetry-select');
-    phaseSel.setAttribute('aria-label', 'Filtrar por fase');
+    const actions = element('div', 'radar-window-group');
+    actions.setAttribute('role', 'group');
+    actions.setAttribute('aria-label', 'Filtrar por acción');
     for (const [val, label] of [
-      ['', 'Todas las fases'],
-      ['editing', 'EDITING'],
-      ['exploring', 'EXPLORING'],
-      ['running_command', 'RUNNING'],
-      ['thinking', 'THINKING'],
-      ['planning', 'PLANNING'],
-      ['reviewing', 'REVIEWING'],
-      ['error', 'ERROR'],
+      ['', 'Todo'],
+      ['command', 'Comandos'],
+      ['edit', 'Ediciones'],
+      ['read', 'Lecturas'],
+      ['error', 'Errores'],
     ]) {
-      const opt = document.createElement('option');
-      opt.value = val;
-      opt.textContent = label;
-      phaseSel.append(opt);
+      const btn = element('button', `radar-window-btn${val === '' ? ' active' : ''}`, label);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(val === ''));
+      btn.addEventListener('click', () => {
+        this.actionFilter = val;
+        for (const b of actions.children) {
+          b.classList.toggle('active', b === btn);
+          b.setAttribute('aria-pressed', String(b === btn));
+        }
+        this.renderTable();
+      });
+      actions.append(btn);
     }
-    phaseSel.addEventListener('change', (e) => {
-      this.phaseFilter = e.target.value;
-      this.renderTable();
-    });
-
-    const actionSel = element('select', 'telemetry-select');
-    actionSel.setAttribute('aria-label', 'Filtrar por tipo de acción');
-    for (const [val, label] of [
-      ['', 'Todas las acciones'],
-      ['edit', 'Edit'],
-      ['write', 'Write'],
-      ['read', 'Read'],
-      ['delete', 'Delete'],
-      ['command', 'Command'],
-    ]) {
-      const opt = document.createElement('option');
-      opt.value = val;
-      opt.textContent = label;
-      actionSel.append(opt);
-    }
-    actionSel.addEventListener('change', (e) => {
-      this.actionFilter = e.target.value;
-      this.renderTable();
-    });
 
     const exportJsonBtn = element('button', 'radar-chip', 'Exportar JSON');
     exportJsonBtn.type = 'button';
@@ -125,13 +110,13 @@ export class RadarTelemetryConsole {
     exportCsvBtn.type = 'button';
     exportCsvBtn.addEventListener('click', () => this.exportCsv());
 
-    toolbar.append(search, phaseSel, actionSel, exportJsonBtn, exportCsvBtn);
+    toolbar.append(search, actions, exportJsonBtn, exportCsvBtn);
 
     const tableWrap = element('div', 'telemetry-table-wrap');
     const table = element('table', 'telemetry-table');
     const thead = document.createElement('thead');
     const tr = document.createElement('tr');
-    for (const h of ['Hora', 'Proveedor', 'Fase', 'Acción', 'Objetivo (Archivo / Comando / Tool)', 'Workspace']) {
+    for (const h of ['Hora', 'Proveedor', 'Fase', 'Acción', 'Archivo o comando', 'Duración', 'Proyecto']) {
       const th = document.createElement('th');
       th.textContent = h;
       tr.append(th);
@@ -155,58 +140,68 @@ export class RadarTelemetryConsole {
     const stats = this.snapshot?.stats || {};
 
     // 1. Providers breakdown
-    this.providersCard.replaceChildren(element('strong', '', 'Distribución por Proveedor'));
+    const providers = [element('strong', '', 'Por proveedor')];
     const provEntries = Object.entries(stats.providerCounts || {}).sort((a, b) => b[1] - a[1]);
     const maxProv = Math.max(1, ...provEntries.map(([, v]) => v));
     if (!provEntries.length) {
-      this.providersCard.append(element('small', 'muted', 'Sin sesiones en esta ventana'));
+      providers.push(element('small', 'muted', 'Sin actividad en este periodo'));
     } else {
       for (const [prov, count] of provEntries) {
         const meta = providerMeta(prov);
-        this.providersCard.append(makeBarRow(meta.label, count, maxProv, meta.color));
+        providers.push(makeBarRow(prov, providerTag(prov), count, maxProv, meta.color));
       }
     }
+    morph(this.providersCard, providers);
 
     // 2. Phases breakdown
-    this.phasesCard.replaceChildren(element('strong', '', 'Distribución por Fase'));
+    const phases = [element('strong', '', 'Por fase')];
     const phaseEntries = Object.entries(stats.phaseCounts || {}).sort((a, b) => b[1] - a[1]);
     const maxPhase = Math.max(1, ...phaseEntries.map(([, v]) => v));
     if (!phaseEntries.length) {
-      this.phasesCard.append(element('small', 'muted', 'Sin eventos clasificados'));
+      phases.push(element('small', 'muted', 'Sin actividad en este periodo'));
     } else {
       for (const [phase, count] of phaseEntries.slice(0, 6)) {
-        const col = phase === 'editing' ? '#34d399' : phase === 'running_command' ? '#fbbf24' : phase === 'error' ? '#f87171' : '#38bdf8';
-        this.phasesCard.append(makeBarRow(phaseLabel(phase), count, maxPhase, col));
+        const col = phase === 'editing' ? 'var(--diff-add)' : phase === 'running_command' ? 'var(--warning)' : phase === 'error' ? 'var(--diff-del)' : 'var(--info)';
+        const name = element('span', 'radar-event-verb');
+        name.append(actionIcon(phaseIcon(phase)), phaseLabel(phase));
+        phases.push(makeBarRow(phase, name, count, maxPhase, col));
       }
     }
+    morph(this.phasesCard, phases);
 
     // 3. Operations breakdown
-    this.actionsCard.replaceChildren(element('strong', '', 'Operaciones Registradas'));
     const grid = element('div', 'telemetry-ops-grid');
     const items = [
-      ['Lecturas', stats.filesRead || 0, 'info'],
-      ['Ediciones', stats.filesEdited || 0, 'write'],
-      ['Escrituras', stats.filesWritten || 0, 'write'],
-      ['Borrados', stats.filesDeleted || 0, 'del'],
-      ['Comandos', stats.commandsRun || 0, 'exec'],
-      ['Colisiones', stats.collisionCount || 0, stats.collisionCount ? 'del' : 'muted'],
+      ['Lecturas', stats.filesRead || 0, 'info', 'file'],
+      ['Ediciones', stats.filesEdited || 0, 'write', 'pencil'],
+      ['Escrituras', stats.filesWritten || 0, 'write', 'file-plus'],
+      ['Borrados', stats.filesDeleted || 0, 'del', 'trash'],
+      ['Comandos', stats.commandsRun || 0, 'exec', 'terminal'],
+      ['Colisiones', stats.collisionCount || 0, stats.collisionCount ? 'del' : 'muted', 'alert'],
     ];
-    for (const [label, val, tone] of items) {
+    for (const [label, val, tone, iconName] of items) {
       const box = element('div', `telemetry-op-box tone-${tone}`);
-      box.append(element('strong', 'radar-mono', String(val)), element('small', 'muted', label));
+      box.dataset.key = label;
+      const value = element('strong', 'radar-mono', String(val));
+      value.dataset.flash = '';
+      const name = element('small', 'muted radar-event-verb');
+      name.append(actionIcon(iconName, `tone-${tone}`), label);
+      box.append(value, name);
       grid.append(box);
     }
-    this.actionsCard.append(grid);
+    grid.dataset.key = 'ops';
+    const heading = element('strong', '', 'Operaciones');
+    morph(this.actionsCard, [heading, grid]);
   }
 
   filteredEvents() {
     const events = this.snapshot?.recentEvents || [];
     return events.filter((ev) => {
-      if (this.phaseFilter && ev.phase !== this.phaseFilter) return false;
-      if (this.actionFilter) {
-        if (this.actionFilter === 'command' && !ev.commandSummary) return false;
-        if (this.actionFilter !== 'command' && ev.fileAction !== this.actionFilter) return false;
-      }
+      if (ev.kind === 'phase_changed') return false;
+      if (this.actionFilter === 'command' && !ev.commandSummary) return false;
+      if (this.actionFilter === 'edit' && !['edit', 'write', 'delete'].includes(ev.fileAction)) return false;
+      if (this.actionFilter === 'read' && !['read', 'search'].includes(ev.fileAction)) return false;
+      if (this.actionFilter === 'error' && ev.status !== 'error') return false;
       if (this.query) {
         const hay = `${ev.provider} ${ev.phase} ${ev.targetPath || ''} ${ev.commandSummary || ''} ${ev.toolName || ''} ${ev.workspacePath || ''} ${ev.title || ''}`.toLowerCase();
         if (!hay.includes(this.query)) return false;
@@ -217,67 +212,76 @@ export class RadarTelemetryConsole {
 
   renderTable() {
     if (!this.tbody) return;
-    this.tbody.replaceChildren();
     const rows = this.filteredEvents();
     if (!rows.length) {
       const tr = document.createElement('tr');
       const td = document.createElement('td');
-      td.colSpan = 6;
+      td.colSpan = 7;
       td.className = 'muted';
-      td.textContent = 'Sin registros que coincidan con el filtro actual.';
+      td.textContent = 'Nada coincide con estos filtros.';
       tr.append(td);
-      this.tbody.append(tr);
+      morph(this.tbody, [tr]);
       return;
     }
 
+    const out = [];
     for (const ev of rows.slice(0, 200)) {
-      const meta = providerMeta(ev.provider);
       const tr = document.createElement('tr');
       tr.className = 'telemetry-row';
       tr.tabIndex = 0;
+      tr.dataset.key = `${ev.sessionId}:${ev.timestampMs}:${ev.callId || ev.targetPath || ev.commandSummary || ev.toolName || ev.kind}`;
 
       const onPick = () => {
-        const targetId = ev.targetPath ? `file:${ev.targetPath}` : `sess:${ev.sessionId}`;
+        const targetId = ev.targetPath ? fileNodeId(ev.targetPath) : `sess:${ev.sessionId}`;
         const node = (this.snapshot?.nodes || []).find((n) => n.id === targetId)
           || (this.snapshot?.nodes || []).find((n) => n.id === `sess:${ev.sessionId}`);
         if (node) this.onSelectNode?.(node);
       };
-      tr.addEventListener('click', onPick);
-      tr.addEventListener('keydown', (e) => {
+      tr.onclick = onPick;
+      tr.onkeydown = (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onPick();
         }
-      });
+      };
 
       const tdTime = document.createElement('td');
       tdTime.className = 'radar-mono muted';
       tdTime.textContent = fmtTime(ev.timestampMs);
 
       const tdProv = document.createElement('td');
-      const provBadge = element('span', 'telemetry-prov', `${meta.emblem} ${meta.label}`);
-      provBadge.style.color = meta.color;
-      tdProv.append(provBadge);
+      tdProv.append(providerTag(ev.provider));
 
       const tdPhase = document.createElement('td');
-      tdPhase.append(element('span', 'radar-phase-badge', phaseLabel(ev.phase)));
+      const phase = element('span', 'radar-phase-badge');
+      phase.append(actionIcon(phaseIcon(ev.phase)), phaseLabel(ev.phase));
+      tdPhase.append(phase);
 
       const tdAct = document.createElement('td');
-      const actLabel = ev.fileAction ? ev.fileAction.toUpperCase() : ev.commandSummary ? 'EXEC' : ev.toolName ? 'TOOL' : 'EVENT';
-      tdAct.append(element('span', `ops-action-tag ops-act-${ev.fileAction || (ev.commandSummary ? 'exec' : 'tool')}`, actLabel));
+      tdAct.append(actionTag(ev));
 
       const tdTarget = document.createElement('td');
       tdTarget.className = 'radar-mono';
-      tdTarget.textContent = ev.targetPath || (ev.commandSummary ? `$ ${ev.commandSummary}` : ev.toolName || ev.title || '—');
+      const target = element('div', 'telemetry-target', actionTarget(ev) || '—');
+      target.title = actionTarget(ev);
+      const purpose = commandPurpose(ev);
+      if (purpose) tdTarget.append(element('div', 'telemetry-purpose', purpose));
+      tdTarget.append(target);
+      if (ev.detailRedacted && !purpose) tdTarget.append(element('div', 'muted', ev.detailRedacted));
+
+      const tdTook = document.createElement('td');
+      tdTook.className = isRunning(ev) ? 'tone-exec' : 'muted';
+      tdTook.textContent = isRunning(ev) ? 'En curso' : ev.endedAtMs ? elapsed(ev.endedAtMs - ev.timestampMs) : '—';
 
       const tdWs = document.createElement('td');
       tdWs.className = 'muted';
       tdWs.textContent = baseName(ev.workspacePath);
       tdWs.title = ev.workspacePath || '';
 
-      tr.append(tdTime, tdProv, tdPhase, tdAct, tdTarget, tdWs);
-      this.tbody.append(tr);
+      tr.append(tdTime, tdProv, tdPhase, tdAct, tdTarget, tdTook, tdWs);
+      out.push(tr);
     }
+    morph(this.tbody, out);
   }
 
   exportJson() {
@@ -311,13 +315,16 @@ export class RadarTelemetryConsole {
   }
 }
 
-function makeBarRow(label, count, max, color) {
+function makeBarRow(key, label, count, max, color) {
   const row = element('div', 'telemetry-bar-row');
+  row.dataset.key = key;
   const head = element('div', 'radar-card-row');
-  head.append(element('span', '', label), element('span', 'radar-mono muted', String(count)));
+  const value = element('span', 'radar-mono muted', String(count));
+  value.dataset.flash = '';
+  head.append(label, value);
   const track = element('div', 'telemetry-bar-track');
   const fill = element('div', 'telemetry-bar-fill');
-  fill.style.width = `${Math.max(4, Math.round((count / max) * 100))}%`;
+  fill.style.transform = `scaleX(${Math.max(0.04, count / max).toFixed(3)})`;
   fill.style.background = color;
   track.append(fill);
   row.append(head, track);

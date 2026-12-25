@@ -1,7 +1,7 @@
 use asteroide_domain::radar::{
     AgentPhase, FileAction, FileCollision, GraphEdge, GraphEdgeKind, GraphNode, GraphNodeKind,
-    ProviderKind, ProviderSourceStatus, RadarSession, RadarSnapshot, RadarStats, TelemetryEvent,
-    TelemetryEventKind,
+    ProviderKind, ProviderSourceStatus, RadarSession, RadarSnapshot, RadarStats, SessionOrigin,
+    TelemetryEvent, TelemetryEventKind,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -10,6 +10,55 @@ use crate::parsers::now_ms;
 
 /// A session with activity within the last 3 minutes is considered live/working.
 pub const LIVE_ACTIVE_WINDOW_MS: i64 = 180_000;
+/// A running call without a known process is trusted this long after the last sign of life.
+pub const LIVE_RUNNING_MAX_MS: i64 = 600_000;
+/// A finished turn stays on screen this long.
+const IDLE_LINGER_MS: i64 = 60_000;
+/// A finished command or a touched file stays in the live graph this long.
+const COMMAND_LINGER_MS: i64 = 15_000;
+const FILE_LINGER_MS: i64 = 45_000;
+
+/// Whether an agent is working now (`D-012`).
+pub fn is_session_live(s: &RadarSession, has_running_call: bool, now: i64) -> bool {
+    let age = now - s.last_activity_ms;
+    if s.process_alive == Some(false) && age > COMMAND_LINGER_MS {
+        return false;
+    }
+    let process_alive = s.process_alive == Some(true);
+    if matches!(s.current_phase, AgentPhase::Idle) {
+        return age <= IDLE_LINGER_MS;
+    }
+    if has_running_call {
+        return process_alive || age <= LIVE_RUNNING_MAX_MS;
+    }
+    if process_alive && s.origin == Some(SessionOrigin::Cli) {
+        return true;
+    }
+    age <= if process_alive {
+        LIVE_RUNNING_MAX_MS
+    } else {
+        LIVE_ACTIVE_WINDOW_MS
+    }
+}
+
+/// Whether the live graph still shows the file or command of an event.
+fn is_event_live(ev: &TelemetryEvent, now: i64) -> bool {
+    let linger = if ev.command_summary.is_some() {
+        COMMAND_LINGER_MS
+    } else {
+        FILE_LINGER_MS
+    };
+    ev.is_running() || now - ev.ended_at_ms.unwrap_or(ev.timestamp_ms) <= linger
+}
+
+fn describe_action(ev: &TelemetryEvent) -> Option<String> {
+    // The purpose of a command says more than its text.
+    ev.command_summary
+        .as_ref()
+        .map(|cmd| ev.detail_redacted.as_ref().unwrap_or(cmd).clone())
+        .or_else(|| ev.target_path.clone())
+        .or_else(|| ev.tool_name.clone())
+}
 
 /// Build a bounded, collision-aware live telemetry graph snapshot from sessions and events.
 #[allow(clippy::too_many_arguments)]
@@ -30,7 +79,17 @@ pub fn build_radar_snapshot(
         .map(|s| s.trim().to_ascii_lowercase())
         .filter(|s| !s.is_empty());
 
-    let filtered_sessions: Vec<RadarSession> = sessions
+    // Events come newest first: keep the latest running call of each session.
+    let mut running_by_session: HashMap<&str, &TelemetryEvent> = HashMap::new();
+    for ev in events.iter().filter(|e| e.is_running()) {
+        let known = running_by_session.entry(&ev.session_id).or_insert(ev);
+        // What the agent does now says more than what it left in the background.
+        if known.is_background() && !ev.is_background() {
+            *known = ev;
+        }
+    }
+
+    let evaluated: Vec<(bool, RadarSession)> = sessions
         .iter()
         .filter(|s| provider_filter.map(|p| s.provider == p).unwrap_or(true))
         .filter(|s| {
@@ -41,14 +100,62 @@ pub fn build_radar_snapshot(
         })
         .cloned()
         .map(|mut s| {
-            let is_recent = now - s.last_activity_ms <= LIVE_ACTIVE_WINDOW_MS;
-            s.active = is_recent && !matches!(s.current_phase, AgentPhase::Idle);
-            if !is_recent && !matches!(s.current_phase, AgentPhase::Error) {
-                s.current_phase = AgentPhase::Idle;
+            let running = running_by_session.get(s.id.as_str());
+            let live = is_session_live(&s, running.is_some(), now);
+            s.active = live && !matches!(s.current_phase, AgentPhase::Idle);
+            if s.active {
+                s.current_action = running.and_then(|ev| describe_action(ev));
+                if let Some(ev) = running.filter(|ev| !ev.is_background()) {
+                    s.current_phase = ev.phase;
+                }
+            } else {
+                s.active_tool = None;
+                if !matches!(s.current_phase, AgentPhase::Error) {
+                    s.current_phase = AgentPhase::Idle;
+                }
+            }
+            (live, s)
+        })
+        .collect();
+
+    // Whoever launched a live agent is waiting for it, so it stays on screen too.
+    let mut shown: HashSet<String> = evaluated
+        .iter()
+        .filter(|(live, _)| *live)
+        .map(|(_, s)| s.id.clone())
+        .collect();
+    let parents: HashMap<String, String> = evaluated
+        .iter()
+        .filter_map(|(_, s)| Some((s.id.clone(), s.parent_session_id.clone()?)))
+        .collect();
+    let waiting: HashSet<String> = evaluated
+        .iter()
+        .filter(|(_, s)| s.active)
+        .filter_map(|(_, s)| {
+            let mut last = None;
+            let mut cur = s.id.clone();
+            for _ in 0..8 {
+                let Some(parent) = parents.get(&cur) else {
+                    break;
+                };
+                shown.insert(parent.clone());
+                last.get_or_insert_with(|| parent.clone());
+                cur = parent.clone();
+            }
+            last
+        })
+        .collect();
+    let filtered_sessions: Vec<RadarSession> = evaluated
+        .into_iter()
+        .filter(|(_, s)| !live_only || shown.contains(&s.id))
+        .map(|(_, mut s)| {
+            if !s.active && waiting.contains(&s.id) {
+                s.active = true;
+                s.current_phase = AgentPhase::Planning;
+                s.current_action = Some("Espera a un agente delegado".into());
             }
             s
         })
-        .filter(|s| !live_only || (now - s.last_activity_ms <= LIVE_ACTIVE_WINDOW_MS))
         .collect();
 
     let session_ids_allowed: HashSet<&str> =
@@ -101,6 +208,12 @@ pub fn build_radar_snapshot(
     let mut nodes: HashMap<String, GraphNode> = HashMap::new();
     let mut edges: HashMap<String, GraphEdge> = HashMap::new();
 
+    let live_sessions: HashSet<&str> = filtered_sessions
+        .iter()
+        .filter(|s| s.active)
+        .map(|s| s.id.as_str())
+        .collect();
+
     // 1. Workspace Hub nodes + Session nodes + BelongsTo edges
     for s in &filtered_sessions {
         let ws_key = if s.workspace_path.trim().is_empty() {
@@ -134,7 +247,9 @@ pub fn build_radar_snapshot(
                 phase: None,
                 workspace_path: Some(ws_key.clone()),
                 full_path: Some(ws_key.clone()),
+                detail: None,
                 active: s.active,
+                running: s.active,
                 heat,
                 collision: false,
                 last_activity_ms: s.last_activity_ms,
@@ -156,13 +271,35 @@ pub fn build_radar_snapshot(
                 phase: Some(s.current_phase),
                 workspace_path: Some(ws_key.clone()),
                 full_path: None,
+                detail: None,
                 active: s.active,
+                running: s.active,
                 heat,
                 collision: false,
                 last_activity_ms: s.last_activity_ms,
                 event_count: s.total_events,
             },
         );
+        if let Some(parent) = s
+            .parent_session_id
+            .as_ref()
+            .filter(|p| session_ids_allowed.contains(p.as_str()))
+        {
+            let source = format!("sess:{parent}");
+            let id = format!("{source}=>{sess_node_id}");
+            edges.insert(
+                id.clone(),
+                GraphEdge {
+                    id,
+                    source,
+                    target: sess_node_id.clone(),
+                    kind: GraphEdgeKind::Delegates,
+                    weight: 1,
+                    active: s.active,
+                    last_activity_ms: s.last_activity_ms,
+                },
+            );
+        }
 
         let edge_id = format!("{}->{}", ws_node_id, sess_node_id);
         edges.insert(
@@ -186,7 +323,13 @@ pub fn build_radar_snapshot(
             continue;
         }
         let heat = compute_heat(now, ev.timestamp_ms, window_ms);
-        let is_active = now - ev.timestamp_ms <= LIVE_ACTIVE_WINDOW_MS;
+        let in_live_session = live_sessions.contains(ev.session_id.as_str());
+        let is_running = in_live_session && ev.is_running();
+        let is_active = in_live_session && is_event_live(ev, now);
+        // The live graph cleans itself: finished work leaves after a short linger (`D-012`).
+        if live_only && !is_active {
+            continue;
+        }
 
         if let Some(target_path) = &ev.target_path {
             let norm = normalize_file_key(target_path);
@@ -203,6 +346,7 @@ pub fn build_radar_snapshot(
                 .entry(file_node_id.clone())
                 .and_modify(|n| {
                     n.active = n.active || is_active;
+                    n.running = n.running || is_running;
                     n.heat = n.heat.max(heat);
                     n.collision = n.collision || is_collided;
                     n.last_activity_ms = n.last_activity_ms.max(ev.timestamp_ms);
@@ -217,7 +361,9 @@ pub fn build_radar_snapshot(
                     phase: None,
                     workspace_path: Some(ev.workspace_path.clone()),
                     full_path: Some(target_path.clone()),
+                    detail: None,
                     active: is_active,
+                    running: is_running,
                     heat,
                     collision: is_collided,
                     last_activity_ms: ev.timestamp_ms,
@@ -255,11 +401,12 @@ pub fn build_radar_snapshot(
                 });
         } else if let Some(cmd) = &ev.command_summary {
             let short_cmd: String = cmd.chars().take(48).collect();
-            let cmd_node_id = format!("cmd:{}::{}", ev.session_id, short_cmd);
+            let cmd_node_id = format!("cmd:{}::{}", ev.session_id, cmd);
             nodes
                 .entry(cmd_node_id.clone())
                 .and_modify(|n| {
                     n.active = n.active || is_active;
+                    n.running = n.running || is_running;
                     n.heat = n.heat.max(heat);
                     n.last_activity_ms = n.last_activity_ms.max(ev.timestamp_ms);
                     n.event_count += 1;
@@ -273,7 +420,9 @@ pub fn build_radar_snapshot(
                     phase: Some(AgentPhase::RunningCommand),
                     workspace_path: Some(ev.workspace_path.clone()),
                     full_path: Some(cmd.clone()),
+                    detail: ev.detail_redacted.clone(),
                     active: is_active,
+                    running: is_running,
                     heat,
                     collision: false,
                     last_activity_ms: ev.timestamp_ms,
@@ -446,4 +595,133 @@ fn compute_heat(now_ms: i64, event_ms: i64, window_ms: i64) -> f32 {
     let age = (now_ms - event_ms).max(0) as f32;
     let span = window_ms.max(60_000) as f32;
     (1.0 - (age / span)).clamp(0.08, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session(id: &str, phase: AgentPhase, age_ms: i64) -> RadarSession {
+        let ts = now_ms() - age_ms;
+        RadarSession {
+            id: id.into(),
+            provider: ProviderKind::Claude,
+            workspace_path: "E:/demo".into(),
+            title: id.into(),
+            model: None,
+            current_phase: phase,
+            active_tool: None,
+            active: true,
+            started_at_ms: ts,
+            last_activity_ms: ts,
+            total_events: 1,
+            parent_session_id: None,
+            origin: None,
+            pid: None,
+            process_alive: None,
+            current_action: None,
+            usage: None,
+        }
+    }
+
+    fn command(session: &str, cmd: &str, age_ms: i64, ended_ago: Option<i64>) -> TelemetryEvent {
+        let mut ev = TelemetryEvent::new(
+            session,
+            ProviderKind::Claude,
+            "E:/demo",
+            now_ms() - age_ms,
+            AgentPhase::RunningCommand,
+            TelemetryEventKind::CommandExec,
+        );
+        ev.command_summary = Some(cmd.into());
+        ev.ended_at_ms = ended_ago.map(|a| now_ms() - a);
+        ev.status = Some(if ended_ago.is_some() { "ok" } else { "running" }.into());
+        ev
+    }
+
+    fn live(sessions: &[RadarSession], events: &[TelemetryEvent]) -> RadarSnapshot {
+        build_radar_snapshot(
+            "live",
+            180_000,
+            true,
+            sessions,
+            events,
+            vec![],
+            None,
+            None,
+            60,
+            100,
+        )
+    }
+
+    #[test]
+    fn finished_commands_leave_the_live_graph_and_running_ones_stay() {
+        let s = [session("a", AgentPhase::RunningCommand, 1_000)];
+        let snap = live(
+            &s,
+            &[
+                command("a", "just finished", 9_000, Some(5_000)),
+                command("a", "long build", 170_000, None),
+                command("a", "old finished", 100_000, Some(60_000)),
+            ],
+        );
+        let mut labels: Vec<_> = snap
+            .nodes
+            .iter()
+            .filter(|n| n.kind == GraphNodeKind::Command)
+            .map(|n| (n.label.as_str(), n.running))
+            .collect();
+        labels.sort();
+        assert_eq!(labels, [("just finished", false), ("long build", true)]);
+        assert_eq!(
+            snap.sessions[0].current_action.as_deref(),
+            Some("long build")
+        );
+    }
+
+    #[test]
+    fn a_command_shows_what_the_agent_says_it_is_for() {
+        let mut ev = command("a", "cargo test -q", 9_000, None);
+        ev.detail_redacted = Some("Run the tests".into());
+        let snap = live(&[session("a", AgentPhase::RunningCommand, 9_000)], &[ev]);
+        let node = snap
+            .nodes
+            .iter()
+            .find(|n| n.kind == GraphNodeKind::Command)
+            .unwrap();
+        assert_eq!(node.detail.as_deref(), Some("Run the tests"));
+        assert_eq!(node.full_path.as_deref(), Some("cargo test -q"));
+        assert_eq!(
+            snap.sessions[0].current_action.as_deref(),
+            Some("Run the tests")
+        );
+    }
+
+    #[test]
+    fn a_long_command_keeps_its_session_live_only_while_there_is_life() {
+        let mut s = session("a", AgentPhase::RunningCommand, 20 * 60_000);
+        let ev = [command("a", "cargo build", 20 * 60_000, None)];
+        assert!(live(&[s.clone()], &ev).sessions.is_empty());
+        s.process_alive = Some(true);
+        assert_eq!(live(&[s.clone()], &ev).stats.active_sessions, 1);
+        s.process_alive = Some(false);
+        assert!(live(&[s], &ev).sessions.is_empty());
+    }
+
+    #[test]
+    fn the_parent_of_a_delegated_agent_stays_visible_while_it_waits() {
+        let boss = session("boss", AgentPhase::Idle, 40 * 60_000);
+        let mut child = session("child", AgentPhase::Thinking, 1_000);
+        child.parent_session_id = Some("boss".into());
+        let snap = live(&[boss.clone(), child.clone()], &[]);
+        assert_eq!(snap.sessions.len(), 2);
+        assert!(snap.sessions.iter().all(|s| s.active));
+        assert!(snap.edges.iter().any(|e| e.kind == GraphEdgeKind::Delegates
+            && e.source == "sess:boss"
+            && e.target == "sess:child"));
+
+        child.current_phase = AgentPhase::Idle;
+        child.last_activity_ms -= 120_000;
+        assert!(live(&[boss, child], &[]).sessions.is_empty());
+    }
 }

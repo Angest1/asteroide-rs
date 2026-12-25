@@ -75,11 +75,6 @@ export function enterEditorView() {
   const chatMain = document.querySelector('#shell > .chat');
   const host = $('#chat-host');
   if (chatMain && host) host.append(chatMain);
-  // In the drawer there is no room for the tool row inside the footer; lift it above the input.
-  const composer = $('#composer');
-  const tools = $('#composer-tools');
-  const message = composer?.querySelector('.composer-message');
-  if (composer && tools && message && tools.parentElement !== composer) composer.insertBefore(tools, message);
   $('#editor')?.classList.remove('hidden');
   $('#shell')?.classList.add('editor-open');
   document.querySelector('.drawer-tab[data-tab="chat"]')?.classList.remove('hidden');
@@ -94,10 +89,6 @@ export function exitEditorView() {
   S.editorView = false;
   const chatMain = document.querySelector('#chat-host > .chat');
   if (chatMain) $('#drawer')?.before(chatMain);
-  // Put the tool row back inside the composer footer for the centred chat layout.
-  const footer = document.querySelector('.composer-footer');
-  const tools = $('#composer-tools');
-  if (footer && tools) footer.insertBefore(tools, footer.firstChild);
   $('#editor')?.classList.add('hidden');
   closeEditorFindWidget();
   $('#shell')?.classList.remove('editor-open');
@@ -159,10 +150,11 @@ export function renderEditorHighlight() {
   const code = $('#editor-code');
   if (!tab || !code) return;
   if (tab.binary) {
-    code.innerHTML = '';
+    code.replaceChildren();
     return;
   }
   const highlighted = tab.content ? highlightCode(tab.content, tab.language) : '';
+  // agent-lint-ignore sec-no-unsafe-html: highlightCode escapes the file text, with and without highlight.js
   code.innerHTML = (tab.content.endsWith('\n') || !tab.content) ? `${highlighted}\n` : highlighted;
 }
 

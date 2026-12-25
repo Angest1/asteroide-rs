@@ -1,0 +1,128 @@
+/**
+ * Single adapter between the Radar API and the views.
+ * The API names a session `{ id, currentPhase, totalEvents, lastActivityMs }`; the views share the
+ * names of the events (`sessionId`, `phase`, …), so both are given here and nowhere else.
+ */
+export function normalizeSnapshot(snap) {
+  const sessions = (snap?.sessions || []).map(normalizeSession);
+  return { ...snap, sessions };
+}
+
+export function normalizeSession(s) {
+  return { ...s, sessionId: s.id, phase: s.currentPhase, eventCount: s.totalEvents, lastSeenMs: s.lastActivityMs };
+}
+
+/** Graph id of a file: the server compares paths in lowercase and with `/`. */
+export function fileNodeId(path) {
+  return `file:${fileKey(path)}`;
+}
+
+export function fileKey(path) {
+  return String(path || '').trim().replaceAll('\\', '/').toLowerCase();
+}
+
+const ACTION_LABEL = { read: 'Lee', edit: 'Edita', write: 'Escribe', delete: 'Borra', search: 'Busca' };
+
+export function isRunning(ev) {
+  return (ev.status === 'running' || ev.status === 'background') && !ev.endedAtMs;
+}
+
+const IMAGE_TARGET = /\.(png|jpe?g|gif|webp|bmp|ico|avif|tiff?|svg|heic)$/i;
+
+/** Tool names of the providers, grouped by what they do. The first match wins. */
+const TOOL_KINDS = [
+  ['mcp', /^mcp(__|[._-])/i],
+  ['web', /web|fetch|browser|navigate|url/i],
+  ['image', /image|screenshot|picture/i],
+  ['skill', /skill/i],
+  ['subagent', /agent|^task$|spawn|delegate/i],
+  ['plan', /todo|plan|task/i],
+  ['question', /ask|question|approval|elicit/i],
+  ['search', /grep|glob|search|find/i],
+];
+
+/** Kind of an event: decides its icon and its verb. */
+export function actionKind(ev) {
+  if (ev.kind === 'error') return 'error';
+  if (ev.commandSummary) return ev.status === 'background' && isRunning(ev) ? 'background' : 'command';
+  if (ev.targetPath) {
+    const action = ev.fileAction || 'read';
+    return action === 'read' && IMAGE_TARGET.test(ev.targetPath) ? 'image' : action;
+  }
+  if (ev.kind === 'turn_completed') return ev.status === 'interrupted' ? 'interrupted' : 'turn';
+  if (ev.kind === 'session_started') return 'request';
+  if (ev.kind === 'subagent_spawn') return 'subagent';
+  if (ev.toolName) return TOOL_KINDS.find(([, pattern]) => pattern.test(ev.toolName))?.[0] || 'tool';
+  return 'think';
+}
+
+const KIND_LABEL = {
+  command: 'Comando',
+  background: 'En segundo plano',
+  image: 'Ve imagen',
+  error: 'Error',
+  interrupted: 'Interrumpido',
+  turn: 'Turno terminado',
+  request: 'Petición',
+  subagent: 'Subagente',
+  web: 'Consulta la web',
+  mcp: 'Conector',
+  skill: 'Habilidad',
+  plan: 'Planifica',
+  question: 'Pregunta',
+  search: 'Busca',
+  tool: 'Herramienta',
+  think: 'Piensa',
+};
+
+/** Verb of an event: what the agent does with its target. */
+export function actionLabel(ev) {
+  const kind = actionKind(ev);
+  return KIND_LABEL[kind] || ACTION_LABEL[kind] || 'Archivo';
+}
+
+/**
+ * Start of a long text. A list shows two lines of it, but the page would lay out every one of its
+ * thousands of characters, and that stalls the animations on each refresh.
+ */
+export function preview(text, max = 300) {
+  const s = String(text || '');
+  return s.length > max ? `${s.slice(0, max).trimEnd()}…` : s;
+}
+
+export function actionTarget(ev) {
+  return preview(ev.commandSummary || ev.targetPath || ev.toolName || ev.title);
+}
+
+/** The server cuts the label of a command node; its id keeps the whole command. */
+export function commandText(node) {
+  const id = String(node?.id || '');
+  const at = id.indexOf('::');
+  return (at >= 0 && id.slice(at + 2)) || node?.label || '';
+}
+
+/** Name of a node: a command is named by what the agent says it is for, when it says it. */
+export function nodeName(node) {
+  return node.kind === 'command' ? node.detail || shortCommand(commandText(node)) : node.label;
+}
+
+/** Purpose of a command. For a file, its detail is only an addition. */
+export function commandPurpose(ev) {
+  return (ev.commandSummary && ev.detailRedacted) || '';
+}
+
+/** How long ago, in the short form used across the radar. */
+export function ago(ms) {
+  const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diff < 5) return 'ahora';
+  if (diff < 60) return `hace ${diff} s`;
+  if (diff < 3600) return `hace ${Math.floor(diff / 60)} min`;
+  if (diff < 86400) return `hace ${Math.floor(diff / 3600)} h`;
+  return `hace ${Math.floor(diff / 86400)} d`;
+}
+
+/** One line of a command without the folder change it starts with, which hides the useful part. */
+export function shortCommand(text) {
+  const line = String(text || '').replace(/\s+/g, ' ').trim();
+  return preview(line.replace(/^cd ("[^"]*"|'[^']*'|[^\s;&]+) ?(;|&&) ?/, '') || line);
+}

@@ -1,0 +1,37 @@
+/* Side panel of the radar: cards on the background, one for each type of item. */
+.radar-inspector {
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 0;
+  background: var(--bg);
+}
+.radar-inspector-tabs,
+.radar-ins-card,
+.radar-inspector-body > .radar-card {
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.radar-inspector-tabs { padding: 4px; }
+.radar-ins-tab { padding-inline: 6px; }
+
+/* The selected tab already says the title; the header is only for going back. */
+.radar-inspector-head { min-height: 44px; padding: 0 var(--space-2); border: 0; }
+.radar-inspector-head:has(#radar-inspector-back.hidden) { display: none; }
+
+.radar-inspector-body { gap: var(--space-2); padding: 0; }
+.radar-inspector-body.hidden { display: none; }
+.radar-ins-card { display: flex; flex-direction: column; gap: 6px; padding: var(--space-3); }
+.radar-ins-card > * { flex-shrink: 0; min-width: 0; }
+.radar-ins-card > p { margin: 0; }
+.radar-ins-card > .radar-section-title { margin: 0 0 4px; }
+.radar-ins-card :is(.radar-event-row, .radar-node-list-btn, .radar-card) {
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+.radar-ins-card .radar-node-list-btn:hover { background: var(--surface-hover); }
+.radar-ins-card .radar-node-list-btn.selected { border-color: var(--accent); }
+.radar-ins-more { align-self: flex-start; margin-top: 2px; }

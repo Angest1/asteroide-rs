@@ -157,15 +157,7 @@
    icons, chips, summaries…).
    --------------------------------------------------------------------------- */
 :where(*, *::before, *::after) {
-  transition:
-    background-color var(--dur-2) var(--ease-out),
-    border-color var(--dur-2) var(--ease-out),
-    color var(--dur-2) var(--ease-out),
-    box-shadow var(--dur-2) var(--ease-out),
-    opacity var(--dur-2) var(--ease-out),
-    transform var(--dur-2) var(--ease-out),
-    fill var(--dur-2) var(--ease-out),
-    stroke var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out), fill var(--dur-2) var(--ease-out), stroke var(--dur-2) var(--ease-out);
 }
 
 /* Containers toggled through the `.hidden` class cannot transition `display`,

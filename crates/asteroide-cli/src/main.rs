@@ -1,7 +1,8 @@
 use asteroide_domain::radar::RadarConfig;
 use asteroide_orchestrator::Orchestrator;
+use asteroide_radar::feed::{FeedRoots, FeedService};
 use asteroide_radar::{ProviderRoots, RadarService};
-use asteroide_server::{start_loopback_server, AppState};
+use asteroide_server::{generate_session_token, start_loopback_server, AppState};
 use asteroide_store::{PrefsStore, RadarDb};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -83,11 +84,16 @@ async fn run_server(app_root: &PathBuf, port: u16, default_mode: &str) -> Result
     let db = RadarDb::open_default().map_err(|e| e.to_string())?;
     let radar = RadarService::start(db, ProviderRoots::detect_user_home(), radar_cfg);
 
+    let feed = FeedService::new(radar.clone(), FeedRoots::detect(app_root));
+    // Other programs of this computer can reach the port, so the API needs the token (`D-019`).
+    let token = generate_session_token();
+
     let cancel = CancellationToken::new();
     let state = AppState {
         orchestrator,
         radar: radar.clone(),
-        session_token: None,
+        feed: feed.clone(),
+        session_token: Some(token.clone()),
         default_mode: default_mode.to_string(),
     };
     let (addr, handle) = start_loopback_server(state, port, cancel.clone())
@@ -103,10 +109,14 @@ async fn run_server(app_root: &PathBuf, port: u16, default_mode: &str) -> Result
         "AsteroIDE ({}) listening on http://{}{}",
         default_mode, addr, path_suffix
     );
+    // After `#`, so the browser never sends it to a server nor saves it in a log.
+    println!("Open: http://{addr}{path_suffix}#token={token}");
+    println!("Scripts must send the header `Authorization: Bearer <token>`.");
     println!("Press Ctrl+C to stop cleanly.");
 
     let _ = tokio::signal::ctrl_c().await;
     cancel.cancel();
+    feed.shutdown();
     radar.shutdown();
     let _ = handle.await;
     Ok(())
@@ -114,9 +124,17 @@ async fn run_server(app_root: &PathBuf, port: u16, default_mode: &str) -> Result
 
 async fn run_mcp(app_root: &PathBuf) -> Result<(), String> {
     let orchestrator = Orchestrator::native_default(app_root).map_err(|e| e.to_string())?;
-    asteroide_mcp::serve_mcp_stdio(orchestrator)
+    let db = RadarDb::open_default().map_err(|e| e.to_string())?;
+    let radar = RadarService::start(
+        db,
+        ProviderRoots::detect_user_home(),
+        RadarConfig::default(),
+    );
+    let served = asteroide_mcp::serve_mcp_stdio(orchestrator, radar.clone())
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string());
+    radar.shutdown();
+    served
 }
 
 async fn run_status(app_root: &PathBuf) -> Result<(), String> {
@@ -156,6 +174,7 @@ fn run_radar_snapshot(window: &str) -> Result<(), String> {
         ProviderRoots::detect_user_home(),
         RadarConfig::default(),
     );
+    radar.refresh_now();
     let snap = radar
         .get_snapshot(window, window == "live", None, None)
         .map_err(|e| e.to_string())?;

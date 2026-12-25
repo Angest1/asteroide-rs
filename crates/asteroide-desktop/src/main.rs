@@ -2,6 +2,7 @@
 
 use asteroide_domain::radar::RadarConfig;
 use asteroide_orchestrator::Orchestrator;
+use asteroide_radar::feed::{FeedRoots, FeedService};
 use asteroide_radar::{ProviderRoots, RadarService};
 use asteroide_server::{generate_session_token, start_loopback_server, AppState};
 use asteroide_store::{LaunchMode, PrefsStore, RadarDb};
@@ -42,6 +43,7 @@ struct DesktopRuntime {
     prefs_store: PrefsStore,
     cancel: CancellationToken,
     radar: Arc<RadarService>,
+    feed: Arc<FeedService>,
 }
 
 /// Narrow IPC Command 1 (`DSK-01.4`): return ephemeral loopback URL, session token, and initial mode.
@@ -107,6 +109,17 @@ fn open_external_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Narrow IPC Command 5 (`DSK-01.4`): read (`value: null`) or change the full screen of the calling window.
+#[tauri::command]
+fn window_fullscreen(window: tauri::WebviewWindow, value: Option<bool>) -> Result<bool, String> {
+    let failed = |_| "No se pudo cambiar la pantalla completa".to_string();
+    if let Some(value) = value {
+        window.set_fullscreen(value).map_err(failed)?;
+        return Ok(value);
+    }
+    window.is_fullscreen().map_err(failed)
+}
+
 fn purge_stale_webview_caches() {
     #[cfg(windows)]
     if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
@@ -165,7 +178,7 @@ fn main() {
     let session_token = generate_session_token();
     let cancel = CancellationToken::new();
 
-    let (bound_addr, radar, server_handle) = rt
+    let (bound_addr, radar, feed, server_handle) = rt
         .block_on(async {
             let orchestrator = Orchestrator::native_default(&app_root)
                 .map_err(|e| format!("orchestrator init: {e}"))?;
@@ -176,16 +189,19 @@ fn main() {
             let db = RadarDb::open_default().map_err(|e| format!("radar db init: {e}"))?;
             let radar = RadarService::start(db, ProviderRoots::detect_user_home(), radar_cfg);
 
+            let feed = FeedService::new(radar.clone(), FeedRoots::detect(&app_root));
+
             let state = AppState {
                 orchestrator,
                 radar: radar.clone(),
+                feed: feed.clone(),
                 session_token: Some(session_token.clone()),
                 default_mode: launch_mode.clone(),
             };
             let (addr, handle) = start_loopback_server(state, 0, cancel.clone())
                 .await
                 .map_err(|e| format!("loopback server bind: {e}"))?;
-            Ok::<_, String>((addr, radar, handle))
+            Ok::<_, String>((addr, radar, feed, handle))
         })
         .unwrap_or_else(|e| {
             eprintln!("AsteroIDE startup failed: {e}");
@@ -202,6 +218,7 @@ fn main() {
         prefs_store,
         cancel: cancel.clone(),
         radar: radar.clone(),
+        feed: feed.clone(),
     };
 
     // Purge any stale WebView2 HTTP/ServiceWorker cache from earlier builds while preserving
@@ -214,12 +231,14 @@ fn main() {
             get_runtime_bootstrap,
             pick_workspace_folder,
             set_last_mode,
-            open_external_url
+            open_external_url,
+            window_fullscreen
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { .. } = event {
                 let state = window.state::<DesktopRuntime>();
                 state.cancel.cancel();
+                state.feed.shutdown();
                 state.radar.shutdown();
             }
         });
@@ -230,6 +249,7 @@ fn main() {
 
     // Clean shutdown (`D-009`): stop background server and Radar watchers before exiting.
     cancel.cancel();
+    feed.shutdown();
     radar.shutdown();
     rt.block_on(async {
         let _ = server_handle.await;

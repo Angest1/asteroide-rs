@@ -228,8 +228,12 @@ impl CodexAdapter {
                                 }
                             }
                             "thread/tokenUsage/updated" => {
+                                let cached = params.pointer("/tokenUsage/total/cachedInputTokens").and_then(Value::as_u64);
                                 usage = Some(Usage {
-                                    input_tokens: params.pointer("/tokenUsage/total/inputTokens").and_then(Value::as_u64),
+                                    // Codex counts the cache inside the input.
+                                    input_tokens: params.pointer("/tokenUsage/total/inputTokens").and_then(Value::as_u64)
+                                        .map(|i| i.saturating_sub(cached.unwrap_or(0))),
+                                    cache_read_tokens: cached,
                                     output_tokens: params.pointer("/tokenUsage/total/outputTokens").and_then(Value::as_u64),
                                     total_tokens: params.pointer("/tokenUsage/total/totalTokens").and_then(Value::as_u64),
                                     ..Default::default()

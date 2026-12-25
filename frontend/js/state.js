@@ -37,7 +37,7 @@ export const S = {
   AGENT_NAMES: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', opencode: 'OpenCode', cursor: 'Cursor', copilot: 'Copilot' },
   AGENT_SHORT: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', opencode: 'OpenCode', cursor: 'Cursor', copilot: 'Copilot' },
   AGENT_ICONS: { claude: 'C', codex: 'CX', gemini: 'G', opencode: 'OC', cursor: 'CU', copilot: 'CP' },
-  AGENT_BRAND: { claude: 'brand-anthropic', codex: 'brand-openai', gemini: 'brand-google', opencode: 'brand-opencode', cursor: 'brand-cursor', copilot: 'brand-github' },
+  AGENT_BRAND: { claude: 'claude', codex: 'codex', gemini: 'gemini', opencode: 'opencode', cursor: 'cursor', copilot: 'copilot' },
   MODE_NAMES: { pipeline: 'Pipeline', chat: 'Chat', agent: 'Agente' },
   ACTIVE_STATUSES: ['queued', 'running', 'awaiting_approval', 'awaiting_input'],
   RESUMABLE_STATUSES: ['interrupted', 'failed', 'blocked'],
@@ -59,19 +59,6 @@ export const S = {
   initialSelectionDone: false,
   composerModels: {},
   composerEfforts: {},
-  accessToken: (() => {
-  try {
-    const url = new URL(window.location.href);
-    const fromUrl = url.searchParams.get('token');
-    if (fromUrl) {
-      safeStorage('set', 'swe-token', fromUrl);
-      url.searchParams.delete('token');
-      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-      return fromUrl;
-    }
-    return safeStorage('get', 'swe-token') || '';
-  } catch { return ''; }
-})(),
   picking: false,
   showHidden: false,
   rewindTarget: null,
