@@ -233,3 +233,33 @@ async fn frontend_api_contracts_return_arrays_with_expected_shapes() {
 
     radar.shutdown();
 }
+
+#[tokio::test]
+async fn radar_snapshot_defaults_to_live_only_and_returns_telemetry_stats() {
+    let (app, radar, _dir) = make_app(None);
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/radar/snapshot")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let snap: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(snap["liveOnly"], true);
+    assert_eq!(snap["windowLabel"], "live");
+    assert!(snap["stats"]["activeSessions"].is_number());
+    assert!(snap["stats"]["eventsPerMinute"].is_number());
+    assert_eq!(
+        snap["stats"]["activityBuckets"].as_array().map(|v| v.len()),
+        Some(24)
+    );
+    radar.shutdown();
+}

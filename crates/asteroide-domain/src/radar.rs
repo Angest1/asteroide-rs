@@ -300,11 +300,31 @@ pub struct ProviderSourceStatus {
     pub total_sessions: usize,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RadarStats {
+    pub active_sessions: usize,
+    pub total_sessions: usize,
+    pub events_per_minute: f32,
+    pub files_read: u64,
+    pub files_edited: u64,
+    pub files_written: u64,
+    pub files_deleted: u64,
+    pub commands_run: u64,
+    pub collision_count: usize,
+    pub phase_counts: BTreeMap<String, u64>,
+    pub provider_counts: BTreeMap<String, u64>,
+    /// 24 chronological buckets across the window for live sparkline rendering.
+    pub activity_buckets: Vec<u32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RadarSnapshot {
     pub generated_at_ms: i64,
     pub window_label: String,
+    pub live_only: bool,
+    pub stats: RadarStats,
     pub nodes: Vec<GraphNode>,
     pub edges: Vec<GraphEdge>,
     pub sessions: Vec<RadarSession>,

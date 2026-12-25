@@ -735,10 +735,17 @@ pub async fn get_radar_snapshot(
     State(state): State<AppState>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
-    let window = q.get("window").map(String::as_str).unwrap_or("24h");
+    let window = q.get("window").map(String::as_str).unwrap_or("live");
+    let live_only = q
+        .get("liveOnly")
+        .map(|v| matches!(v.as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(window == "live");
     let provider = q.get("provider").and_then(|p| ProviderKind::from_str_id(p));
     let workspace = q.get("workspace").map(String::as_str);
-    match state.radar.get_snapshot(window, provider, workspace) {
+    match state
+        .radar
+        .get_snapshot(window, live_only, provider, workspace)
+    {
         Ok(snap) => Json(snap).into_response(),
         Err(e) => err_resp(StatusCode::INTERNAL_SERVER_ERROR, e),
     }

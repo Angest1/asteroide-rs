@@ -1,19 +1,22 @@
 use asteroide_domain::radar::{
     AgentPhase, FileAction, FileCollision, GraphEdge, GraphEdgeKind, GraphNode, GraphNodeKind,
-    ProviderKind, ProviderSourceStatus, RadarSession, RadarSnapshot, TelemetryEvent,
+    ProviderKind, ProviderSourceStatus, RadarSession, RadarSnapshot, RadarStats, TelemetryEvent,
+    TelemetryEventKind,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use crate::parsers::now_ms;
 
-const ACTIVE_DECAY_MS: i64 = 45_000;
+/// A session with activity within the last 3 minutes is considered live/working.
+pub const LIVE_ACTIVE_WINDOW_MS: i64 = 180_000;
 
 /// Build a bounded, collision-aware live telemetry graph snapshot from sessions and events.
 #[allow(clippy::too_many_arguments)]
 pub fn build_radar_snapshot(
     window_label: &str,
     window_ms: i64,
+    live_only: bool,
     sessions: &[RadarSession],
     events: &[TelemetryEvent],
     sources: Vec<ProviderSourceStatus>,
@@ -38,13 +41,14 @@ pub fn build_radar_snapshot(
         })
         .cloned()
         .map(|mut s| {
-            let is_recent = now - s.last_activity_ms <= ACTIVE_DECAY_MS;
-            s.active = s.active && is_recent;
+            let is_recent = now - s.last_activity_ms <= LIVE_ACTIVE_WINDOW_MS;
+            s.active = is_recent && !matches!(s.current_phase, AgentPhase::Idle);
             if !is_recent && !matches!(s.current_phase, AgentPhase::Error) {
                 s.current_phase = AgentPhase::Idle;
             }
             s
         })
+        .filter(|s| !live_only || (now - s.last_activity_ms <= LIVE_ACTIVE_WINDOW_MS))
         .collect();
 
     let session_ids_allowed: HashSet<&str> =
@@ -182,7 +186,7 @@ pub fn build_radar_snapshot(
             continue;
         }
         let heat = compute_heat(now, ev.timestamp_ms, window_ms);
-        let is_active = now - ev.timestamp_ms <= ACTIVE_DECAY_MS;
+        let is_active = now - ev.timestamp_ms <= LIVE_ACTIVE_WINDOW_MS;
 
         if let Some(target_path) = &ev.target_path {
             let norm = normalize_file_key(target_path);
@@ -323,11 +327,20 @@ pub fn build_radar_snapshot(
         .collect();
 
     let total_events_in_window = filtered_events.len() as u64;
-    let recent_events = filtered_events.into_iter().take(120).collect();
+    let stats = compute_stats(
+        now,
+        window_ms,
+        &filtered_sessions,
+        &filtered_events,
+        collisions.len(),
+    );
+    let recent_events = filtered_events.into_iter().take(200).collect();
 
     RadarSnapshot {
         generated_at_ms: now,
         window_label: window_label.to_string(),
+        live_only,
+        stats,
         nodes: node_list,
         edges: edge_list,
         sessions: filtered_sessions,
@@ -336,6 +349,82 @@ pub fn build_radar_snapshot(
         recent_events,
         total_events_in_window,
         truncated_nodes,
+    }
+}
+
+fn compute_stats(
+    now_ms: i64,
+    window_ms: i64,
+    sessions: &[RadarSession],
+    events: &[TelemetryEvent],
+    collision_count: usize,
+) -> RadarStats {
+    let mut files_read = 0u64;
+    let mut files_edited = 0u64;
+    let mut files_written = 0u64;
+    let mut files_deleted = 0u64;
+    let mut commands_run = 0u64;
+    let mut phase_counts: BTreeMap<String, u64> = BTreeMap::new();
+    let mut provider_counts: BTreeMap<String, u64> = BTreeMap::new();
+
+    const BUCKETS: usize = 24;
+    let mut activity_buckets = vec![0u32; BUCKETS];
+    let span = window_ms.max(60_000);
+    let start_ms = now_ms - span;
+    let mut last_min_events = 0u64;
+
+    for ev in events {
+        *phase_counts
+            .entry(ev.phase.as_str().to_string())
+            .or_insert(0) += 1;
+        *provider_counts
+            .entry(ev.provider.as_str().to_string())
+            .or_insert(0) += 1;
+
+        if let Some(action) = ev.file_action {
+            match action {
+                FileAction::Read | FileAction::Search => files_read += 1,
+                FileAction::Edit => files_edited += 1,
+                FileAction::Write => files_written += 1,
+                FileAction::Delete => files_deleted += 1,
+            }
+        }
+        if ev.kind == TelemetryEventKind::CommandExec || ev.command_summary.is_some() {
+            commands_run += 1;
+        }
+        if now_ms - ev.timestamp_ms <= 60_000 {
+            last_min_events += 1;
+        }
+        if ev.timestamp_ms >= start_ms && ev.timestamp_ms <= now_ms {
+            let ratio = (ev.timestamp_ms - start_ms) as f64 / span as f64;
+            let idx = ((ratio * BUCKETS as f64) as usize).min(BUCKETS - 1);
+            activity_buckets[idx] = activity_buckets[idx].saturating_add(1);
+        }
+    }
+
+    let active_sessions = sessions.iter().filter(|s| s.active).count();
+    let events_per_minute = if last_min_events > 0 {
+        last_min_events as f32
+    } else if !events.is_empty() {
+        let mins = (span as f32 / 60_000.0).max(1.0);
+        ((events.len() as f32 / mins) * 10.0).round() / 10.0
+    } else {
+        0.0
+    };
+
+    RadarStats {
+        active_sessions,
+        total_sessions: sessions.len(),
+        events_per_minute,
+        files_read,
+        files_edited,
+        files_written,
+        files_deleted,
+        commands_run,
+        collision_count,
+        phase_counts,
+        provider_counts,
+        activity_buckets,
     }
 }
 

@@ -76,7 +76,7 @@
   inset: 0;
   z-index: 60;
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto auto 1fr auto;
   background: var(--bg-deep);
   color: var(--text);
   overflow: hidden;
@@ -380,6 +380,12 @@
   text-align: center;
   color: var(--muted);
   pointer-events: none;
+  z-index: 8;
+}
+
+.radar-empty-actions {
+  margin-top: var(--space-2);
+  pointer-events: auto;
 }
 
 .radar-empty-overlay.hidden {
@@ -543,7 +549,674 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mode-switch-pill {
+  .mode-switch-pill,
+  .ops-pod,
+  .heatmap-tile {
     transition: none;
+  }
+  .radar-live-toggle-dot,
+  .ops-pod-avatar.pulse {
+    animation: none;
+  }
+}
+
+/* ============================================================================
+   Mission Control: 5-View Switcher, KPI Strip, SOLO EN VIVO Toggle & Views 2-5
+   ============================================================================ */
+
+.radar-view-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-deep);
+  flex-wrap: wrap;
+}
+
+.radar-view-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.radar-view-btn:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.radar-view-btn.active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.radar-view-key {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.radar-view-btn.active .radar-view-key {
+  background: var(--accent);
+  color: var(--bg-deep);
+}
+
+/* Always-on KPI Operations Strip */
+.radar-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: 8px var(--space-4);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.radar-kpi-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.radar-kpi-label {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.radar-kpi-value {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 18px;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.radar-kpi-value-sm {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.radar-kpi-spark-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.radar-sparkline {
+  display: block;
+  width: 100%;
+  height: 26px;
+}
+
+.tone-write { color: var(--diff-add); }
+.tone-exec { color: var(--warning); }
+.tone-del { color: var(--diff-del); }
+.tone-info { color: var(--info); }
+
+/* Prominent SOLO EN VIVO Toggle */
+.radar-live-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-light);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.radar-live-toggle.active {
+  border-color: var(--diff-add);
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--diff-add);
+}
+
+.radar-live-toggle-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.radar-live-toggle.active .radar-live-toggle-dot {
+  background: var(--diff-add);
+  box-shadow: 0 0 10px var(--diff-add);
+  animation: radar-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes radar-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.32); opacity: 0.65; }
+}
+
+/* Shared Multi-View Stage Panels */
+.radar-view-panel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.radar-view-panel.hidden {
+  display: none;
+}
+
+.radar-scroll-panel {
+  overflow-y: auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Vista 3: Mission Floor / Ops Pods */
+.opsfloor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.opsfloor-bay {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  min-height: 190px;
+}
+
+.opsfloor-bay.has-agents {
+  border-color: var(--border-light);
+  background: var(--surface);
+}
+
+.opsfloor-bay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.opsfloor-bay-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.opsfloor-bay-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.opsfloor-dot-thinking { background: #c084fc; }
+.opsfloor-dot-exploring { background: var(--info); }
+.opsfloor-dot-planning { background: var(--accent); }
+.opsfloor-dot-editing { background: var(--diff-add); }
+.opsfloor-dot-running { background: var(--warning); }
+.opsfloor-dot-reviewing { background: #f472b6; }
+
+.opsfloor-bay-count {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  color: var(--text-soft);
+}
+
+.opsfloor-pods {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.opsfloor-empty-slot {
+  padding: 24px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.opsfloor-dock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+}
+
+.opsfloor-dock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+
+.ops-pod {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+  background: var(--bg);
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+
+.ops-pod:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+.ops-pod.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ops-pod.is-collision {
+  border-color: var(--diff-del);
+}
+
+.ops-pod-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.ops-pod-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1.5px solid var(--accent);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.ops-pod-avatar.pulse {
+  animation: radar-pulse 2s ease-in-out infinite;
+}
+
+.ops-pod-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.ops-pod-title {
+  display: block;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ops-pod-meta {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ops-pod-status {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.ops-pod-status.live {
+  color: var(--diff-add);
+}
+
+.ops-pod-bubble {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  overflow: hidden;
+}
+
+.ops-action-tag {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface-raised);
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.ops-act-edit, .ops-act-write { background: rgba(52, 211, 153, 0.16); color: var(--diff-add); }
+.ops-act-read, .ops-act-search { background: rgba(56, 189, 248, 0.16); color: var(--info); }
+.ops-act-exec { background: rgba(251, 191, 36, 0.18); color: var(--warning); }
+.ops-act-delete { background: rgba(248, 113, 113, 0.18); color: var(--diff-del); }
+.ops-act-tool { background: rgba(192, 132, 252, 0.18); color: #c084fc; }
+
+.ops-pod-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ops-file-chip {
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-soft);
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.ops-file-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.ops-file-chip.collision {
+  border-color: var(--diff-del);
+  color: var(--diff-del);
+}
+
+/* Vista 4: Matrix Swimlanes & File Heatmap */
+.radar-matrix-panel {
+  display: grid;
+  grid-template-rows: minmax(220px, 46%) 1fr;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  overflow: hidden;
+}
+
+.matrix-timeline-section,
+.matrix-heatmap-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.matrix-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 12.5px;
+}
+
+.matrix-canvas-wrap {
+  flex: 1;
+  min-height: 160px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--bg-deep);
+}
+
+.heatmap-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+
+.heatmap-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.heatmap-tile:hover,
+.heatmap-tile.is-selected {
+  border-color: var(--accent);
+}
+
+.heatmap-tile.is-collision {
+  border-color: var(--diff-del);
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.heatmap-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.heatmap-tile-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.heatmap-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--bg-deep);
+  overflow: hidden;
+}
+
+.heatmap-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+}
+
+.heatmap-bar-fill.read { background: var(--info); }
+.heatmap-bar-fill.write { background: var(--diff-add); }
+.heatmap-bar-fill.exec { background: var(--warning); }
+.heatmap-bar-fill.collision { background: var(--diff-del); }
+
+.heatmap-providers {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.heatmap-prov-pill {
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-light);
+}
+
+/* Vista 5: Telemetry Console & Traceability Table */
+.telemetry-analytics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.telemetry-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.telemetry-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.telemetry-bar-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-deep);
+  overflow: hidden;
+}
+
+.telemetry-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+}
+
+.telemetry-ops-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.telemetry-op-box {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.telemetry-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.telemetry-search {
+  flex: 1;
+  min-width: 220px;
+}
+
+.telemetry-select {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.telemetry-table-wrap {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: auto;
+}
+
+.telemetry-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.telemetry-table th {
+  position: sticky;
+  top: 0;
+  text-align: left;
+  padding: 9px 10px;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.telemetry-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.telemetry-row {
+  cursor: pointer;
+}
+
+.telemetry-row:hover {
+  background: var(--surface-hover);
+}
+
+.telemetry-prov {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .radar-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .opsfloor-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .telemetry-analytics {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .radar-kpi-strip,
+  .opsfloor-grid {
+    grid-template-columns: 1fr;
   }
 }

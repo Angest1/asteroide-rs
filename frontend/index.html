@@ -1014,28 +1014,88 @@
       <div class="radar-brand-group">
         <div class="radar-title-block">
           <img src="/galaxy-transparent.png" alt="AsteroIDE" width="26" height="26">
-          <strong>AsteroIDE · Radar en Vivo</strong>
+          <strong>AsteroIDE · Mission Control</strong>
         </div>
         <span id="radar-live-badge" class="radar-live-badge">● EN VIVO</span>
       </div>
+
+      <nav class="radar-view-switcher" role="tablist" aria-label="Vistas del Radar en Vivo">
+        <button class="radar-view-btn active" type="button" role="tab" data-radar-view="graph" title="Grafo Neural (Tecla 1)">
+          <span class="radar-view-key">1</span><span>Grafo Neural</span>
+        </button>
+        <button class="radar-view-btn" type="button" role="tab" data-radar-view="orbital" title="Radar Orbital Táctico (Tecla 2)">
+          <span class="radar-view-key">2</span><span>Radar Orbital</span>
+        </button>
+        <button class="radar-view-btn" type="button" role="tab" data-radar-view="opsfloor" title="Mission Floor / Pods por Fase (Tecla 3)">
+          <span class="radar-view-key">3</span><span>Mission Floor</span>
+        </button>
+        <button class="radar-view-btn" type="button" role="tab" data-radar-view="matrix" title="Swimlanes & Heatmap de Archivos (Tecla 4)">
+          <span class="radar-view-key">4</span><span>Matrix &amp; Timeline</span>
+        </button>
+        <button class="radar-view-btn" type="button" role="tab" data-radar-view="telemetry" title="Consola de Telemetría y Auditoría (Tecla 5)">
+          <span class="radar-view-key">5</span><span>Telemetry Log</span>
+        </button>
+      </nav>
+
       <div class="radar-controls-group">
-        <button id="radar-refresh-btn" class="radar-chip" type="button" title="Actualizar grafo ahora">Actualizar</button>
+        <button id="radar-refresh-btn" class="radar-chip" type="button" title="Actualizar telemetría ahora">Actualizar</button>
         <button id="radar-theme-btn" class="radar-chip" type="button" title="Cambiar tema">Tema</button>
         <button id="radar-back-orchestrator" class="mode-switch-pill" type="button"
-          title="Volver al modo Orquestador (Ctrl+Shift+G)">← Modo Orquestador</button>
+          title="Volver al modo Orquestador (Ctrl+Shift+G)">← Orquestador</button>
       </div>
     </header>
+
+    <div id="radar-kpi-strip" class="radar-kpi-strip" aria-label="Indicadores de operaciones en vivo">
+      <div class="radar-kpi-card kpi-live">
+        <span class="radar-kpi-label">AGENTES EN VIVO</span>
+        <strong id="kpi-active-agents" class="radar-kpi-value">0</strong>
+        <small id="kpi-total-sessions" class="muted">de 0 en ventana</small>
+      </div>
+      <div class="radar-kpi-card kpi-spark">
+        <div class="radar-kpi-spark-head">
+          <span class="radar-kpi-label">EVENTOS / MIN</span>
+          <strong id="kpi-events-min" class="radar-kpi-value-sm">0.0</strong>
+        </div>
+        <canvas id="radar-sparkline" class="radar-sparkline" width="160" height="28" aria-hidden="true"></canvas>
+      </div>
+      <div class="radar-kpi-card">
+        <span class="radar-kpi-label">EDIT / WRITE</span>
+        <strong id="kpi-files-edited" class="radar-kpi-value tone-write">0</strong>
+        <small id="kpi-files-read" class="muted">0 lecturas</small>
+      </div>
+      <div class="radar-kpi-card">
+        <span class="radar-kpi-label">COMANDOS</span>
+        <strong id="kpi-commands" class="radar-kpi-value tone-exec">0</strong>
+        <small class="muted">terminal / tools</small>
+      </div>
+      <div class="radar-kpi-card">
+        <span class="radar-kpi-label">COLISIONES</span>
+        <strong id="kpi-collisions" class="radar-kpi-value">0</strong>
+        <small class="muted">multi-agente</small>
+      </div>
+      <div class="radar-kpi-card kpi-tos">
+        <span class="radar-kpi-label">OBSERVADOR PASIVO</span>
+        <strong class="radar-kpi-value-sm tone-info">100% SOLO LECTURA</strong>
+        <small class="muted">Sin interferir con harnesses · TOS Safe</small>
+      </div>
+    </div>
 
     <div class="radar-filter-bar">
       <div id="radar-provider-chips" class="radar-provider-chips" role="group" aria-label="Filtrar por proveedor"></div>
       <div class="radar-filter-inputs">
+        <button id="radar-live-only-toggle" class="radar-live-toggle active" type="button" aria-pressed="true"
+          title="Mostrar únicamente agentes trabajando ahora mismo en tiempo real (Tecla L)">
+          <span class="radar-live-toggle-dot" aria-hidden="true"></span>
+          <span>SOLO EN VIVO</span>
+        </button>
         <input id="radar-workspace-filter" class="radar-search-input" type="search"
           placeholder="Filtrar workspace o ruta…" autocomplete="off" aria-label="Filtrar workspace">
         <div class="radar-window-group" role="group" aria-label="Ventana temporal">
+          <button class="radar-window-btn active" type="button" data-window="live">EN VIVO</button>
           <button class="radar-window-btn" type="button" data-window="15m">15m</button>
           <button class="radar-window-btn" type="button" data-window="1h">1h</button>
           <button class="radar-window-btn" type="button" data-window="6h">6h</button>
-          <button class="radar-window-btn active" type="button" data-window="24h">24h</button>
+          <button class="radar-window-btn" type="button" data-window="24h">24h</button>
           <button class="radar-window-btn" type="button" data-window="7d">7d</button>
           <button class="radar-window-btn" type="button" data-window="30d">30d</button>
         </div>
@@ -1045,18 +1105,54 @@
     <div class="radar-body">
       <div class="radar-stage">
         <div id="radar-collision-banner" class="radar-collision-banner hidden" role="alert"></div>
-        <canvas id="radar-canvas" class="radar-canvas" aria-label="Grafo interactivo de agentes y archivos"></canvas>
-        <div id="radar-tooltip" class="radar-tooltip hidden" role="tooltip"></div>
-        <div id="radar-empty-overlay" class="radar-empty-overlay hidden">
-          <strong>Esperando actividad de agentes…</strong>
-          <p>El Radar observa en solo lectura a Claude Code, Codex, Antigravity, Copilot, Cursor y OpenCode sin activar el orquestador. Prueba ampliar la ventana a 7d/30d o iniciar un agente.</p>
+
+        <div id="radar-view-graph" class="radar-view-panel">
+          <canvas id="radar-canvas" class="radar-canvas" aria-label="Grafo interactivo de agentes y archivos"></canvas>
         </div>
-        <div class="radar-hud-zoom" role="group" aria-label="Controles de zoom">
+
+        <div id="radar-view-orbital" class="radar-view-panel hidden">
+          <canvas id="radar-orbital-canvas" class="radar-canvas" aria-label="Radar orbital táctico de agentes en vivo"></canvas>
+        </div>
+
+        <div id="radar-view-opsfloor" class="radar-view-panel radar-scroll-panel hidden" aria-label="Mission Floor de estaciones por fase"></div>
+
+        <div id="radar-view-matrix" class="radar-view-panel radar-matrix-panel hidden" aria-label="Swimlane Timeline y Heatmap de archivos">
+          <div class="matrix-timeline-section">
+            <div class="matrix-section-head">
+              <strong>Live Swimlane Timeline</strong>
+              <span class="muted">Carriles de ejecución por agente en tiempo real</span>
+            </div>
+            <div class="matrix-canvas-wrap">
+              <canvas id="radar-matrix-canvas" class="radar-canvas"></canvas>
+            </div>
+          </div>
+          <div class="matrix-heatmap-section">
+            <div class="matrix-section-head">
+              <strong>Codebase File Heatmap</strong>
+              <span class="muted">Archivos y comandos ordenados por intensidad de actividad y colisiones</span>
+            </div>
+            <div id="radar-heatmap-grid" class="heatmap-grid"></div>
+          </div>
+        </div>
+
+        <div id="radar-view-telemetry" class="radar-view-panel radar-scroll-panel hidden" aria-label="Consola de telemetría y log de trazabilidad"></div>
+
+        <div id="radar-tooltip" class="radar-tooltip hidden" role="tooltip"></div>
+
+        <div id="radar-empty-overlay" class="radar-empty-overlay hidden">
+          <strong id="radar-empty-title">Sin agentes activos en este instante</strong>
+          <p id="radar-empty-desc">Modo SOLO EN VIVO activo: el Radar está escuchando en tiempo real a Claude Code, Codex, Antigravity, Copilot, Cursor y OpenCode sin activar el orquestador.</p>
+          <div class="radar-empty-actions">
+            <button id="radar-empty-show-history" class="mode-switch-pill" type="button">Ver últimas 24h / Historial</button>
+          </div>
+        </div>
+
+        <div id="radar-hud-zoom" class="radar-hud-zoom" role="group" aria-label="Controles de zoom">
           <button id="radar-zoom-in" class="radar-hud-btn" type="button" title="Acercar" aria-label="Acercar">+</button>
           <button id="radar-zoom-out" class="radar-hud-btn" type="button" title="Alejar" aria-label="Alejar">−</button>
-          <button id="radar-zoom-fit" class="radar-hud-btn" type="button" title="Encuadrar grafo" aria-label="Encuadrar grafo">⊡</button>
+          <button id="radar-zoom-fit" class="radar-hud-btn" type="button" title="Encuadrar vista" aria-label="Encuadrar vista">⊡</button>
         </div>
-        <div class="radar-legend" aria-hidden="true">
+        <div id="radar-legend" class="radar-legend" aria-hidden="true">
           <span class="radar-legend-item"><span class="radar-legend-line radar-legend-read"></span>Read</span>
           <span class="radar-legend-item"><span class="radar-legend-line radar-legend-write"></span>Edit/Write</span>
           <span class="radar-legend-item"><span class="radar-legend-line radar-legend-exec"></span>Command</span>
@@ -1078,8 +1174,8 @@
     </div>
 
     <footer class="radar-footer">
-      <span id="radar-footer-stats">Inicializando Radar…</span>
-      <span>Solo lectura · Sin credenciales · SQLite WAL (30d)</span>
+      <span id="radar-footer-stats">Inicializando Mission Control…</span>
+      <span>Atajos: 1–5 Vistas · L Solo en Vivo · Ctrl+Shift+G Orquestador · Solo lectura (SQLite WAL 30d)</span>
     </footer>
   </section>
 </body>

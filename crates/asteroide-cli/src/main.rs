@@ -157,7 +157,7 @@ fn run_radar_snapshot(window: &str) -> Result<(), String> {
         RadarConfig::default(),
     );
     let snap = radar
-        .get_snapshot(window, None, None)
+        .get_snapshot(window, window == "live", None, None)
         .map_err(|e| e.to_string())?;
     radar.shutdown();
     println!(

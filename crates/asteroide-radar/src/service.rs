@@ -124,12 +124,18 @@ impl RadarService {
     pub fn get_snapshot(
         &self,
         window: &str,
+        live_only: bool,
         provider_filter: Option<ProviderKind>,
         workspace_filter: Option<&str>,
     ) -> StoreResult<RadarSnapshot> {
         let cfg = self.get_config();
         let (window_label, window_ms) = parse_window(window);
-        let since_ms = now_ms() - window_ms;
+        let effective_window_ms = if live_only {
+            window_ms.min(crate::graph::LIVE_ACTIVE_WINDOW_MS)
+        } else {
+            window_ms
+        };
+        let since_ms = now_ms() - effective_window_ms;
         let sessions = self.db.list_sessions(since_ms, 200)?;
         let events = self.db.query_events(&RadarHistoryQuery {
             from_ms: Some(since_ms),
@@ -141,8 +147,9 @@ impl RadarService {
         let sources = self.compute_sources(&sessions);
 
         Ok(build_radar_snapshot(
-            window_label,
-            window_ms,
+            if live_only { "live" } else { window_label },
+            effective_window_ms,
+            live_only,
             &sessions,
             &events,
             sources,
@@ -169,7 +176,7 @@ impl RadarService {
         for s in sessions {
             let entry = counts.entry(s.provider).or_insert((0, 0));
             entry.1 += 1;
-            if s.active && now - s.last_activity_ms <= 45_000 {
+            if now - s.last_activity_ms <= crate::graph::LIVE_ACTIVE_WINDOW_MS {
                 entry.0 += 1;
             }
         }
@@ -192,6 +199,7 @@ impl RadarService {
 
 pub fn parse_window(raw: &str) -> (&'static str, i64) {
     match raw.trim().to_ascii_lowercase().as_str() {
+        "live" | "3m" => ("live", 3 * 60_000),
         "15m" => ("15m", 15 * 60_000),
         "1h" => ("1h", 3_600_000),
         "6h" => ("6h", 6 * 3_600_000),

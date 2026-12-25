@@ -92,8 +92,13 @@ async fn scans_all_six_providers_detects_collision_and_ignores_credentials() {
 
     let db = RadarDb::open(root.join("radar.db")).unwrap();
     let service = RadarService::start(db, roots, RadarConfig::default());
-    let snap = service.get_snapshot("1h", None, None).unwrap();
+    let snap = service.get_snapshot("1h", false, None, None).unwrap();
+    let live_snap = service.get_snapshot("live", true, None, None).unwrap();
     service.shutdown();
+
+    assert!(live_snap.live_only);
+    assert!(live_snap.stats.files_edited >= 2);
+    assert_eq!(live_snap.stats.activity_buckets.len(), 24);
 
     let providers: Vec<ProviderKind> = snap.sessions.iter().map(|s| s.provider).collect();
     assert!(providers.contains(&ProviderKind::Claude));
