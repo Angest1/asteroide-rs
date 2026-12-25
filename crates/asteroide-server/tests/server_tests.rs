@@ -1,0 +1,103 @@
+use asteroide_adapters::{AdapterRegistry, AgentAdapter, MockAdapter, MockReply};
+use asteroide_domain::config::AgentId;
+use asteroide_domain::radar::RadarConfig;
+use asteroide_orchestrator::{ConfigManager, Orchestrator};
+use asteroide_radar::{ProviderRoots, RadarService};
+use asteroide_server::{build_router, AppState};
+use asteroide_store::RadarDb;
+use axum::body::Body;
+use axum::http::{header, Request, StatusCode};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tempfile::tempdir;
+use tower::ServiceExt;
+
+fn make_app(token: Option<String>) -> (axum::Router, Arc<RadarService>, tempfile::TempDir) {
+    let dir = tempdir().unwrap();
+    let cfg = ConfigManager::default_config(dir.path());
+    let mgr = ConfigManager::from_config(dir.path().join("config").join("orchestrator.json"), cfg)
+        .unwrap();
+    let mut map: HashMap<AgentId, Arc<dyn AgentAdapter>> = HashMap::new();
+    map.insert(
+        AgentId::Claude,
+        Arc::new(MockAdapter::new(AgentId::Claude, vec![MockReply::ok("ok")])),
+    );
+    let orchestrator = Orchestrator::new(dir.path(), mgr, AdapterRegistry::from_map(map));
+    let db = RadarDb::open(dir.path().join("radar.db")).unwrap();
+    let roots = ProviderRoots {
+        claude_projects: dir.path().join("claude"),
+        codex_sessions: dir.path().join("codex"),
+        antigravity_brain: dir.path().join("agy"),
+        copilot_sessions: dir.path().join("copilot"),
+        cursor_projects: dir.path().join("cursor"),
+        opencode_data: dir.path().join("opencode"),
+    };
+    let radar = RadarService::start(db, roots, RadarConfig::default());
+    let router = build_router(AppState {
+        orchestrator,
+        radar: radar.clone(),
+        session_token: token,
+        default_mode: "radar".into(),
+    });
+    (router, radar, dir)
+}
+
+#[tokio::test]
+async fn enforces_bearer_token_and_strict_security_headers() {
+    let (app, radar, _dir) = make_app(Some("secret-session-token-123456".into()));
+
+    // Missing token -> 401
+    let unauth = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/radar/snapshot")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+    assert!(unauth
+        .headers()
+        .get(header::CONTENT_SECURITY_POLICY)
+        .is_some());
+    assert_eq!(
+        unauth
+            .headers()
+            .get(header::X_CONTENT_TYPE_OPTIONS)
+            .unwrap(),
+        "nosniff"
+    );
+
+    // Valid token -> 200
+    let ok = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/radar/snapshot?window=1h")
+                .header(header::AUTHORIZATION, "Bearer secret-session-token-123456")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok.status(), StatusCode::OK);
+
+    // Clear without confirm: true -> 400
+    let clear_reject = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/radar/clear")
+                .header(header::AUTHORIZATION, "Bearer secret-session-token-123456")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"confirm":false}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(clear_reject.status(), StatusCode::BAD_REQUEST);
+
+    radar.shutdown();
+}

@@ -1,9 +1,217 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-fn main() {
-    let builder = tauri::Builder::default();
-    if let Err(err) = builder.run(tauri::generate_context!()) {
-        eprintln!("AsteroIDE desktop error: {err}");
-        std::process::exit(1);
+use asteroide_domain::radar::RadarConfig;
+use asteroide_orchestrator::Orchestrator;
+use asteroide_radar::{ProviderRoots, RadarService};
+use asteroide_server::{generate_session_token, start_loopback_server, AppState};
+use asteroide_store::{LaunchMode, PrefsStore, RadarDb};
+use clap::Parser;
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::{Manager, State, WindowEvent};
+use tokio_util::sync::CancellationToken;
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "asteroide",
+    version,
+    about = "AsteroIDE Desktop — Multi-Agent Orchestrator & Live Radar"
+)]
+struct DesktopArgs {
+    /// Override initial launch mode (`orchestrator` or `radar`)
+    #[arg(long)]
+    mode: Option<String>,
+
+    /// Optional app root directory containing config/
+    #[arg(long)]
+    app_root: Option<PathBuf>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeBootstrap {
+    api_base_url: String,
+    session_token: String,
+    launch_mode: String,
+    app_version: String,
+}
+
+struct DesktopRuntime {
+    bootstrap: RuntimeBootstrap,
+    prefs_store: PrefsStore,
+    cancel: CancellationToken,
+    radar: Arc<RadarService>,
+}
+
+/// Narrow IPC Command 1 (`DSK-01.4`): return ephemeral loopback URL, session token, and initial mode.
+#[tauri::command]
+fn get_runtime_bootstrap(state: State<'_, DesktopRuntime>) -> RuntimeBootstrap {
+    state.bootstrap.clone()
+}
+
+/// Narrow IPC Command 2 (`DSK-01.4`): native OS folder picker for selecting a workspace root.
+#[tauri::command]
+async fn pick_workspace_folder(initial_path: Option<String>) -> Option<String> {
+    let mut dialog = rfd::AsyncFileDialog::new().set_title("Seleccionar carpeta del proyecto");
+    if let Some(dir) = initial_path
+        .as_deref()
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+    {
+        dialog = dialog.set_directory(dir);
     }
+    dialog
+        .pick_folder()
+        .await
+        .map(|handle| handle.path().to_string_lossy().into_owned())
+}
+
+/// Narrow IPC Command 3 (`DSK-01.4`, `D-009`): persist last used UI mode atomically (`orchestrator` | `radar`).
+#[tauri::command]
+fn set_last_mode(mode: String, state: State<'_, DesktopRuntime>) -> Result<String, String> {
+    let parsed = match mode.trim().to_ascii_lowercase().as_str() {
+        "radar" => LaunchMode::Radar,
+        "orchestrator" => LaunchMode::Orchestrator,
+        _ => return Err("Invalid mode: expected 'orchestrator' or 'radar'".into()),
+    };
+    let mut prefs = state.prefs_store.load_or_default();
+    prefs.last_mode = parsed;
+    state
+        .prefs_store
+        .save(&prefs)
+        .map_err(|e| format!("Failed to persist mode: {e}"))?;
+    Ok(match parsed {
+        LaunchMode::Radar => "radar".into(),
+        LaunchMode::Orchestrator => "orchestrator".into(),
+    })
+}
+
+/// Narrow IPC Command 4 (`DSK-01.2`): open external HTTP(S) URLs only after strict scheme validation.
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://"))
+        || trimmed.contains('\0')
+        || trimmed.len() > 2048
+    {
+        return Err("Blocked URL: only http:// and https:// schemes are permitted.".into());
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", trimmed])
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {e}"))?;
+    }
+    Ok(())
+}
+
+fn resolve_app_root(cli_root: Option<PathBuf>) -> PathBuf {
+    if let Some(root) = cli_root.filter(|p| p.is_dir()) {
+        return root;
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        if cwd.join("config").is_dir() {
+            return cwd;
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            if dir.join("config").is_dir() {
+                return dir.to_path_buf();
+            }
+        }
+    }
+    PrefsStore::default_app_data_dir()
+}
+
+fn main() {
+    let args = DesktopArgs::parse();
+    let app_root = resolve_app_root(args.app_root);
+    let prefs_store = PrefsStore::new_default();
+    let prefs = prefs_store.load_or_default();
+
+    let launch_mode = match args.mode.as_deref().map(str::to_ascii_lowercase).as_deref() {
+        Some("radar") => "radar".to_string(),
+        Some("orchestrator") => "orchestrator".to_string(),
+        _ => match prefs.last_mode {
+            LaunchMode::Radar => "radar".to_string(),
+            LaunchMode::Orchestrator => "orchestrator".to_string(),
+        },
+    };
+
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+
+    let session_token = generate_session_token();
+    let cancel = CancellationToken::new();
+
+    let (bound_addr, radar, server_handle) = rt
+        .block_on(async {
+            let orchestrator = Orchestrator::native_default(&app_root)
+                .map_err(|e| format!("orchestrator init: {e}"))?;
+            let radar_cfg = RadarConfig {
+                retention_days: prefs.radar_retention_days,
+                ..Default::default()
+            };
+            let db = RadarDb::open_default().map_err(|e| format!("radar db init: {e}"))?;
+            let radar = RadarService::start(db, ProviderRoots::detect_user_home(), radar_cfg);
+
+            let state = AppState {
+                orchestrator,
+                radar: radar.clone(),
+                session_token: Some(session_token.clone()),
+                default_mode: launch_mode.clone(),
+            };
+            let (addr, handle) = start_loopback_server(state, 0, cancel.clone())
+                .await
+                .map_err(|e| format!("loopback server bind: {e}"))?;
+            Ok::<_, String>((addr, radar, handle))
+        })
+        .unwrap_or_else(|e| {
+            eprintln!("AsteroIDE startup failed: {e}");
+            std::process::exit(1);
+        });
+
+    let runtime_state = DesktopRuntime {
+        bootstrap: RuntimeBootstrap {
+            api_base_url: format!("http://{}", bound_addr),
+            session_token,
+            launch_mode,
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
+        },
+        prefs_store,
+        cancel: cancel.clone(),
+        radar: radar.clone(),
+    };
+
+    let builder = tauri::Builder::default()
+        .manage(runtime_state)
+        .invoke_handler(tauri::generate_handler![
+            get_runtime_bootstrap,
+            pick_workspace_folder,
+            set_last_mode,
+            open_external_url
+        ])
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { .. } = event {
+                let state = window.state::<DesktopRuntime>();
+                state.cancel.cancel();
+                state.radar.shutdown();
+            }
+        });
+
+    if let Err(err) = builder.run(tauri::generate_context!()) {
+        eprintln!("AsteroIDE desktop runtime error: {err}");
+    }
+
+    // Clean shutdown (`D-009`): stop background server and Radar watchers before exiting.
+    cancel.cancel();
+    radar.shutdown();
+    rt.block_on(async {
+        let _ = server_handle.await;
+    });
 }
