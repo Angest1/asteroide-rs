@@ -10,13 +10,9 @@ workspace = true
 [dependencies]
 asteroide-domain = { path = "../asteroide-domain" }
 asteroide-orchestrator = { path = "../asteroide-orchestrator" }
-asteroide-radar = { path = "../asteroide-radar" }
-serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
 tokio.workspace = true
-tracing.workspace = true
-uuid.workspace = true
 
 [dev-dependencies]
+asteroide-adapters = { path = "../asteroide-adapters" }
 tempfile.workspace = true

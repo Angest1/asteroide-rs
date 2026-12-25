@@ -13,13 +13,13 @@ asteroide-domain = { path = "../asteroide-domain" }
 asteroide-store = { path = "../asteroide-store" }
 asteroide-workspace = { path = "../asteroide-workspace" }
 chrono.workspace = true
+once_cell.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
-tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

@@ -187,16 +187,12 @@ dependencies = [
 name = "asteroide-mcp"
 version = "0.1.0"
 dependencies = [
+ "asteroide-adapters",
  "asteroide-domain",
  "asteroide-orchestrator",
- "asteroide-radar",
- "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.24",
  "tokio",
- "tracing",
- "uuid",
 ]
 
 [[package]]
@@ -208,6 +204,7 @@ dependencies = [
  "asteroide-store",
  "asteroide-workspace",
  "chrono",
+ "once_cell",
  "regex",
  "serde",
  "serde_json",
@@ -215,7 +212,6 @@ dependencies = [
  "thiserror 2.0.24",
  "tokio",
  "tokio-util",
- "tracing",
  "uuid",
 ]
 
