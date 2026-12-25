@@ -1,1 +1,15 @@
-//! Persistence layer for AsteroIDE (.orchestrator/ FS + SQLite Radar DB).
+//! Persistence layer for AsteroIDE: atomic `.orchestrator/` storage, hash-linked audit logs,
+//! per-user desktop preferences, and the SQLite WAL Radar history index.
+
+pub mod audit;
+pub mod error;
+pub mod fs_atomic;
+pub mod orchestrator_store;
+pub mod prefs;
+pub mod radar_db;
+
+pub use audit::AuditStore;
+pub use error::{StoreError, StoreResult};
+pub use orchestrator_store::OrchestratorStore;
+pub use prefs::{AppPrefs, LaunchMode, PrefsStore};
+pub use radar_db::{RadarDb, RadarHistoryQuery, SessionDetail};
