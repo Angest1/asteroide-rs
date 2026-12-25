@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="/styles/controls.css">
   <link rel="stylesheet" href="/styles/motion.css">
   <link rel="stylesheet" href="/styles/highlight-theme.css">
+  <link rel="stylesheet" href="/styles/radar.css">
   <script src="/js/dagre.min.js"></script>
   <script src="/vendor/highlight.min.js"></script>
   <script src="/vendor/hljs-dockerfile.min.js"></script>
@@ -306,6 +307,12 @@
           <p id="chat-subtitle" class="muted">Cargando…</p>
         </div>
         <div class="chat-header-right">
+          <button id="mode-toggle-radar" class="mode-switch-pill" type="button"
+            title="Abrir Radar en Vivo multi-proveedor (Ctrl+Shift+G)">
+            <span id="mode-radar-dot" class="mode-radar-dot" aria-hidden="true"></span>
+            <span>Radar en Vivo</span>
+            <span id="mode-radar-count" class="mode-radar-count">0</span>
+          </button>
           <span id="connection" class="conn-pill" title="Conexión de eventos en vivo"><span
               class="pulse-dot"></span><span id="connection-text">Conectando…</span></span>
           <button id="toggle-hidden" class="toolbar-button toggle-hidden-btn hidden" type="button"
@@ -1001,6 +1008,80 @@
       </div>
     </form>
   </dialog>
+
+  <section id="radar-workspace" class="radar-workspace hidden" aria-label="Radar en Vivo Multi-Proveedor">
+    <header class="radar-topbar">
+      <div class="radar-brand-group">
+        <div class="radar-title-block">
+          <img src="/galaxy-transparent.png" alt="AsteroIDE" width="26" height="26">
+          <strong>AsteroIDE · Radar en Vivo</strong>
+        </div>
+        <span id="radar-live-badge" class="radar-live-badge">● EN VIVO</span>
+      </div>
+      <div class="radar-controls-group">
+        <button id="radar-refresh-btn" class="radar-chip" type="button" title="Actualizar grafo ahora">Actualizar</button>
+        <button id="radar-theme-btn" class="radar-chip" type="button" title="Cambiar tema">Tema</button>
+        <button id="radar-back-orchestrator" class="mode-switch-pill" type="button"
+          title="Volver al modo Orquestador (Ctrl+Shift+G)">← Modo Orquestador</button>
+      </div>
+    </header>
+
+    <div class="radar-filter-bar">
+      <div id="radar-provider-chips" class="radar-provider-chips" role="group" aria-label="Filtrar por proveedor"></div>
+      <div class="radar-filter-inputs">
+        <input id="radar-workspace-filter" class="radar-search-input" type="search"
+          placeholder="Filtrar workspace o ruta…" autocomplete="off" aria-label="Filtrar workspace">
+        <div class="radar-window-group" role="group" aria-label="Ventana temporal">
+          <button class="radar-window-btn" type="button" data-window="15m">15m</button>
+          <button class="radar-window-btn" type="button" data-window="1h">1h</button>
+          <button class="radar-window-btn" type="button" data-window="6h">6h</button>
+          <button class="radar-window-btn active" type="button" data-window="24h">24h</button>
+          <button class="radar-window-btn" type="button" data-window="7d">7d</button>
+          <button class="radar-window-btn" type="button" data-window="30d">30d</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="radar-body">
+      <div class="radar-stage">
+        <div id="radar-collision-banner" class="radar-collision-banner hidden" role="alert"></div>
+        <canvas id="radar-canvas" class="radar-canvas" aria-label="Grafo interactivo de agentes y archivos"></canvas>
+        <div id="radar-tooltip" class="radar-tooltip hidden" role="tooltip"></div>
+        <div id="radar-empty-overlay" class="radar-empty-overlay hidden">
+          <strong>Esperando actividad de agentes…</strong>
+          <p>El Radar observa en solo lectura a Claude Code, Codex, Antigravity, Copilot, Cursor y OpenCode sin activar el orquestador. Prueba ampliar la ventana a 7d/30d o iniciar un agente.</p>
+        </div>
+        <div class="radar-hud-zoom" role="group" aria-label="Controles de zoom">
+          <button id="radar-zoom-in" class="radar-hud-btn" type="button" title="Acercar" aria-label="Acercar">+</button>
+          <button id="radar-zoom-out" class="radar-hud-btn" type="button" title="Alejar" aria-label="Alejar">−</button>
+          <button id="radar-zoom-fit" class="radar-hud-btn" type="button" title="Encuadrar grafo" aria-label="Encuadrar grafo">⊡</button>
+        </div>
+        <div class="radar-legend" aria-hidden="true">
+          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-read"></span>Read</span>
+          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-write"></span>Edit/Write</span>
+          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-exec"></span>Command</span>
+          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-collision"></span>Colisión</span>
+        </div>
+      </div>
+
+      <aside class="radar-inspector" aria-label="Inspector del Radar">
+        <div class="radar-inspector-head">
+          <strong>Inspector de Telemetría</strong>
+        </div>
+        <div class="radar-inspector-tabs" role="tablist">
+          <button class="radar-ins-tab active" type="button" role="tab" data-ins-tab="detail">Detalle / Feed</button>
+          <button class="radar-ins-tab" type="button" role="tab" data-ins-tab="nodes">Nodos</button>
+          <button class="radar-ins-tab" type="button" role="tab" data-ins-tab="sources">Fuentes</button>
+        </div>
+        <div id="radar-inspector-body" class="radar-inspector-body"></div>
+      </aside>
+    </div>
+
+    <footer class="radar-footer">
+      <span id="radar-footer-stats">Inicializando Radar…</span>
+      <span>Solo lectura · Sin credenciales · SQLite WAL (30d)</span>
+    </footer>
+  </section>
 </body>
 
 </html>

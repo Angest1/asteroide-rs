@@ -101,3 +101,33 @@ async fn enforces_bearer_token_and_strict_security_headers() {
 
     radar.shutdown();
 }
+
+#[tokio::test]
+async fn embedded_frontend_serves_radar_route_without_inline_scripts_or_event_handlers() {
+    let (app, radar, _dir) = make_app(None);
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/radar")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
+    let html = String::from_utf8_lossy(&bytes);
+    assert!(html.contains("id=\"radar-workspace\""));
+    assert!(html.contains("id=\"radar-canvas\""));
+    assert!(
+        !html.contains("<script>"),
+        "inline <script> forbidden by CSP"
+    );
+    assert!(
+        !html.contains("onclick="),
+        "inline onclick= forbidden by CSP"
+    );
+    radar.shutdown();
+}

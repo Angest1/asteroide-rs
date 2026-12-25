@@ -30,6 +30,7 @@ import { $, button, element, icon, safeStorage } from './js/dom.js';
 import { fullDate, roleName } from './js/format.js';
 import { setupPwa } from './js/pwa.js';
 import { initTooltips } from './js/tooltip.js';
+import { initRadarMode } from './js/radar/radar-view.js';
 
 try { S.composerModels = JSON.parse(safeStorage('get', 'swe-models') || '{}') || {}; } catch { S.composerModels = {}; }
 
@@ -1366,6 +1367,7 @@ setInterval(tickElapsed, 1000);
 if (S.composerZone && typeof ResizeObserver === 'function') new ResizeObserver(() => updateScrollButton()).observe(S.composerZone);
 
 initTooltips();
+initRadarMode();
 
 S.restoredSession = readReloadSession();
 

@@ -1,6 +1,7 @@
 /** App menus and dialogs (SRP: menus, workspace picker and rewind prompts only). */
 import { S } from './state.js';
 import { post } from './api.js';
+import { pickNativeFolder } from './runtime-bridge.js';
 import { currentWorkspace } from './composer.js';
 import { activateWorkspace } from './tasks-view.js';
 import { showNotice } from './ui.js';
@@ -154,6 +155,14 @@ export async function pickWorkspaceFolder() {
   if (S.picking) return;
   S.picking = true;
   try {
+    const nativePicked = await pickNativeFolder(currentWorkspace());
+    if (nativePicked !== undefined) {
+      if (nativePicked) {
+        const res = await post('/api/workspace/select', { workspacePath: nativePicked });
+        await activateWorkspace(res.workspacePath);
+      }
+      return;
+    }
     const result = await post('/api/workspace/pick');
     if (!result.cancelled) await activateWorkspace(result.workspacePath);
   } catch (error) {

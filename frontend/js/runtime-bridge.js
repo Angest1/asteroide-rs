@@ -1,0 +1,161 @@
+/**
+ * Runtime Bridge (SRP: Tauri v2 IPC bootstrap + loopback API URL & Bearer auth).
+ * Works seamlessly both inside the hardened Tauri v2 desktop window (ephemeral loopback + 256-bit token)
+ * and in headless browser mode (`asteroide-cli ui` / `asteroide-cli radar`).
+ */
+
+let bootstrapPromise = null;
+let cachedRuntime = {
+  isTauri: false,
+  apiBaseUrl: '',
+  sessionToken: '',
+  launchMode: null,
+  appVersion: '0.1.0',
+};
+
+function tauriInvoke(cmd, args = {}) {
+  const internals = window.__TAURI_INTERNALS__;
+  if (internals && typeof internals.invoke === 'function') {
+    return internals.invoke(cmd, args);
+  }
+  return null;
+}
+
+export async function initRuntime() {
+  if (bootstrapPromise) return bootstrapPromise;
+  bootstrapPromise = (async () => {
+    const internals = window.__TAURI_INTERNALS__;
+    if (internals && typeof internals.invoke === 'function') {
+      try {
+        const info = await internals.invoke('get_runtime_bootstrap', {});
+        cachedRuntime = {
+          isTauri: true,
+          apiBaseUrl: String(info?.apiBaseUrl || '').replace(/\/$/, ''),
+          sessionToken: String(info?.sessionToken || ''),
+          launchMode: info?.launchMode === 'radar' ? 'radar' : 'orchestrator',
+          appVersion: String(info?.appVersion || '0.1.0'),
+        };
+        return cachedRuntime;
+      } catch {
+        // Fall back to same-origin mode
+      }
+    }
+    let storedMode = null;
+    try {
+      storedMode = localStorage.getItem('asteroide-last-mode');
+    } catch { /* ignore */ }
+    const pathMode = /^\/(radar|observer)\b/i.test(window.location.pathname) ? 'radar' : null;
+    cachedRuntime = {
+      isTauri: false,
+      apiBaseUrl: '',
+      sessionToken: '',
+      launchMode: pathMode || (storedMode === 'radar' ? 'radar' : null),
+      appVersion: '0.1.0',
+    };
+    return cachedRuntime;
+  })();
+  return bootstrapPromise;
+}
+
+export function getRuntime() {
+  return cachedRuntime;
+}
+
+export function apiUrl(path) {
+  if (/^https?:\/\//i.test(path)) return path;
+  const base = cachedRuntime.apiBaseUrl || '';
+  return `${base}${path}`;
+}
+
+export function authHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (cachedRuntime.sessionToken && !headers.authorization) {
+    headers.authorization = `Bearer ${cachedRuntime.sessionToken}`;
+  }
+  return headers;
+}
+
+export async function persistLastMode(mode) {
+  const normalized = mode === 'radar' ? 'radar' : 'orchestrator';
+  try {
+    localStorage.setItem('asteroide-last-mode', normalized);
+  } catch { /* ignore */ }
+  const invoked = tauriInvoke('set_last_mode', { mode: normalized });
+  if (invoked) {
+    try { await invoked; } catch { /* ignore */ }
+  }
+}
+
+export async function pickNativeFolder(initialPath) {
+  const invoked = tauriInvoke('pick_workspace_folder', { initialPath: initialPath || null });
+  if (!invoked) return undefined;
+  return invoked;
+}
+
+export async function openExternalUrl(url) {
+  const invoked = tauriInvoke('open_external_url', { url });
+  if (invoked) return invoked;
+  if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+/**
+ * Authenticated fetch-based SSE reader so Bearer tokens stay in headers (never in URL query strings).
+ */
+export function openAuthenticatedSse(path, { onEvent, onOpen, onError }) {
+  const controller = new AbortController();
+  let stopped = false;
+
+  const connect = async () => {
+    await initRuntime();
+    while (!stopped) {
+      try {
+        const res = await fetch(apiUrl(path), {
+          headers: authHeaders({ accept: 'text/event-stream' }),
+          signal: controller.signal,
+        });
+        if (!res.ok || !res.body) throw new Error(`SSE HTTP ${res.status}`);
+        onOpen?.();
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let currentEvent = 'message';
+        let dataLines = [];
+
+        while (!stopped) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let idx = buffer.indexOf('\n');
+          while (idx >= 0) {
+            const line = buffer.slice(0, idx).replace(/\r$/, '');
+            buffer = buffer.slice(idx + 1);
+            if (line === '') {
+              if (dataLines.length) {
+                onEvent?.(currentEvent, dataLines.join('\n'));
+                dataLines = [];
+              }
+              currentEvent = 'message';
+            } else if (line.startsWith('event:')) {
+              currentEvent = line.slice(6).trim() || 'message';
+            } else if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trimStart());
+            }
+            idx = buffer.indexOf('\n');
+          }
+        }
+      } catch (err) {
+        if (!stopped) onError?.(err);
+      }
+      if (!stopped) {
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  };
+
+  void connect();
+  return () => {
+    stopped = true;
+    controller.abort();
+  };
+}

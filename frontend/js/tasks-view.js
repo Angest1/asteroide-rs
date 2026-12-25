@@ -1,6 +1,7 @@
 /** Task orchestration glue (SRP: loading, refresh, events and header status only). */
 import { S } from './state.js';
 import { api, post } from './api.js';
+import { openAuthenticatedSse } from './runtime-bridge.js';
 import { addLog, renderArtifacts, renderEvents } from './artifacts-view.js';
 import { loadTaskChanges, onChangesEvent, renderChangesView, resetTurnObservability, updateChangesBadge } from './changes-view.js';
 import { forceFollowMessages } from './chat-view.js';
@@ -505,35 +506,27 @@ export function onDelta(delta) {
 }
 
 export function connectEvents() {
-  const source = new EventSource(S.accessToken ? `/api/events?token=${encodeURIComponent(S.accessToken)}` : '/api/events');
-  source.addEventListener('hello', () => { setConnection(true); void refresh({ quiet: true }); });
-  source.addEventListener('task', (event) => { try { onTaskSnapshot(JSON.parse(event.data)); } catch { /* ignore malformed event */ } });
-  source.addEventListener('delta', (event) => { try { onDelta(JSON.parse(event.data)); } catch { /* ignore malformed event */ } });
-  source.addEventListener('log', (event) => { try { addLog(JSON.parse(event.data)); } catch { /* ignore malformed event */ } });
-  source.addEventListener('changes', (event) => { try { onChangesEvent(JSON.parse(event.data)); } catch { /* ignore malformed event */ } });
-  source.addEventListener('terminal', (event) => { try { onTerminalEvent(JSON.parse(event.data)); scheduleRender(); } catch { /* ignore malformed event */ } });
-  source.addEventListener('reload', (event) => {
-    let data = {};
-    try { data = JSON.parse(event.data); } catch { data = {}; }
-    if (data.type === 'css') {
-      for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
-        const url = new URL(link.href, location.href);
-        url.searchParams.set('_v', String(data.timestamp || Date.now()));
-        link.href = url.toString();
+  openAuthenticatedSse('/api/events', {
+    onOpen: () => { setConnection(true); },
+    onEvent: (eventName, rawData) => {
+      if (eventName === 'hello') { setConnection(true); void refresh({ quiet: true }); return; }
+      let data = {};
+      try { data = JSON.parse(rawData); } catch { data = {}; }
+      if (eventName === 'task' || eventName.startsWith('task.') || eventName.startsWith('stage.') || eventName.startsWith('approval.')) {
+        void refresh({ quiet: true });
+      } else if (eventName === 'delta') {
+        onDelta(data);
+      } else if (eventName === 'log') {
+        addLog(data);
+      } else if (eventName === 'changes') {
+        onChangesEvent(data);
+      } else if (eventName === 'terminal') {
+        onTerminalEvent(data);
+        scheduleRender();
       }
-      return;
-    }
-    // Never interrupt an active turn with a full reload; warn and let the page reload once idle.
-    if (taskActive(S.selectedTask) || (S.state?.tasks || []).some((task) => S.ACTIVE_STATUSES.includes(task.status))) {
-      if (!S.assetNoticeShown) {
-        S.assetNoticeShown = true;
-        showNotice('Hay una versión nueva de la interfaz. Recarga la página (Ctrl+F5) cuando termine el turno.');
-      }
-      return;
-    }
-    location.reload();
+    },
+    onError: () => setConnection(false),
   });
-  source.onerror = () => setConnection(false);
 }
 
 /* ---------- event wiring ---------- */
