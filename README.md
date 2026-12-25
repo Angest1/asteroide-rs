@@ -4,11 +4,11 @@
 
 ## Executables (Ready to Use)
 
-After `cargo build --release --workspace` (or inside `dist-release/`):
+After `cargo build --release --workspace` and `.\scripts\stage-release.ps1` (staged inside `dist-release/`):
 
-| Binary | Role | Usage |
+| Artifact | Role | Usage |
 |---|---|---|
-| **`asteroide.exe`** | Native Windows Desktop App (Tauri v2 / WebView2, no console window) | Double-click to open (remembers last mode), or `asteroide.exe --mode radar` / `asteroide.exe --mode orchestrator` |
+| **`asteroide.exe`** (+ `WebView2Loader.dll`) | Native Windows Desktop App (Tauri v2 / WebView2, no console window) | Keep `WebView2Loader.dll` next to `asteroide.exe`; double-click to open (remembers last mode), or `asteroide.exe --mode radar` / `asteroide.exe --mode orchestrator` |
 | **`asteroide-cli.exe`** | Console CLI & clean stdio MCP / headless server | `asteroide-cli.exe mcp`, `asteroide-cli.exe radar`, `asteroide-cli.exe ui`, `asteroide-cli.exe status`, `asteroide-cli.exe radar-snapshot`, `asteroide-cli.exe permission-bridge` |
 
 ## Live Multi-Provider Radar Mode (Zero-Orchestrator)
