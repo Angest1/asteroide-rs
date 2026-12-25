@@ -9,25 +9,32 @@ use crate::error::{WorkspaceError, WorkspaceResult};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GitStatusEntry {
+pub struct GitFileStatus {
     pub path: String,
     pub index: String,
     pub worktree: String,
-    pub status: String,
+    pub untracked: bool,
+    pub staged: bool,
+    pub conflicted: bool,
+    pub additions: usize,
+    pub deletions: usize,
+    pub staged_additions: usize,
+    pub staged_deletions: usize,
+    pub worktree_additions: usize,
+    pub worktree_deletions: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitStatus {
     pub is_repo: bool,
-    pub branch: String,
+    pub branch: Option<String>,
     pub upstream: Option<String>,
     pub ahead: u32,
     pub behind: u32,
-    pub staged: Vec<GitStatusEntry>,
-    pub unstaged: Vec<GitStatusEntry>,
-    pub untracked: Vec<GitStatusEntry>,
-    pub conflicts: Vec<GitStatusEntry>,
+    pub detached: bool,
+    pub operation: Option<String>,
+    pub files: Vec<GitFileStatus>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,34 +114,38 @@ impl GitService {
         if !Self::is_repo(cwd).await {
             return Ok(GitStatus {
                 is_repo: false,
-                branch: String::new(),
+                branch: None,
                 upstream: None,
                 ahead: 0,
                 behind: 0,
-                staged: vec![],
-                unstaged: vec![],
-                untracked: vec![],
-                conflicts: vec![],
+                detached: false,
+                operation: None,
+                files: vec![],
             });
         }
         let raw = Self::run_git(cwd, &["status", "--porcelain=v1", "-b"]).await?;
-        let mut branch = String::from("HEAD");
+        let mut branch = Some(String::from("HEAD"));
         let mut upstream = None;
         let mut ahead = 0u32;
         let mut behind = 0u32;
-        let mut staged = Vec::new();
-        let mut unstaged = Vec::new();
-        let mut untracked = Vec::new();
-        let mut conflicts = Vec::new();
+        let mut detached = false;
+        let mut files = Vec::new();
 
         for line in raw.lines() {
             if let Some(rest) = line.strip_prefix("## ") {
+                if rest.starts_with("HEAD (no branch)") {
+                    detached = true;
+                    branch = None;
+                    continue;
+                }
                 let header = rest.split("...").collect::<Vec<_>>();
-                branch = header[0]
+                let bname = header[0]
+                    .trim_start_matches("No commits yet on ")
                     .split_whitespace()
                     .next()
                     .unwrap_or("HEAD")
                     .to_string();
+                branch = Some(bname);
                 if header.len() > 1 {
                     let up_part = header[1];
                     upstream = up_part.split_whitespace().next().map(ToString::to_string);
@@ -157,24 +168,24 @@ impl GitService {
             let x = &line[0..1];
             let y = &line[1..2];
             let path = line[3..].trim().trim_matches('"').to_string();
-            let entry = GitStatusEntry {
+            let untracked = x == "?" && y == "?";
+            let conflicted =
+                x == "U" || y == "U" || (x == "A" && y == "A") || (x == "D" && y == "D");
+            let staged = !untracked && x != " ";
+            files.push(GitFileStatus {
                 path,
                 index: x.to_string(),
                 worktree: y.to_string(),
-                status: format!("{}{}", x, y),
-            };
-            if x == "?" && y == "?" {
-                untracked.push(entry);
-            } else if x == "U" || y == "U" || (x == "A" && y == "A") || (x == "D" && y == "D") {
-                conflicts.push(entry);
-            } else {
-                if x != " " {
-                    staged.push(entry.clone());
-                }
-                if y != " " {
-                    unstaged.push(entry);
-                }
-            }
+                untracked,
+                staged,
+                conflicted,
+                additions: 0,
+                deletions: 0,
+                staged_additions: 0,
+                staged_deletions: 0,
+                worktree_additions: 0,
+                worktree_deletions: 0,
+            });
         }
 
         Ok(GitStatus {
@@ -183,10 +194,9 @@ impl GitService {
             upstream,
             ahead,
             behind,
-            staged,
-            unstaged,
-            untracked,
-            conflicts,
+            detached,
+            operation: None,
+            files,
         })
     }
 

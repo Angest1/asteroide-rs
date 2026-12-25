@@ -1,5 +1,5 @@
 use asteroide_adapters::{
-    AdapterRegistry, AgentSession, AgentStatus, HarnessApproval, ModelCatalog, SendOptions,
+    AdapterRegistry, AgentSession, HarnessApproval, ModelCatalog, SendOptions,
 };
 use asteroide_domain::changes::TaskChangesSummary;
 use asteroide_domain::config::{
@@ -53,24 +53,107 @@ pub struct ChatRequestOptions {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AgentInventory {
+    pub id: AgentId,
+    pub enabled: bool,
+    pub installed: bool,
+    pub runnable: bool,
+    pub state: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileInventory {
+    pub id: String,
+    pub agent: AgentId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub enabled: bool,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    pub roles: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SystemStatus {
     pub workspace_path: String,
-    pub agents: BTreeMap<AgentId, AgentStatus>,
+    pub agents: Vec<AgentInventory>,
+    pub profiles: Vec<ProfileInventory>,
     pub config: OrchestratorConfig,
     pub tasks: Vec<TaskSummary>,
     pub active_runs: Vec<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageTotals {
+    pub messages: u64,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub cache_write_tokens: u64,
+    pub reasoning_tokens: u64,
+    pub total_tokens: u64,
+    pub cost_usd: f64,
+    pub duration_ms: u64,
+    pub tool_calls: u64,
+}
+
+impl UsageTotals {
+    fn add(&mut self, usage: Option<&asteroide_domain::task::Usage>, tool_calls: u64) {
+        self.messages += 1;
+        self.tool_calls += usage.and_then(|u| u.tool_calls).unwrap_or(tool_calls);
+        let Some(u) = usage else { return };
+        let input = u.input_tokens.unwrap_or(0);
+        let output = u.output_tokens.unwrap_or(0);
+        let cr = u.cache_read_tokens.unwrap_or(0);
+        let cw = u.cache_write_tokens.unwrap_or(0);
+        self.input_tokens += input;
+        self.output_tokens += output;
+        self.cache_read_tokens += cr;
+        self.cache_write_tokens += cw;
+        self.reasoning_tokens += u.reasoning_tokens.unwrap_or(0);
+        self.total_tokens += u.total_tokens.unwrap_or(input + cr + cw + output);
+        self.cost_usd += u.cost_usd.unwrap_or(0.0);
+        self.duration_ms += u.duration_ms.unwrap_or(0);
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PipelineMetricsSummary {
+    pub tasks: u64,
+    pub completed: u64,
+    pub correction_rounds: u64,
+    pub tokens_per_completed: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationMetrics {
+    pub id: String,
+    pub title: String,
+    pub updated_at: String,
+    pub totals: UsageTotals,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrchestratorMetrics {
-    pub total_tasks: usize,
-    pub completed_tasks: usize,
-    pub failed_tasks: usize,
-    pub running_tasks: usize,
-    pub total_input_tokens: u64,
-    pub total_output_tokens: u64,
-    pub total_cost_usd: f64,
+    pub total: UsageTotals,
+    pub cache_hit_ratio: Option<f64>,
+    pub by_agent: BTreeMap<AgentId, UsageTotals>,
+    pub by_model: BTreeMap<String, UsageTotals>,
+    pub by_role: BTreeMap<String, UsageTotals>,
+    pub by_stage: BTreeMap<String, UsageTotals>,
+    pub pipeline: PipelineMetricsSummary,
+    pub conversations: Vec<ConversationMetrics>,
+    pub by_day: BTreeMap<String, u64>,
 }
 
 pub struct Orchestrator {
@@ -187,12 +270,48 @@ impl Orchestrator {
             .collect()
     }
 
-    pub async fn get_agents(&self) -> BTreeMap<AgentId, AgentStatus> {
-        let mut out = BTreeMap::new();
+    pub async fn get_agents(&self) -> Vec<AgentInventory> {
+        let cfg = self.get_config();
+        let mut out = Vec::new();
         for (id, adapter) in self.adapters.all() {
-            out.insert(id, adapter.get_status(None).await);
+            let status = adapter.get_status(None).await;
+            let enabled = cfg.agents.get(&id).map(|a| a.enabled).unwrap_or(false);
+            out.push(AgentInventory {
+                id,
+                enabled,
+                installed: status.native_detected,
+                runnable: status.available,
+                state: status.state,
+                detail: status.detail,
+            });
         }
         out
+    }
+
+    pub fn get_profiles(&self) -> Vec<ProfileInventory> {
+        let cfg = self.get_config();
+        cfg.profiles
+            .iter()
+            .map(|(id, p)| {
+                let roles = cfg
+                    .role_profiles
+                    .iter()
+                    .filter(|(_, pid)| pid.as_str() == id.as_str())
+                    .map(|(role, _)| role.as_str().to_string())
+                    .collect();
+                ProfileInventory {
+                    id: id.clone(),
+                    agent: p.agent,
+                    provider: p.provider.clone(),
+                    model: p.model.clone(),
+                    effort: p.effort.clone(),
+                    enabled: p.enabled,
+                    label: p.label.clone(),
+                    prompt: p.prompt.clone(),
+                    roles,
+                }
+            })
+            .collect()
     }
 
     pub async fn get_model_catalogs(&self, refresh: bool) -> BTreeMap<AgentId, ModelCatalog> {
@@ -233,6 +352,7 @@ impl Orchestrator {
         Ok(SystemStatus {
             workspace_path: self.get_workspace_path().to_string_lossy().into_owned(),
             agents: self.get_agents().await,
+            profiles: self.get_profiles(),
             config: self.get_config(),
             tasks,
             active_runs: self.active_run_ids(),
@@ -241,30 +361,122 @@ impl Orchestrator {
 
     pub fn get_metrics(&self) -> OrchestratorResult<OrchestratorMetrics> {
         let tasks = self.list_tasks()?;
-        let mut m = OrchestratorMetrics {
-            total_tasks: tasks.len(),
-            completed_tasks: 0,
-            failed_tasks: 0,
-            running_tasks: self.active_run_ids().len(),
-            total_input_tokens: 0,
-            total_output_tokens: 0,
-            total_cost_usd: 0.0,
-        };
-        for t in &tasks {
-            match t.status {
-                TaskStatus::Completed => m.completed_tasks += 1,
-                TaskStatus::Failed => m.failed_tasks += 1,
-                _ => {}
+        let mut total = UsageTotals::default();
+        let mut by_agent: BTreeMap<AgentId, UsageTotals> = BTreeMap::new();
+        let mut by_model: BTreeMap<String, UsageTotals> = BTreeMap::new();
+        let mut by_role: BTreeMap<String, UsageTotals> = BTreeMap::new();
+        let mut by_stage: BTreeMap<String, UsageTotals> = BTreeMap::new();
+        let mut by_day: BTreeMap<String, u64> = BTreeMap::new();
+        let mut conversations = Vec::new();
+        let mut pipe_tasks = 0u64;
+        let mut pipe_completed = 0u64;
+        let mut pipe_rounds = 0u64;
+        let mut pipe_completed_tokens = 0u64;
+
+        for task in &tasks {
+            let mut own = UsageTotals::default();
+            let is_pipeline = task.mode.unwrap_or(TaskMode::Pipeline) == TaskMode::Pipeline;
+            for msg in &task.messages {
+                if msg.role != "agent" && msg.role != "assistant" {
+                    continue;
+                }
+                let tc = msg.tools.as_ref().map(|v| v.len() as u64).unwrap_or(0);
+                total.add(msg.usage.as_ref(), tc);
+                own.add(msg.usage.as_ref(), tc);
+                if let Some(agent) = msg.agent {
+                    by_agent
+                        .entry(agent)
+                        .or_default()
+                        .add(msg.usage.as_ref(), tc);
+                }
+                let model = msg
+                    .usage
+                    .as_ref()
+                    .and_then(|u| u.model.clone())
+                    .unwrap_or_else(|| "desconocido".into());
+                by_model
+                    .entry(model)
+                    .or_default()
+                    .add(msg.usage.as_ref(), tc);
+                if is_pipeline {
+                    if let Some(sid) = &msg.stage_id {
+                        by_stage
+                            .entry(sid.clone())
+                            .or_default()
+                            .add(msg.usage.as_ref(), tc);
+                        if let Some(st) = task.pipeline.iter().find(|s| &s.id == sid) {
+                            by_role
+                                .entry(st.role.as_str().to_string())
+                                .or_default()
+                                .add(msg.usage.as_ref(), tc);
+                        }
+                    }
+                }
+                let msg_tokens = msg
+                    .usage
+                    .as_ref()
+                    .map(|u| {
+                        u.total_tokens.unwrap_or(
+                            u.input_tokens.unwrap_or(0)
+                                + u.output_tokens.unwrap_or(0)
+                                + u.cache_read_tokens.unwrap_or(0)
+                                + u.cache_write_tokens.unwrap_or(0),
+                        )
+                    })
+                    .unwrap_or(0);
+                if msg_tokens > 0 && msg.timestamp.len() >= 10 {
+                    *by_day.entry(msg.timestamp[..10].to_string()).or_insert(0) += msg_tokens;
+                }
             }
-            for msg in &t.messages {
-                if let Some(u) = &msg.usage {
-                    m.total_input_tokens += u.input_tokens.unwrap_or(0);
-                    m.total_output_tokens += u.output_tokens.unwrap_or(0);
-                    m.total_cost_usd += u.cost_usd.unwrap_or(0.0);
+            if own.messages > 0 {
+                conversations.push(ConversationMetrics {
+                    id: task.id.clone(),
+                    title: task
+                        .title
+                        .clone()
+                        .unwrap_or_else(|| task.prompt.chars().take(60).collect()),
+                    updated_at: task.updated_at.clone(),
+                    totals: own.clone(),
+                });
+            }
+            if is_pipeline && own.messages > 0 {
+                pipe_tasks += 1;
+                if let Some(rounds) = &task.correction_rounds {
+                    pipe_rounds += rounds.values().map(|&r| u64::from(r)).sum::<u64>();
+                }
+                if task.status == TaskStatus::Completed {
+                    pipe_completed += 1;
+                    pipe_completed_tokens += own.total_tokens;
                 }
             }
         }
-        Ok(m)
+
+        conversations.sort_by_key(|c| std::cmp::Reverse(c.totals.total_tokens));
+        conversations.truncate(30);
+
+        let prompt_tokens = total.input_tokens + total.cache_read_tokens + total.cache_write_tokens;
+        let cache_hit_ratio = if prompt_tokens > 0 {
+            Some(total.cache_read_tokens as f64 / prompt_tokens as f64)
+        } else {
+            None
+        };
+
+        Ok(OrchestratorMetrics {
+            total,
+            cache_hit_ratio,
+            by_agent,
+            by_model,
+            by_role,
+            by_stage,
+            pipeline: PipelineMetricsSummary {
+                tasks: pipe_tasks,
+                completed: pipe_completed,
+                correction_rounds: pipe_rounds,
+                tokens_per_completed: pipe_completed_tokens.checked_div(pipe_completed),
+            },
+            conversations,
+            by_day,
+        })
     }
 
     /// Handle incoming chat message: check natural-language config commands first, else start/continue a task.

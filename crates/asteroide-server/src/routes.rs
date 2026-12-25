@@ -49,7 +49,7 @@ pub async fn get_state(State(state): State<AppState>) -> Response {
             "config": status.config,
             "workspacePath": status.workspace_path,
             "agents": status.agents,
-            "profiles": status.config.profiles,
+            "profiles": status.profiles,
             "tasks": status.tasks,
             "activeRuns": status.active_runs
         }))

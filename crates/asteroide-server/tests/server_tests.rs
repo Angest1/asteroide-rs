@@ -131,3 +131,105 @@ async fn embedded_frontend_serves_radar_route_without_inline_scripts_or_event_ha
     );
     radar.shutdown();
 }
+
+#[tokio::test]
+async fn frontend_api_contracts_return_arrays_with_expected_shapes() {
+    let (app, radar, _dir) = make_app(None);
+
+    // 1. /api/state -> agents, profiles, tasks, activeRuns MUST all be JSON arrays
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/state")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let state: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(state["agents"].is_array(), "state.agents must be an array");
+    assert!(
+        state["profiles"].is_array(),
+        "state.profiles must be an array"
+    );
+    assert!(state["tasks"].is_array(), "state.tasks must be an array");
+    assert!(
+        state["activeRuns"].is_array(),
+        "state.activeRuns must be an array"
+    );
+    let first_agent = &state["agents"][0];
+    assert!(first_agent["id"].is_string());
+    assert!(first_agent["enabled"].is_boolean());
+    assert!(first_agent["runnable"].is_boolean());
+
+    // 2. /api/metrics -> MetricsOverview with total & conversations array
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/metrics")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let metrics: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(metrics["total"]["totalTokens"].is_number());
+    assert!(metrics["conversations"].is_array());
+    assert!(metrics["byAgent"].is_object());
+
+    // 3. /api/workspace/git/status -> files array
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/workspace/git/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let git: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(git["files"].is_array(), "git status must have files array");
+
+    // 4. /api/workspace/tree -> entries array + truncated bool
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/workspace/tree")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let tree: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(tree["entries"].is_array());
+    assert!(tree["truncated"].is_boolean());
+
+    radar.shutdown();
+}

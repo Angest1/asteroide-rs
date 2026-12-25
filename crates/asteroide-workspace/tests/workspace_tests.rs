@@ -62,7 +62,7 @@ async fn git_service_init_status_stage_commit_and_ref_validation() {
     WorkspaceFiles::write_file(dir.path(), "README.md", "# Demo\n").unwrap();
     let st = GitService::status(dir.path()).await.unwrap();
     assert!(st.is_repo);
-    assert_eq!(st.untracked.len(), 1);
+    assert_eq!(st.files.iter().filter(|f| f.untracked).count(), 1);
 
     GitService::stage(dir.path(), &["README.md".into()])
         .await

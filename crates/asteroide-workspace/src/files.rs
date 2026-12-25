@@ -25,6 +25,7 @@ pub struct TreeEntry {
 pub struct DirectoryListing {
     pub path: String,
     pub entries: Vec<TreeEntry>,
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -82,6 +83,7 @@ impl WorkspaceFiles {
         Ok(DirectoryListing {
             path: relative.replace('\\', "/"),
             entries,
+            truncated: false,
         })
     }
 

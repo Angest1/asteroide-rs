@@ -2,6 +2,7 @@ use asteroide_domain::security::contain_path;
 use ignore::WalkBuilder;
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -20,28 +21,45 @@ pub struct SearchOptions {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchMatch {
-    pub path: String,
     pub line: usize,
     pub column: usize,
-    pub text: String,
-    pub match_text: String,
+    pub end_column: usize,
+    pub preview: String,
+    pub match_column: usize,
+    pub match_length: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchFileResult {
+    pub path: String,
+    pub match_count: usize,
+    pub matches: Vec<SearchMatch>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResult {
     pub query: String,
+    pub files: Vec<SearchFileResult>,
     pub total_matches: usize,
+    pub total_files: usize,
     pub truncated: bool,
-    pub matches: Vec<SearchMatch>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplaceFileResult {
+    pub path: String,
+    pub replacements: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplaceResult {
+    pub files: Vec<ReplaceFileResult>,
     pub files_changed: usize,
     pub replacements: usize,
-    pub paths: Vec<String>,
 }
 
 pub struct WorkspaceSearch;
@@ -81,7 +99,8 @@ impl WorkspaceSearch {
         let include = opts.include.trim().to_ascii_lowercase();
         let exclude = opts.exclude.trim().to_ascii_lowercase();
 
-        let mut matches = Vec::new();
+        let mut by_file: BTreeMap<String, Vec<SearchMatch>> = BTreeMap::new();
+        let mut total_matches = 0usize;
         let mut truncated = false;
 
         for entry in WalkBuilder::new(&canonical_root)
@@ -120,14 +139,18 @@ impl WorkspaceSearch {
             let content = String::from_utf8_lossy(&bytes);
             for (idx, line) in content.lines().enumerate() {
                 if let Some(m) = re.find(line) {
-                    matches.push(SearchMatch {
-                        path: rel.clone(),
+                    let preview: String = line.chars().take(300).collect();
+                    let match_len = m.as_str().chars().count();
+                    by_file.entry(rel.clone()).or_default().push(SearchMatch {
                         line: idx + 1,
                         column: m.start() + 1,
-                        text: line.chars().take(300).collect(),
-                        match_text: m.as_str().to_string(),
+                        end_column: m.end() + 1,
+                        preview,
+                        match_column: m.start(),
+                        match_length: match_len,
                     });
-                    if matches.len() >= max_results {
+                    total_matches += 1;
+                    if total_matches >= max_results {
                         truncated = true;
                         break;
                     }
@@ -138,11 +161,22 @@ impl WorkspaceSearch {
             }
         }
 
+        let files: Vec<SearchFileResult> = by_file
+            .into_iter()
+            .map(|(path, matches)| SearchFileResult {
+                path,
+                match_count: matches.len(),
+                matches,
+            })
+            .collect();
+        let total_files = files.len();
+
         Ok(SearchResult {
             query: query.to_string(),
-            total_matches: matches.len(),
+            files,
+            total_matches,
+            total_files,
             truncated,
-            matches,
         })
     }
 
@@ -155,17 +189,13 @@ impl WorkspaceSearch {
     ) -> WorkspaceResult<ReplaceResult> {
         let re = Self::compile(query, opts)?;
         let search_res = Self::search(root, query, opts)?;
-        let mut unique_paths: Vec<String> =
-            search_res.matches.into_iter().map(|m| m.path).collect();
-        unique_paths.sort();
-        unique_paths.dedup();
+        let mut unique_paths: Vec<String> = search_res.files.into_iter().map(|f| f.path).collect();
         if let Some(allowed) = target_paths {
             unique_paths.retain(|p| allowed.iter().any(|a| a == p));
         }
 
-        let mut files_changed = 0usize;
+        let mut files = Vec::new();
         let mut replacements = 0usize;
-        let mut changed_paths = Vec::new();
 
         for rel in unique_paths {
             let full = contain_path(root, Path::new(&rel))?;
@@ -176,15 +206,18 @@ impl WorkspaceSearch {
             }
             let replaced = re.replace_all(&content, replacement);
             fs::write(&full, replaced.as_bytes())?;
-            files_changed += 1;
             replacements += count;
-            changed_paths.push(rel);
+            files.push(ReplaceFileResult {
+                path: rel,
+                replacements: count,
+            });
         }
 
+        let files_changed = files.len();
         Ok(ReplaceResult {
+            files,
             files_changed,
             replacements,
-            paths: changed_paths,
         })
     }
 }
