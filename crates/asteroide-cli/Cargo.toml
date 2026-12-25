@@ -1,0 +1,24 @@
+[package]
+name = "asteroide-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "asteroide-cli"
+path = "src/main.rs"
+
+[dependencies]
+asteroide-domain = { path = "../asteroide-domain" }
+asteroide-mcp = { path = "../asteroide-mcp" }
+asteroide-orchestrator = { path = "../asteroide-orchestrator" }
+asteroide-radar = { path = "../asteroide-radar" }
+asteroide-server = { path = "../asteroide-server" }
+clap.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

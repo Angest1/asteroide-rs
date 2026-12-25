@@ -1,0 +1,160 @@
+/* ============================================================================
+   controls.css — app-styled dropdowns (<swe-select>) and tooltips
+   ============================================================================ */
+
+/* ---------- Custom select ---------- */
+.swe-select { position: relative; display: inline-block; vertical-align: middle; min-width: 0; }
+.swe-select > option { display: none; }
+.agent-select.swe-select { min-width: 128px; }
+.model-select.swe-select { min-width: 150px; max-width: 240px; }
+.effort-select.swe-select { min-width: 120px; }
+.role-select.swe-select, .gate-select.swe-select { display: block; width: 100%; }
+
+.swe-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-align: left;
+  transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out);
+}
+.swe-select-trigger:hover { border-color: var(--accent-border); background: var(--surface); }
+.swe-select.open .swe-select-trigger,
+.swe-select-trigger:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.swe-select.disabled .swe-select-trigger,
+.swe-select[disabled] .swe-select-trigger { opacity: 0.55; cursor: not-allowed; }
+
+.swe-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.swe-select-label.placeholder { color: var(--subtle); }
+.swe-select-chevron { width: 14px; height: 14px; color: var(--muted); transition: transform var(--dur-2) var(--ease-spring), color var(--dur-2) var(--ease-out); }
+.swe-select.open .swe-select-chevron { transform: rotate(180deg); color: var(--accent); }
+
+.swe-select-menu {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 150px;
+  max-height: 300px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--glass-strong);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-3);
+  transform-origin: top center;
+}
+.swe-select-menu.hidden { display: none; }
+/* Author display must not resurrect a closed popover: re-hide it explicitly. */
+.swe-select-menu[popover]:not(:popover-open) { display: none; }
+.swe-select-menu[popover] { position: fixed; inset: auto; margin: 0; right: auto; bottom: auto; }
+.swe-select-menu[data-placement="top"] { transform-origin: bottom center; }
+.swe-select-options { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.swe-select-filter-box { padding: 3px 3px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--border-subtle); }
+.swe-select-filter {
+  width: 100%;
+  padding: 6px 9px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg-deep);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+.swe-select-filter:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.swe-select-option-custom { color: var(--accent); }
+
+.swe-select-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.swe-select-option:hover,
+.swe-select-option.active { background: var(--surface-hover); color: var(--text); }
+.swe-select-option:active { transform: none; }
+.swe-select-option.selected { color: var(--accent); font-weight: 600; }
+.swe-select-option.selected::after { content: ''; margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: 0 0 auto; }
+.swe-select-option:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ---------- Tooltip ---------- */
+.swe-tooltip {
+  position: fixed;
+  z-index: 90;
+  max-width: min(480px, 92vw);
+  padding: 6px 10px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--glass-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.45;
+  box-shadow: var(--shadow-2);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-spring);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+  box-sizing: border-box;
+}
+.swe-tooltip[data-placement="bottom"] { transform: translateY(-2px); }
+.swe-tooltip.visible { opacity: 1; transform: translateY(0); }
+
+/* ---------- Open/close motion ---------- */
+.swe-select-menu:not(.hidden) { animation: selectOpen var(--dur-2) var(--ease-spring); }
+
+@keyframes selectOpen {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Provider, model and effort pickers in the chat composer: text only, no box. */
+.composer-tools .swe-select-trigger,
+.composer-tools .effort-input,
+.composer-tools .swe-select-trigger:hover,
+.composer-tools .swe-select.open .swe-select-trigger,
+.composer-tools .swe-select-trigger:focus-visible,
+.composer-tools .effort-input:focus {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.composer-tools .swe-select-trigger:hover,
+.composer-tools .swe-select.open .swe-select-trigger { color: var(--text); }
+
+/* Sized to their text. */
+.composer-tools .swe-select { flex: 0 0 auto; width: auto; min-width: 0; }
+.composer-tools .agent-select.swe-select,
+.composer-tools .model-select.swe-select,
+.composer-tools .effort-select.swe-select { min-width: 0; }
+.composer-tools .model-select.swe-select { max-width: 240px; }
+.composer-tools .swe-select-trigger { width: auto; padding: 5px 6px; }
+.composer-tools .effort-input { flex: 0 0 auto; width: 9ch; min-width: 0; padding: 5px 6px; }

@@ -1,0 +1,1006 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0D0E15">
+  <meta name="description"
+    content="AsteroIDE — Plataforma de orquestación multi-agente local para ingeniería de software">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="AsteroIDE">
+  <meta name="application-name" content="AsteroIDE">
+  <title>AsteroIDE</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="alternate icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/base.css">
+  <link rel="stylesheet" href="/styles/layout.css">
+  <link rel="stylesheet" href="/styles/components.css">
+  <link rel="stylesheet" href="/styles/controls.css">
+  <link rel="stylesheet" href="/styles/motion.css">
+  <link rel="stylesheet" href="/styles/highlight-theme.css">
+  <script src="/js/dagre.min.js"></script>
+  <script src="/vendor/highlight.min.js"></script>
+  <script src="/vendor/hljs-dockerfile.min.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+
+<body>
+  <div class="shell" id="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <div class="brand" id="brand-home" role="button" tabindex="0" title="Ir al inicio / Nuevo chat">
+          <span class="brand-mark" aria-hidden="true">
+            <img src="/galaxy-transparent.png" alt="AsteroIDE" width="30" height="30">
+          </span>
+          <strong>Astero<span class="brand-ide">IDE</span></strong>
+        </div>
+        <div class="sidebar-top-actions">
+          <button id="sidebar-view-toggle" class="sidebar-view-toggle" type="button" title="Ver archivos del proyecto"
+            aria-label="Ver archivos del proyecto" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24"
+              width="16" height="16">
+              <line x1="6" y1="3" x2="6" y2="15"></line>
+              <circle cx="18" cy="6" r="3"></circle>
+              <circle cx="6" cy="18" r="3"></circle>
+              <path d="M18 9a9 9 0 0 1-9 9"></path>
+            </svg></button>
+          <button id="sidebar-git-toggle" class="sidebar-view-toggle" type="button" title="Control de versiones (Git)"
+            aria-label="Control de versiones"><svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16">
+              <circle cx="12" cy="12" r="4"></circle>
+              <line x1="1.05" y1="12" x2="7" y2="12"></line>
+              <line x1="17.01" y1="12" x2="22.96" y2="12"></line>
+            </svg></button>
+          <button id="sidebar-search-toggle" class="sidebar-view-toggle" type="button" title="Buscar en el proyecto"
+            aria-label="Buscar en el proyecto"><svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg></button>
+        </div>
+      </div>
+      <button id="install-app" class="install-app-btn hidden" type="button"
+        title="Instalar AsteroIDE como app de escritorio"><svg class="ui-icon" viewBox="0 0 24 24" width="15"
+          height="15">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg><span>Instalar app</span></button>
+      <div id="sidebar-conversations" class="sidebar-conversations">
+        <div class="search-box"><input id="search" type="search" placeholder="Buscar conversaciones…" autocomplete="off"
+            aria-label="Buscar conversaciones"></div>
+        <div id="status-summary" class="status-summary" aria-label="Estado de las conversaciones"></div>
+        <nav id="history" class="history-list" aria-label="Conversaciones"></nav>
+        <label class="archived-toggle"><input id="show-archived" type="checkbox"> Mostrar archivadas</label>
+        <button id="new-chat" class="new-chat" type="button"><svg class="ui-icon" viewBox="0 0 24 24" width="16"
+            height="16">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg><span>Nuevo chat</span><kbd>Ctrl+Shift+O</kbd></button>
+      </div>
+      <div id="sidebar-tree" class="sidebar-tree hidden" aria-label="Árbol de archivos del proyecto">
+        <div class="sidebar-tree-head">
+          <span class="sidebar-tree-title">Explorador</span>
+          <button id="sidebar-tree-new-file" class="sidebar-tree-add" type="button" title="Nuevo archivo"
+            aria-label="Nuevo archivo"><svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="12" y1="18" x2="12" y2="12"></line>
+              <line x1="9" y1="15" x2="15" y2="15"></line>
+            </svg></button>
+          <button id="sidebar-tree-new-folder" class="sidebar-tree-add" type="button" title="Nueva carpeta"
+            aria-label="Nueva carpeta"><svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+              <line x1="12" y1="11" x2="12" y2="17"></line>
+              <line x1="9" y1="14" x2="15" y2="14"></line>
+            </svg></button>
+          <button id="sidebar-tree-refresh" class="sidebar-tree-add" type="button" title="Actualizar Explorador"
+            aria-label="Actualizar Explorador"><svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg></button>
+          <button id="sidebar-tree-collapse" class="sidebar-tree-add" type="button" title="Colapsar carpetas"
+            aria-label="Colapsar carpetas"><svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13">
+              <polyline points="7 13 12 18 17 13"></polyline>
+              <line x1="12" y1="18" x2="12" y2="4"></line>
+            </svg></button>
+          <button id="sidebar-tree-filter" class="sidebar-tree-add" type="button"
+            title="Mostrar solo archivos modificados" aria-label="Mostrar solo archivos modificados"
+            aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+            </svg></button>
+        </div>
+        <div class="sidebar-tree-project">
+          <button id="sidebar-tree-toggle" class="sidebar-tree-root-toggle" type="button" aria-expanded="true"
+            aria-controls="sidebar-tree-body" title="Colapsar proyecto">
+            <span id="sidebar-tree-title" class="sidebar-tree-project-name">Proyecto</span>
+            <span id="sidebar-tree-count" class="sidebar-tree-count hidden">0</span>
+          </button>
+        </div>
+        <div id="sidebar-tree-body" class="sidebar-tree-body"></div>
+      </div>
+      <div id="sidebar-git" class="sidebar-git hidden" aria-label="Control de versiones">
+        <div class="sidebar-tree-head">
+          <span class="sidebar-tree-title">Control de versiones</span>
+          <button id="git-refresh" class="sidebar-tree-add" type="button" title="Actualizar estado del repositorio"
+            aria-label="Actualizar estado del repositorio"><svg class="ui-icon" viewBox="0 0 24 24" width="14"
+              height="14">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg></button>
+        </div>
+        <div id="git-branch-bar" class="git-branch-bar"></div>
+        <div id="git-actions" class="git-actions" aria-label="Acciones de control de versiones">
+          <button id="git-sync" class="git-action-button" type="button" title="Sincronizar cambios"
+            aria-label="Sincronizar cambios">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+            <span>Sincronizar</span>
+          </button>
+          <button id="git-publish" class="git-action-button hidden" type="button" title="Publicar rama"
+            aria-label="Publicar rama">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+              <line x1="12" y1="19" x2="12" y2="5"></line>
+              <polyline points="5 12 12 5 19 12"></polyline>
+            </svg>
+            <span>Publicar</span>
+          </button>
+          <button id="git-branch-actions" class="git-action-button" type="button" title="Acciones de rama"
+            aria-label="Acciones de rama">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+              <path d="M6 3v12"></path>
+              <circle cx="6" cy="19" r="2"></circle>
+              <circle cx="18" cy="5" r="2"></circle>
+              <path d="M6 7c0 4 12 0 12 6"></path>
+            </svg>
+            <span>Rama</span>
+          </button>
+          <button id="git-graph-toggle" class="git-action-button" type="button" title="Mostrar gráfico de commits"
+            aria-label="Mostrar gráfico de commits" aria-pressed="false">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+              <circle cx="6" cy="6" r="2"></circle>
+              <circle cx="18" cy="18" r="2"></circle>
+              <circle cx="18" cy="6" r="2"></circle>
+              <path d="M8 6h8M6 8v8a2 2 0 0 0 2 2h8"></path>
+            </svg>
+            <span>Graph</span>
+          </button>
+          <button id="git-more" class="git-action-button git-action-icon" type="button" title="Más acciones"
+            aria-label="Más acciones">⋯</button>
+        </div>
+        <div class="git-commit-box">
+          <textarea id="git-commit-message" rows="2" placeholder="Mensaje de commit…" maxlength="8000"></textarea>
+          <div class="git-commit-row">
+            <button id="git-commit" class="primary-button git-commit-button" type="button">Commit</button>
+            <button id="git-commit-options" class="secondary-button git-commit-options" type="button"
+              title="Opciones de commit" aria-label="Opciones de commit">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div id="git-status" class="git-status"></div>
+        <section id="git-graph-panel" class="git-graph-panel" aria-label="Gráfico de commits">
+          <div id="git-graph-resize" class="git-graph-resize" role="separator" aria-orientation="horizontal"
+            aria-label="Redimensionar gráfico"></div>
+          <div class="git-graph-toolbar">
+            <strong>Historial</strong>
+            <span id="git-graph-count" class="git-badge"></span>
+            <button id="git-graph-refresh" class="git-action" type="button" title="Actualizar gráfico"
+              aria-label="Actualizar gráfico">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="12" height="12">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+            </button>
+            <button id="git-graph-more" class="git-graph-more" type="button">Cargar más</button>
+          </div>
+          <div id="git-graph-list" class="git-graph-list"></div>
+        </section>
+      </div>
+      <div id="sidebar-search" class="sidebar-search hidden" aria-label="Buscar en el proyecto">
+        <div class="sidebar-tree-head">
+          <span class="sidebar-tree-title">Buscar</span>
+          <button id="search-refresh" class="sidebar-tree-add" type="button" title="Volver a buscar"
+            aria-label="Volver a buscar"><svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg></button>
+          <button id="search-clear" class="sidebar-tree-add" type="button" title="Limpiar búsqueda y resultados"
+            aria-label="Limpiar búsqueda y resultados"><svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg></button>
+        </div>
+        <div class="search-fields">
+          <div class="search-input-row">
+            <button id="search-replace-toggle" class="search-side-toggle" type="button" title="Mostrar reemplazo"
+              aria-label="Mostrar reemplazo" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" width="13"
+                height="13">
+                <path d="M4 7h11a4 4 0 0 1 0 8H8"></path>
+                <polyline points="11 12 8 15 11 18"></polyline>
+              </svg></button>
+            <div class="search-input-wrap">
+              <input id="search-query" type="search" placeholder="Buscar" autocomplete="off" spellcheck="false"
+                aria-label="Buscar en el proyecto">
+            </div>
+            <div class="search-options">
+              <button id="search-case" class="search-option" type="button" title="Distinguir mayúsculas y minúsculas"
+                aria-label="Distinguir mayúsculas y minúsculas" aria-pressed="false">Aa</button>
+              <button id="search-word" class="search-option" type="button" title="Coincidir palabra completa"
+                aria-label="Coincidir palabra completa" aria-pressed="false">ab</button>
+              <button id="search-regex" class="search-option" type="button" title="Usar expresión regular"
+                aria-label="Usar expresión regular" aria-pressed="false">.*</button>
+              <button id="search-details-toggle" class="search-option" type="button"
+                title="Alternar detalles de búsqueda (incluir / excluir)" aria-label="Detalles de búsqueda"
+                aria-expanded="false">⋯</button>
+            </div>
+          </div>
+          <div id="search-replace-row" class="search-input-row hidden">
+            <span class="search-side-spacer" aria-hidden="true"></span>
+            <div class="search-input-wrap">
+              <input id="search-replacement" type="text" placeholder="Reemplazar" autocomplete="off" spellcheck="false"
+                aria-label="Texto de reemplazo">
+            </div>
+            <div class="search-options">
+              <button id="search-preserve-case" class="search-option" type="button"
+                title="Preservar mayúsculas y minúsculas" aria-label="Preservar mayúsculas y minúsculas"
+                aria-pressed="false">AB</button>
+              <button id="search-replace-all" class="search-option search-replace-btn" type="button"
+                title="Reemplazar todo" aria-label="Reemplazar todo"><svg class="ui-icon" viewBox="0 0 24 24" width="13"
+                  height="13">
+                  <path d="M4 7h11a4 4 0 0 1 0 8H8"></path>
+                  <polyline points="11 12 8 15 11 18"></polyline>
+                  <line x1="17" y1="3" x2="21" y2="7"></line>
+                  <line x1="21" y1="3" x2="17" y2="7"></line>
+                </svg></button>
+            </div>
+          </div>
+          <div id="search-details" class="search-details hidden">
+            <label class="search-detail-field"><span>incluir</span>
+              <input id="search-include" type="text" placeholder="*.ts, src/**" autocomplete="off" spellcheck="false"
+                aria-label="Patrones de archivos a incluir"
+                title="Patrones glob separados por comas. Sin barra coinciden con cualquier nivel.">
+            </label>
+            <label class="search-detail-field"><span>excluir</span>
+              <input id="search-exclude" type="text" placeholder="dist/**, *.min.js" autocomplete="off"
+                spellcheck="false" aria-label="Patrones de archivos a excluir"
+                title="Patrones glob separados por comas.">
+            </label>
+            <div class="search-detail-toggles">
+              <button id="search-changed" class="search-option search-option-wide" type="button"
+                title="Buscar solo en los archivos modificados de esta tarea"
+                aria-label="Buscar solo en archivos modificados" aria-pressed="false">Solo modificados</button>
+            </div>
+          </div>
+          <div id="search-summary" class="search-summary" aria-live="polite"></div>
+        </div>
+        <div id="search-results" class="search-results"></div>
+      </div>
+      <button id="open-workspace" class="workspace-switcher" type="button" title="Cambiar carpeta de proyecto"
+        aria-haspopup="menu" aria-expanded="false">
+        <span class="folder-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg></span>
+        <span class="workspace-copy"><small>PROYECTO ACTIVO</small><strong id="workspace-name">Cargando…</strong></span>
+        <span class="switcher-chevron" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" width="13"
+            height="13">
+            <polyline points="6 15 12 9 18 15"></polyline>
+          </svg></span>
+      </button>
+    </aside>
+    <div id="scrim" class="scrim hidden"></div>
+
+    <main class="chat">
+      <header class="chat-header">
+        <div class="chat-title">
+          <h1 id="chat-title">Nuevo chat</h1>
+          <p id="chat-subtitle" class="muted">Cargando…</p>
+        </div>
+        <div class="chat-header-right">
+          <span id="connection" class="conn-pill" title="Conexión de eventos en vivo"><span
+              class="pulse-dot"></span><span id="connection-text">Conectando…</span></span>
+          <button id="toggle-hidden" class="toolbar-button toggle-hidden-btn hidden" type="button"
+            title="Mensajes ocultos" aria-label="Mensajes ocultos"><svg class="ui-icon" viewBox="0 0 24 24" width="14"
+              height="14">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg><span class="toggle-hidden-count">0</span></button>
+          <button id="theme-toggle" class="theme-toggle" type="button" title="Cambiar tema (claro/oscuro)"
+            aria-label="Cambiar tema"><svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg></button>
+          <button id="header-install-app" class="toolbar-button hidden" type="button"
+            title="Instalar como app de escritorio"><svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg><span>Instalar app</span></button>
+          <button id="export-chat" class="toolbar-button" type="button" aria-label="Exportar conversación"
+            title="Exportar la conversación a Markdown"><svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg></button>
+          <button id="app-menu-btn" class="toolbar-button app-menu-trigger" type="button"
+            aria-label="Ajustes de la aplicación" aria-haspopup="menu" aria-expanded="false" title="Ajustes"><svg
+              class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+              </path>
+            </svg><svg class="ui-icon app-menu-chevron" viewBox="0 0 24 24" width="11" height="11">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg></button>
+          <button id="toggle-control" class="toolbar-button" type="button" aria-label="Mostrar u ocultar el panel"
+            aria-controls="drawer" aria-expanded="true" title="Panel de control"><svg class="ui-icon"
+              viewBox="0 0 24 24" width="15" height="15">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <line x1="15" y1="4" x2="15" y2="20"></line>
+            </svg></button>
+          <button id="open-sidebar" class="toolbar-button" type="button" aria-label="Abrir conversaciones"
+            title="Conversaciones"><svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16">
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg></button>
+        </div>
+      </header>
+      <div id="stage-tracker" class="stage-tracker hidden" aria-label="Etapas del flujo"></div>
+      <button id="chat-pin" class="chat-pin hidden" type="button" aria-label="Ir al inicio de la interacción">
+        <span class="chat-pin-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+            <line x1="12" y1="19" x2="12" y2="5"></line>
+            <polyline points="5 12 12 5 19 12"></polyline>
+          </svg></span>
+        <span class="chat-pin-label" id="chat-pin-label"></span>
+      </button>
+      <div id="messages" class="messages" role="log" aria-live="polite"></div>
+      <div id="chat-rail" class="chat-rail hidden" aria-label="Navegación de interacciones">
+        <div id="chat-rail-ticks" class="chat-rail-ticks"></div>
+        <div id="chat-rail-menu" class="chat-rail-menu hidden" role="menu"></div>
+      </div>
+      <button id="scroll-bottom" class="scroll-bottom hidden" type="button" aria-label="Ir al final"><svg
+          class="ui-icon" viewBox="0 0 24 24" width="18" height="18">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <polyline points="19 12 12 19 5 12"></polyline>
+        </svg></button>
+      <div class="composer-zone">
+        <div id="approvals" class="approval-stack"></div>
+        <div id="run-banner" class="run-banner hidden"></div>
+        <div id="artifacts" class="artifact-row"></div>
+        <div id="queued-message" class="queued-message hidden"></div>
+        <form id="composer" class="composer">
+          <label class="sr-only" for="message">Escribe un mensaje</label>
+          <div id="attachments" class="attachments hidden"></div>
+          <div class="composer-message">
+            <div id="assist-menu" class="assist-menu hidden" role="listbox"></div>
+            <textarea id="message" rows="1" maxlength="100000"
+              placeholder="Escribe un mensaje… (Enter envía · Shift+Enter nueva línea · / comandos · @ archivos)"></textarea>
+          </div>
+          <div class="composer-footer">
+            <div id="mode-picker" class="mode-picker" role="radiogroup" aria-label="Modo de trabajo">
+              <button type="button" class="mode-option" data-mode="pipeline" role="radio"
+                title="Pipeline completo: planificar, criticar, implementar y revisar con los agentes configurados">Pipeline</button>
+              <button type="button" class="mode-option" data-mode="chat" role="radio"
+                title="Chat de solo lectura con un agente">Chat</button>
+              <button type="button" class="mode-option" data-mode="agent" role="radio"
+                title="Agente con permiso de escritura en el proyecto">Agente</button>
+            </div>
+            <div id="composer-tools" class="composer-tools">
+              <swe-select id="agent-select" class="agent-select" aria-label="Agente"></swe-select>
+              <swe-select id="model-input" class="model-select" searchable
+                search-placeholder="Buscar modelo o escribir un ID…" aria-label="Modelo del agente"
+                title="Modelo del agente seleccionado. Vacío = el predeterminado. Puedes elegir o escribir cualquier ID."></swe-select>
+              <swe-select id="effort-select" class="effort-select hidden"
+                aria-label="Nivel de esfuerzo de razonamiento"></swe-select>
+              <input id="effort-input" class="effort-input hidden" type="text" maxlength="32"
+                placeholder="Effort: variante" autocomplete="off" aria-label="Variante de effort del agente"
+                title="Variante del modelo OpenCode (provider/model#variant). Vacío = valor por defecto.">
+              <label class="worktree-option" title="Trabaja en una copia aislada (git worktree)"><input
+                  id="use-worktree" type="checkbox"> worktree</label>
+            </div>
+            <button id="attach-file" class="attach-button" type="button" aria-label="Adjuntar archivo de texto"
+              title="Adjuntar archivos de texto (también puedes arrastrarlos o pegarlos)"><svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+              </svg></button>
+            <input id="attach-input" type="file" multiple hidden>
+            <span id="composer-hint" class="composer-hint"></span>
+            <button id="stop" class="stop-button hidden" type="button" aria-label="Detener"><svg class="ui-icon"
+                viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+                <rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect>
+              </svg><span>Detener</span></button>
+            <button id="send" class="send-button" type="submit" aria-label="Enviar"><svg class="ui-icon"
+                viewBox="0 0 24 24" width="17" height="17">
+                <line x1="12" y1="19" x2="12" y2="5"></line>
+                <polyline points="5 12 12 5 19 12"></polyline>
+              </svg></button>
+          </div>
+        </form>
+        <p class="privacy-note">El proyecto y sus archivos permanecen en tu equipo · Los agentes pueden equivocarse,
+          revisa los cambios.</p>
+      </div>
+    </main>
+
+    <main id="editor" class="editor hidden" aria-label="Editor de archivos">
+      <div class="editor-tabs">
+        <div class="editor-tabs-track" id="editor-tabs" role="tablist"></div>
+        <button id="editor-close" class="editor-close" type="button" title="Cerrar editor"
+          aria-label="Cerrar editor"><svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg></button>
+      </div>
+      <div class="editor-bar">
+        <div class="editor-breadcrumb" id="editor-breadcrumb"></div>
+        <div class="editor-actions">
+          <span id="editor-status" class="editor-status" aria-live="polite"></span>
+          <button id="editor-find-toggle" class="small-button editor-find-toggle" type="button"
+            title="Buscar en archivo (Ctrl+F)"><svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg><span>Buscar</span></button>
+          <button id="editor-pin-toggle" class="small-button editor-pin-toggle" type="button"
+            title="Fijar pestaña activa (Ctrl+K Shift+Enter)"><svg class="ui-icon" viewBox="0 0 24 24" width="13"
+              height="13">
+              <line x1="12" y1="17" x2="12" y2="22"></line>
+              <path
+                d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z">
+              </path>
+            </svg><span>Fijar</span></button>
+          <button id="editor-diff-toggle" class="small-button editor-diff-toggle" type="button"
+            title="Ver diff con Git"><svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13">
+              <path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4">
+              </path>
+              <line x1="12" y1="1" x2="12" y2="13"></line>
+              <polyline points="9 10 12 13 15 10"></polyline>
+            </svg><span>Diff</span></button>
+          <button id="editor-save" class="small-button" type="button" title="Guardar (Ctrl+S)" disabled>Guardar</button>
+        </div>
+      </div>
+      <div id="editor-notice" class="editor-notice hidden"></div>
+      <div class="editor-body">
+        <div id="editor-find-widget" class="editor-find-widget hidden" aria-label="Buscar en archivo">
+          <div class="editor-find-input-wrap">
+            <input id="editor-find-query" class="editor-find-input" type="text" placeholder="Buscar" autocomplete="off" spellcheck="false" aria-label="Buscar en archivo">
+            <div class="editor-find-options">
+              <button id="editor-find-case" class="search-option" type="button" title="Distinguir mayúsculas y minúsculas (Alt+C)" aria-label="Distinguir mayúsculas y minúsculas" aria-pressed="false">Aa</button>
+              <button id="editor-find-word" class="search-option" type="button" title="Solo palabras completas (Alt+W)" aria-label="Solo palabras completas" aria-pressed="false">ab</button>
+              <button id="editor-find-regex" class="search-option" type="button" title="Usar expresión regular (Alt+R)" aria-label="Usar expresión regular" aria-pressed="false">.*</button>
+            </div>
+          </div>
+          <span id="editor-find-count" class="editor-find-count" aria-live="polite"></span>
+          <div class="editor-find-actions">
+            <button id="editor-find-prev" class="editor-find-btn" type="button" title="Coincidencia anterior (Shift+Enter)" aria-label="Coincidencia anterior">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+            </button>
+            <button id="editor-find-next" class="editor-find-btn" type="button" title="Coincidencia siguiente (Enter)" aria-label="Coincidencia siguiente">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
+            </button>
+            <button id="editor-find-close" class="editor-find-btn" type="button" title="Cerrar (Escape)" aria-label="Cerrar">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+        </div>
+        <div class="editor-gutter" id="editor-gutter" aria-hidden="true"></div>
+        <div class="editor-scroll" id="editor-scroll">
+          <div class="editor-layer">
+            <div id="editor-search-line" class="editor-search-line hidden" aria-hidden="true"></div>
+            <div id="editor-find-markers" class="editor-find-markers" aria-hidden="true"></div>
+            <pre class="editor-highlight" id="editor-highlight"
+              aria-hidden="true"><code id="editor-code" class="hljs"></code></pre>
+            <textarea id="editor-input" class="editor-input" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" wrap="off"
+              aria-label="Contenido del archivo"></textarea>
+          </div>
+        </div>
+        <div id="editor-diff" class="editor-diff hidden"></div>
+      </div>
+    </main>
+    <div id="notice" class="notice hidden" role="status"></div>
+
+    <aside id="drawer" class="drawer hidden" aria-label="Panel de control">
+      <div class="drawer-head">
+        <div class="drawer-tabs" role="tablist">
+          <button class="drawer-tab hidden" role="tab" data-tab="chat" type="button" title="Conversación"
+            aria-label="Conversación">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+          </button>
+          <button class="drawer-tab active" role="tab" data-tab="metrics" type="button"
+            title="Métricas (Tokens, coste y contexto)" aria-label="Métricas">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <line x1="18" y1="20" x2="18" y2="10"></line>
+              <line x1="12" y1="20" x2="12" y2="4"></line>
+              <line x1="6" y1="20" x2="6" y2="14"></line>
+            </svg>
+          </button>
+          <button class="drawer-tab" role="tab" data-tab="flow" type="button"
+            title="Flujo de trabajo (Diagrama y etapas)" aria-label="Flujo">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <circle cx="18" cy="18" r="3"></circle>
+              <circle cx="6" cy="6" r="3"></circle>
+              <path d="M6 21V9a9 9 0 0 0 9 9"></path>
+            </svg>
+          </button>
+          <button class="drawer-tab" role="tab" data-tab="roles" type="button"
+            title="Gestión de roles, prompts y artefactos" aria-label="Roles">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+          </button>
+          <button class="drawer-tab" role="tab" data-tab="agents" type="button" title="Agentes del runtime"
+            aria-label="Agentes">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+              <rect x="9" y="9" width="2" height="2"></rect>
+              <rect x="13" y="9" width="2" height="2"></rect>
+              <line x1="9" y1="15" x2="15" y2="15"></line>
+            </svg>
+          </button>
+          <button class="drawer-tab" role="tab" data-tab="activity" type="button" title="Actividad y eventos"
+            aria-label="Actividad">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+          </button>
+          <button class="drawer-tab" role="tab" data-tab="logs" type="button" title="Logs y artefactos"
+            aria-label="Logs">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <line x1="16" y1="13" x2="8" y2="13"></line>
+              <line x1="16" y1="17" x2="8" y2="17"></line>
+              <polyline points="10 9 9 9 8 9"></polyline>
+            </svg>
+          </button>
+          <button class="drawer-tab" role="tab" data-tab="changes" type="button" title="Cambios de archivos (Git diff)"
+            aria-label="Cambios">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="9" y1="15" x2="15" y2="15"></line>
+              <line x1="12" y1="12" x2="12" y2="18"></line>
+            </svg>
+            <span id="changes-tab-count" class="tab-badge hidden">0</span>
+          </button>
+          <button class="drawer-tab" role="tab" data-tab="terminals" type="button"
+            title="Terminales (Procesos de terminal)" aria-label="Terminales">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <polyline points="4 17 10 11 4 5"></polyline>
+              <line x1="12" y1="19" x2="20" y2="19"></line>
+            </svg>
+            <span id="terminals-tab-count" class="tab-badge hidden">0</span>
+          </button>
+          <button class="drawer-tab" role="tab" data-tab="observability" type="button"
+            title="Observabilidad (Cambios y terminales juntos)" aria-label="Observabilidad">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15">
+              <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+              <line x1="12" y1="4" x2="12" y2="20"></line>
+            </svg>
+            <span id="observability-tab-count" class="tab-badge tab-badge-alt hidden">0</span>
+          </button>
+        </div>
+        <button id="close-control" class="icon-button" type="button" aria-label="Cerrar panel"><svg class="ui-icon"
+            viewBox="0 0 24 24" width="16" height="16">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg></button>
+      </div>
+      <section class="drawer-pane drawer-pane-chat hidden" data-pane="chat">
+        <div id="chat-host" class="chat-host"></div>
+      </section>
+      <section class="drawer-pane hidden" data-pane="flow">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">ORQUESTACIÓN</p>
+            <h2>Flujo de trabajo</h2>
+          </div>
+          <div class="workflow-tools">
+            <div class="flow-view-switch" role="group" aria-label="Vista de flujo">
+              <button id="flow-view-diagram-btn" class="view-switch-btn active" type="button"
+                title="Ver diagrama interactivo de etapas">Diagrama</button>
+              <button id="flow-view-list-btn" class="view-switch-btn" type="button"
+                title="Ver lista de roles y configuración">Lista</button>
+            </div>
+            <span id="pipeline-state" class="state-pill">—</span>
+            <button id="refresh-models" class="small-button" type="button"
+              title="Volver a consultar los modelos disponibles"><svg class="ui-icon" viewBox="0 0 24 24" width="13"
+                height="13">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg></button>
+          </div>
+        </div>
+        <div class="pipeline-preset-row">
+          <label class="routing-auto" title="Una llamada barata de triage elige, para cada tarea, qué etapas activas hacen falta. Nunca ejecuta una etapa desactivada."><input id="routing-auto" type="checkbox"> Ruta automática</label>
+          <select id="pipeline-preset" class="small-button pipeline-preset" aria-label="Forma del pipeline"
+            title="Activa las etapas de una forma de pipeline y desactiva el resto. Cada etapa extra cuesta tokens fijos.">
+            <option value="">Forma…</option>
+            <option value="direct">Directo: implementar</option>
+            <option value="standard">Estándar: implementar + revisar</option>
+            <option value="planned">Planificado: planear + implementar + revisar</option>
+            <option value="full">Completo: todas las etapas</option>
+          </select>
+        </div>
+        <div id="flow-diagram-container" class="flow-diagram-container">
+          <div id="flow-diagram-viewport" class="flow-diagram-viewport">
+            <svg id="flow-diagram-svg" class="flow-diagram-svg"></svg>
+            <div id="flow-diagram-nodes" class="flow-diagram-nodes"></div>
+          </div>
+        </div>
+        <div id="role-assignments" class="role-assignment-list hidden"></div>
+      </section>
+      <section class="drawer-pane hidden" data-pane="roles">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">CONTROL DE FLUJO</p>
+            <h2>Gestión de Roles</h2>
+          </div>
+        </div>
+        <div id="roles-list" class="roles-list"></div>
+      </section>
+      <section class="drawer-pane hidden" data-pane="agents">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">RUNTIME</p>
+            <h2>Agentes</h2>
+          </div><span id="agent-count" class="state-pill">—</span>
+        </div>
+        <p id="model-status" class="model-status" aria-live="polite">Consultando modelos…</p>
+        <div id="agents" class="agent-list"></div>
+      </section>
+      <section class="drawer-pane" data-pane="metrics">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">TOKENS Y CONTEXTO</p>
+            <h2>Métricas</h2>
+          </div><button id="refresh-metrics" class="small-button" type="button"><svg class="ui-icon" viewBox="0 0 24 24"
+              width="13" height="13">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg><span>Actualizar</span></button>
+        </div>
+        <div id="metrics-heatmap"></div>
+        <div id="metrics-conversation"></div>
+        <div id="metrics-global"></div>
+      </section>
+      <section class="drawer-pane hidden" data-pane="changes">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">OBSERVABILIDAD</p>
+            <h2>Cambios de archivos</h2>
+          </div>
+          <div class="changes-header-tools">
+            <span id="changes-summary-pill" class="state-pill hidden">—</span>
+            <button id="refresh-changes" class="small-button" type="button"
+              title="Actualizar cambios del workspace"><svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg><span>Actualizar</span></button>
+          </div>
+        </div>
+        <div id="changes-view" class="changes-view">
+          <div id="changes-list" class="changes-list"></div>
+          <div id="changes-empty" class="changes-empty">
+            <svg class="ui-icon empty-icon" viewBox="0 0 24 24" width="32" height="32">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="9" y1="15" x2="15" y2="15"></line>
+              <line x1="12" y1="12" x2="12" y2="18"></line>
+            </svg>
+            <p>No se han detectado cambios de archivos en esta tarea.</p>
+            <small class="muted">Los archivos modificados, creados o eliminados aparecerán aquí con su diff en tiempo
+              real.</small>
+          </div>
+        </div>
+      </section>
+      <section class="drawer-pane hidden" data-pane="terminals">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">RUNTIME</p>
+            <h2>Procesos de terminal</h2>
+          </div>
+          <span id="terminals-count-pill" class="state-pill">—</span>
+        </div>
+        <div id="terminals-view" class="terminals-view">
+          <div id="terminals-list" class="terminals-list"></div>
+          <div id="terminals-empty" class="terminals-empty">
+            <svg class="ui-icon empty-icon" viewBox="0 0 24 24" width="32" height="32">
+              <polyline points="4 17 10 11 4 5"></polyline>
+              <line x1="12" y1="19" x2="20" y2="19"></line>
+            </svg>
+            <p>No hay procesos de terminal registrados en esta tarea.</p>
+            <small class="muted">Los comandos y procesos ejecutados por los agentes se mostrarán aquí con su salida en
+              vivo.</small>
+          </div>
+        </div>
+      </section>
+      <section class="drawer-pane hidden" data-pane="observability">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">OBSERVABILIDAD</p>
+            <h2>Cambios y terminales</h2>
+          </div>
+          <div class="changes-header-tools">
+            <span id="obs-summary-pill" class="state-pill hidden">—</span>
+            <button id="obs-refresh-changes" class="small-button" type="button"
+              title="Actualizar cambios del workspace"><svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg><span>Actualizar</span></button>
+          </div>
+        </div>
+        <div id="obs-timeline" class="obs-timeline"></div>
+        <div id="obs-timeline-empty" class="terminals-empty">
+          <svg class="ui-icon empty-icon" viewBox="0 0 24 24" width="32" height="32">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 16 14"></polyline>
+          </svg>
+          <p>Aún no hay cambios ni procesos en esta tarea.</p>
+          <small class="muted">Los archivos modificados y los comandos ejecutados aparecerán aquí en orden
+            cronológico.</small>
+        </div>
+      </section>
+      <section class="drawer-pane hidden" data-pane="activity">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">EJECUCIÓN</p>
+            <h2>Actividad de la conversación</h2>
+          </div>
+        </div>
+        <div id="events" class="event-list"></div>
+      </section>
+      <section class="drawer-pane hidden" data-pane="logs">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">CONSOLA DEL SERVIDOR</p>
+            <h2>Logs en vivo</h2>
+          </div><button id="clear-logs" class="small-button" type="button"><svg class="ui-icon" viewBox="0 0 24 24"
+              width="13" height="13">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg><span>Limpiar</span></button>
+        </div>
+        <div id="log-view" class="log-view" role="log"></div>
+      </section>
+    </aside>
+    <button id="drawer-handle" class="drawer-handle hidden" type="button" aria-label="Abrir panel de control"
+      aria-controls="drawer" aria-expanded="false" title="Abrir panel de control"><svg class="ui-icon"
+        viewBox="0 0 24 24" width="16" height="16">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg></button>
+
+  </div>
+
+  <dialog id="workspace-dialog" class="workspace-dialog">
+    <div class="dialog-heading">
+      <div>
+        <p class="eyebrow">CARPETA DEL PROYECTO</p>
+        <h2>Elige un workspace</h2>
+      </div>
+      <button id="close-workspace" class="icon-button" type="button" aria-label="Cerrar"><svg class="ui-icon"
+          viewBox="0 0 24 24" width="16" height="16">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg></button>
+    </div>
+    <p class="dialog-description">El orquestador trabajará dentro de esta carpeta. Puedes elegirla desde el explorador o
+      pegar su ruta.</p>
+    <form id="workspace-form">
+      <label for="workspace-input">Ruta de la carpeta</label>
+      <div class="workspace-input-row">
+        <input id="workspace-input" name="workspacePath" type="text" maxlength="1000" placeholder="C:\Proyectos\mi-app"
+          autocomplete="off" required>
+        <button id="browse-workspace" class="secondary-button" type="button">Elegir carpeta…</button>
+      </div>
+      <p id="workspace-error" class="field-error hidden" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="cancel-workspace" class="secondary-button" type="button">Cancelar</button>
+        <button id="apply-workspace" class="primary-button" type="submit"><span>Usar este proyecto</span> <svg
+            class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <line x1="10" y1="14" x2="21" y2="3"></line>
+          </svg></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="rewind-dialog" class="workspace-dialog">
+    <div class="dialog-heading">
+      <div>
+        <p class="eyebrow">REBOBINAR</p>
+        <h2>Deshacer los cambios desde este punto</h2>
+      </div>
+      <button id="close-rewind" class="icon-button" type="button" aria-label="Cerrar"><svg class="ui-icon"
+          viewBox="0 0 24 24" width="16" height="16">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg></button>
+    </div>
+    <p id="rewind-summary" class="dialog-description"></p>
+    <div id="rewind-files" class="rewind-files"></div>
+    <p class="field-hint">Antes de aplicar se guarda una instantánea del estado actual, así que puedes usar «Deshacer
+      rebobinado». Se restauran también los archivos que hayas editado tú a mano después de ese punto. Los archivos
+      ignorados por git no se tocan. La memoria del agente no cambia: se le avisa de lo ocurrido.</p>
+    <p id="rewind-error" class="field-error hidden" role="alert"></p>
+    <div class="dialog-actions">
+      <button id="cancel-rewind" class="secondary-button" type="button">Cancelar</button>
+      <button id="apply-rewind" class="primary-button" type="button"><svg class="ui-icon" viewBox="0 0 24 24" width="14"
+          height="14">
+          <polyline points="1 4 1 10 7 10"></polyline>
+          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+        </svg><span>Rebobinar</span></button>
+    </div>
+  </dialog>
+
+  <dialog id="stage-dialog" class="artifact-dialog">
+    <div class="dialog-heading">
+      <div>
+        <p class="eyebrow" id="stage-dialog-eyebrow">REVISIÓN DE SALIDA</p>
+        <h2 id="stage-dialog-title">Pedir cambios</h2>
+      </div><button id="close-stage-dialog" class="icon-button" type="button" aria-label="Cerrar"><svg class="ui-icon"
+          viewBox="0 0 24 24" width="16" height="16">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg></button>
+    </div>
+    <p id="stage-dialog-hint" class="dialog-description"></p>
+    <textarea id="stage-dialog-text" class="stage-textarea" rows="14" maxlength="250000"></textarea>
+    <p id="stage-dialog-error" class="field-error hidden" role="alert"></p>
+    <div class="dialog-actions">
+      <button id="cancel-stage-dialog" class="secondary-button" type="button">Cancelar</button>
+      <button id="submit-stage-dialog" class="primary-button" type="button">Enviar</button>
+    </div>
+  </dialog>
+
+  <dialog id="artifact-dialog" class="artifact-dialog">
+    <div class="dialog-heading">
+      <div class="dialog-heading-text">
+        <p class="eyebrow">ARTEFACTO</p>
+        <h2 id="artifact-title">Archivo de tarea</h2>
+      </div>
+      <div class="dialog-heading-actions">
+        <button id="copy-artifact-content" class="dialog-action-btn" type="button" title="Copiar contenido"
+          aria-label="Copiar contenido"><svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg><span>Copiar</span></button>
+        <button id="copy-artifact-path" class="dialog-action-btn" type="button" title="Copiar ruta"
+          aria-label="Copiar ruta"><svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </svg><span>Copiar ruta</span></button>
+        <button id="close-artifact" class="icon-button" type="button" aria-label="Cerrar"><svg class="ui-icon"
+            viewBox="0 0 24 24" width="16" height="16">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg></button>
+      </div>
+    </div>
+    <div id="artifact-meta" class="artifact-meta"></div>
+    <pre id="artifact-content"></pre>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="confirm-dialog">
+    <div class="dialog-heading">
+      <div class="confirm-header-with-icon">
+        <div id="confirm-icon-badge" class="confirm-icon-badge warning">
+          <svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </div>
+        <div>
+          <p id="confirm-eyebrow" class="eyebrow">CONFIRMACIÓN</p>
+          <h2 id="confirm-title">¿Estás seguro?</h2>
+        </div>
+      </div>
+      <button id="close-confirm" class="icon-button" type="button" aria-label="Cerrar"><svg class="ui-icon"
+          viewBox="0 0 24 24" width="16" height="16">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg></button>
+    </div>
+    <p id="confirm-message" class="dialog-description confirm-modal-message"></p>
+    <div id="confirm-detail" class="confirm-detail-box hidden"></div>
+    <div class="dialog-actions confirm-modal-actions">
+      <button id="cancel-confirm" class="secondary-button" type="button">Cancelar</button>
+      <button id="accept-confirm" class="primary-button btn-warning" type="button"><span
+          id="confirm-accept-text">Confirmar</span></button>
+    </div>
+  </dialog>
+
+  <dialog id="role-dialog" class="role-dialog artifact-dialog">
+    <div class="dialog-heading">
+      <div>
+        <p class="eyebrow" id="role-dialog-eyebrow">CONFIGURACIÓN DE ROL</p>
+        <h2 id="role-dialog-title">Configurar Rol</h2>
+      </div>
+      <button id="close-role-dialog" class="icon-button" type="button" aria-label="Cerrar"><svg class="ui-icon"
+          viewBox="0 0 24 24" width="16" height="16">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg></button>
+    </div>
+    <form id="role-form" class="role-form">
+      <input id="role-id-input" type="hidden">
+      <div class="form-grid-2">
+        <div class="form-row">
+          <label for="role-profile-select">Perfil / Harness Asignado</label>
+          <swe-select id="role-profile-select" class="role-select" aria-label="Perfil o harness asignado"></swe-select>
+        </div>
+        <div class="form-row">
+          <label for="role-model-search-trigger">Modelo (opcional, sobreescribe perfil)</label>
+          <div id="role-model-dropdown" class="dropdown-search-container">
+            <button id="role-model-search-trigger" class="swe-select-trigger dropdown-search-trigger" type="button"
+              aria-haspopup="listbox" aria-expanded="false">
+              <span id="role-model-selected-label" class="swe-select-label">Auto</span>
+              <svg class="ui-icon swe-select-chevron" viewBox="0 0 24 24" width="14" height="14">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+            <div id="role-model-menu" class="swe-select-menu dropdown-search-menu hidden" role="listbox">
+              <div class="dropdown-search-filter-box">
+                <input id="role-model-filter" class="dropdown-filter-input" type="text"
+                  placeholder="Buscar modelo o escribir nuevo…" autocomplete="off">
+              </div>
+              <div id="role-model-options" class="dropdown-search-options"></div>
+            </div>
+          </div>
+          <input id="role-model-input" type="hidden">
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-row">
+          <label for="role-effort-select">Esfuerzo de razonamiento (effort)</label>
+          <swe-select id="role-effort-select" class="role-select" aria-label="Esfuerzo de razonamiento"></swe-select>
+          <input id="role-effort-input" class="form-input hidden" type="text" maxlength="40"
+            placeholder="Variante OpenCode (ej: provider/model#variant)">
+        </div>
+        <div class="form-row">
+          <label for="role-artifact-path-input">Plantilla de ruta de artefacto</label>
+          <input id="role-artifact-path-input" class="form-input" type="text" maxlength="120"
+            placeholder="ej: audits/{stageId}.md">
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-row">
+          <label class="checkbox-label"><input id="role-generate-artifact-checkbox" type="checkbox" checked> Generar
+            artefacto de etapa</label>
+        </div>
+        <div class="form-row">
+          <label class="checkbox-label"><input id="role-emits-verdict-checkbox" type="checkbox"> Emitir veredicto
+            estructurado</label>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="label-with-hint">
+          <label for="role-prompt-textarea">Prompt de Sistema / Directivas Operativas</label>
+          <span class="badge-hint">Libertad total de operación</span>
+        </div>
+        <p class="dialog-description">Personaliza las directivas fundamentales que guían las decisiones, metodología y
+          ejecución de este rol en el IDE.</p>
+        <textarea id="role-prompt-textarea" class="stage-textarea" rows="8" maxlength="10000"
+          placeholder="Escribe aquí las directivas personalizadas para este rol..."></textarea>
+        <button id="reset-role-prompt" class="secondary-button hidden" type="button">Restablecer prompt por defecto</button>
+      </div>
+      <p id="role-dialog-error" class="field-error hidden" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="cancel-role-dialog" class="secondary-button" type="button">Cancelar</button>
+        <button id="submit-role-dialog" class="primary-button" type="submit">Guardar Rol</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+
+</html>

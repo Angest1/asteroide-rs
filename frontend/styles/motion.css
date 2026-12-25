@@ -1,0 +1,189 @@
+/* ============================================================================
+   motion.css — keyframes, entrance choreography, theme cross-fade, reduced motion
+   Only transform/opacity are animated (compositor-friendly), never layout props.
+   ============================================================================ */
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: 0.45; } }
+@keyframes pulseGlow {
+  0%, 100% { transform: scale(1); opacity: 1; filter: drop-shadow(0 0 6px var(--accent-glow)); }
+  50% { transform: scale(0.88); opacity: 0.6; filter: drop-shadow(0 0 2px transparent); }
+}
+@keyframes cosmicLevitate {
+  0% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 4px 16px var(--accent-glow)) drop-shadow(0 0 0px transparent) brightness(1);
+  }
+  50% {
+    transform: translateY(-6px) scale(1.025);
+    filter: drop-shadow(0 10px 28px var(--blue-glow)) drop-shadow(0 0 36px var(--accent-glow)) brightness(1.09);
+  }
+  100% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 4px 16px var(--accent-glow)) drop-shadow(0 0 0px transparent) brightness(1);
+  }
+}
+
+@keyframes cosmicSupernovaHover {
+  0% {
+    transform: scale(1.02);
+    filter: drop-shadow(0 0 20px var(--accent-glow)) drop-shadow(0 0 0px transparent) drop-shadow(0 0 0px transparent) brightness(1.08);
+  }
+  20% {
+    transform: scale(1.22);
+    filter: drop-shadow(0 0 45px var(--blue-300)) drop-shadow(0 0 75px var(--accent-glow)) drop-shadow(0 0 110px rgba(96, 165, 250, 0.8)) brightness(1.36);
+  }
+  45% {
+    transform: scale(1.15);
+    filter: drop-shadow(0 0 35px var(--accent)) drop-shadow(0 0 60px var(--accent-glow)) drop-shadow(0 0 90px rgba(96, 165, 250, 0.6)) brightness(1.22);
+  }
+  70% {
+    transform: scale(1.19);
+    filter: drop-shadow(0 0 42px var(--blue-300)) drop-shadow(0 0 70px var(--accent-glow)) drop-shadow(0 0 100px rgba(96, 165, 250, 0.72)) brightness(1.28);
+  }
+  100% {
+    transform: scale(1.16);
+    filter: drop-shadow(0 0 36px var(--accent)) drop-shadow(0 0 62px var(--accent-glow)) drop-shadow(0 0 92px rgba(96, 165, 250, 0.65)) brightness(1.24);
+  }
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes messageIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes riseIn { from { opacity: 0; transform: translateY(10px) scale(0.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(-8px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+@keyframes modalPop { from { opacity: 0; transform: scale(0.96) translateY(6px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes drawerIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes listIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Staggered entrance for the empty-state suggestions. */
+.suggestions .suggestion { animation: messageIn var(--dur-3) var(--ease-spring) both; }
+.suggestions .suggestion:nth-child(1) { animation-delay: 40ms; }
+.suggestions .suggestion:nth-child(2) { animation-delay: 80ms; }
+.suggestions .suggestion:nth-child(3) { animation-delay: 120ms; }
+.suggestions .suggestion:nth-child(4) { animation-delay: 160ms; }
+
+/* History items fade in once when the sidebar list first paints. */
+.history-list .history-item { animation: fadeIn var(--dur-2) var(--ease-out); }
+
+/* Message entrances. `renderMessages` adds `.enter` only to freshly created nodes, so rebuilding a
+   streaming node on every tick never replays the entrance (which caused the transcript to flicker). */
+.message.enter { animation: messageIn var(--dur-2) var(--ease-spring); }
+
+/* Sidebar tree and Git panel: only genuinely new rows carry `.list-enter` (added by the render code by
+   diffing against the previous listing), so switching to the view or a live file change materialises the
+   rows with a light stagger while untouched rows never replay and cause flicker. */
+.tree-file-row.list-enter,
+.tree-folder.list-enter,
+.git-group.list-enter,
+.git-row.list-enter,
+.sidebar-tree-empty.list-enter,
+.git-empty.list-enter {
+  animation: listIn var(--dur-2) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 16ms);
+}
+
+/* Cross-fade the shell surfaces only while the theme is switching. */
+.theme-transition body,
+.theme-transition .shell,
+.theme-transition .sidebar,
+.theme-transition .chat,
+.theme-transition .drawer,
+.theme-transition .chat-header,
+.theme-transition .composer,
+.theme-transition .message-bubble,
+.theme-transition .user-bubble,
+.theme-transition .agent-bubble {
+  transition:
+    background-color var(--dur-3) var(--ease-out),
+    color var(--dur-3) var(--ease-out),
+    border-color var(--dur-3) var(--ease-out);
+}
+
+/* Collapsible <details>: animate height + fade on open/close, and a rotating chevron affordance. */
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow: clip;
+    content-visibility: hidden;
+    transition:
+      block-size var(--dur-3) var(--ease-out),
+      opacity var(--dur-2) var(--ease-out),
+      content-visibility var(--dur-3) allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+    content-visibility: visible;
+  }
+}
+
+.fold-summary,
+.stage-settings > summary,
+.stage-options > summary { list-style: none; display: flex; align-items: center; gap: 8px; }
+.fold-summary::-webkit-details-marker,
+.stage-settings > summary::-webkit-details-marker,
+.stage-options > summary::-webkit-details-marker { display: none; }
+.fold-summary::before,
+.stage-settings > summary::before,
+.stage-options > summary::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  opacity: 0.7;
+  transition: transform var(--dur-2) var(--ease-spring), opacity var(--dur-2) var(--ease-out);
+}
+.fold[open] > .fold-summary::before,
+.stage-settings[open] > summary::before,
+.stage-options[open] > summary::before { transform: rotate(45deg); opacity: 1; }
+
+/* ---------------------------------------------------------------------------
+   Universal smooth baseline.
+
+   Every element eases the paint/compositor-only properties below, so no hover,
+   selection, focus, status or colour change ever snaps. Layout props are
+   deliberately excluded (no width/height/inset/etc.), which keeps the effect
+   cheap: only background-colour, border-colour, colour, box-shadow, opacity and
+   transform are touched.
+
+   The selector is wrapped in `:where()` so it contributes zero specificity:
+   any component that already declares its own `transition` keeps its tuned
+   duration and easing untouched. Buttons already smooth these properties from
+   base.css; this layer covers everything else (badges, dots, rows, cards,
+   icons, chips, summaries…).
+   --------------------------------------------------------------------------- */
+:where(*, *::before, *::after) {
+  transition:
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    opacity var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-out),
+    fill var(--dur-2) var(--ease-out),
+    stroke var(--dur-2) var(--ease-out);
+}
+
+/* Containers toggled through the `.hidden` class cannot transition `display`,
+   so they get a one-shot entrance whenever they become visible again. */
+.drawer:not(.hidden) { animation: drawerIn var(--dur-3) var(--ease-spring); }
+.editor:not(.hidden) { animation: riseIn var(--dur-2) var(--ease-spring); }
+.sidebar-conversations:not(.hidden),
+.sidebar-tree:not(.hidden),
+.sidebar-git:not(.hidden),
+.sidebar-search:not(.hidden) { animation: fadeIn var(--dur-2) var(--ease-out); }
+.install-app-btn:not(.hidden) { animation: fadeIn var(--dur-2) var(--ease-out); }
+.context-menu { animation: selectOpen var(--dur-2) var(--ease-spring); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

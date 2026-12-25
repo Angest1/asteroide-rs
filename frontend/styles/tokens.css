@@ -1,0 +1,303 @@
+/* ============================================================================
+   tokens.css — design system foundation
+   - Cosmic Void theme: Dark Space Navy (#0D0E15) with Electric Blue (#2563eb)
+   - Dark Gray theme: Classic Charcoal (#161616) with Electric Violet (#a855f7)
+   - Light theme: Luminous (#f4f6f8) with Electric Blue (#2563eb)
+   ============================================================================ */
+
+:root {
+  /* ---- Primitive palette ---- */
+  --space-navy: #0D0E15;
+  --space-deep: #07080d;
+  --space-surface: #151828;
+
+  --charcoal-bg: #161616;
+  --charcoal-deep: #0c0c0c;
+  --charcoal-surface: #1c1c1c;
+
+  /* Blue & Accent Palette (#2563eb) */
+  --blue-300: #93c5fd;
+  --blue-400: #60a5fa;
+  --blue-500: #3b82f6;
+  --blue-600: #2563eb;
+  --blue-700: #1d4ed8;
+  --blue-800: #1e40af;
+  --blue-glow: #60a5fa;
+
+  /* Electric Violet & Purple Palette */
+  --violet-300: #d8b4fe;
+  --violet-400: #c084fc;
+  --violet-500: #a855f7;
+  --violet-600: #8b5cf6;
+  --violet-700: #7c3aed;
+  --violet-800: #6d28d9;
+  --violet-glow: #a78bfa;
+
+  --pink-300: #fbcfe8;
+  --pink-400: #f472b6;
+  --pink-500: #ec4899;
+  --pink-600: #db2777;
+
+  --cyan-300: #a5f3fc;
+  --cyan-400: #38bdf8;
+  --cyan-500: #0ea5e9;
+
+  /* Standard Green & Red Git Diff Colors */
+  --diff-add: #34d399;
+  --diff-add-bg: rgba(52, 211, 153, 0.12);
+  --diff-del: #f87171;
+  --diff-del-bg: rgba(248, 113, 113, 0.12);
+  --diff-hunk: #818cf8;
+  --diff-hunk-bg: rgba(129, 140, 248, 0.10);
+
+  /* Functional alert colors */
+  --amber-500: #fbbf24;
+  --red-500: #f87171;
+  --green-500: #34d399;
+  --blue-500: #38bdf8;
+
+  /* Agent badges */
+  --claude: #fb923c;
+  --codex: #34d399;
+  --gemini: #38bdf8;
+  --opencode: #c084fc;
+
+  /* Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-full: 999px;
+
+  /* Motion */
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ======================== Theme 1: Cosmic Void (Default) ======================== */
+  color-scheme: dark;
+
+  --bg-deep: #07080d;
+  --bg: #0D0E15;
+  --sidebar: #11131f;
+  --surface: #16192b;
+  --surface-raised: #1d2138;
+  --surface-soft: #131524;
+  --surface-hover: #242947;
+  --surface-active: #2d3358;
+
+  --border: #22263f;
+  --border-light: #2f3558;
+  --border-subtle: rgba(96, 165, 250, 0.16);
+  --border-focus: rgba(96, 165, 250, 0.65);
+  --border-strong: var(--accent-border);
+
+  --text: #f5f7fc;
+  --text-soft: #d2d8eb;
+  --muted: #929cb8;
+  --subtle: #697394;
+  --faint: #464d68;
+
+  /* Primary Accent: Luminous Electric Blue (#60a5fa) */
+  --accent: #60a5fa;
+  --accent-strong: #93c5fd;
+  --accent-soft: rgba(96, 165, 250, 0.16);
+  --accent-glow: rgba(96, 165, 250, 0.45);
+  --accent-text: #ffffff;
+  --accent-border: rgba(96, 165, 250, 0.45);
+
+  --accent-purple: #a855f7;
+  --accent-purple-soft: rgba(168, 85, 247, 0.14);
+  --accent-purple-glow: rgba(168, 85, 247, 0.35);
+
+  --accent-pink: #ec4899;
+  --accent-pink-soft: rgba(236, 72, 153, 0.14);
+  --accent-pink-glow: rgba(236, 72, 153, 0.35);
+
+  --brand-gradient: linear-gradient(135deg, #93c5fd 0%, #60a5fa 50%, #3b82f6 100%);
+  --brand-gradient-hover: linear-gradient(135deg, #bfdbfe 0%, #93c5fd 50%, #60a5fa 100%);
+  --brand-gradient-soft: linear-gradient(135deg, rgba(147, 197, 253, 0.16) 0%, rgba(96, 165, 250, 0.16) 50%, rgba(59, 130, 246, 0.16) 100%);
+
+  --danger: #f87171;
+  --danger-soft: #2c1619;
+  --danger-border: #5c252a;
+  --danger-text: #fca5a5;
+
+  --warning: #fbbf24;
+  --warning-soft: #282012;
+  --warning-border: #5a451e;
+  --warning-text: #fef08a;
+
+  --info: #38bdf8;
+
+  --glass: rgba(17, 19, 31, 0.82);
+  --glass-strong: rgba(13, 14, 21, 0.94);
+  --code-bg: #090a10;
+  --scroll-thumb: #2a2f4d;
+  --scroll-thumb-hover: #3d446f;
+
+  --shadow-1: 0 2px 8px rgba(3, 4, 8, 0.45);
+  --shadow-2: 0 8px 26px rgba(3, 4, 8, 0.6);
+  --shadow-3: 0 20px 60px rgba(2, 3, 6, 0.8);
+
+  --bubble-user-bg: color-mix(in srgb, var(--accent) 18%, var(--surface-raised));
+  --bubble-user-border: color-mix(in srgb, var(--accent) 45%, var(--border-light));
+  --bubble-user-text: var(--text);
+}
+
+/* ======================== Theme 2: Dark Gray (Classic Charcoal) ======================== */
+:root[data-theme="gray"],
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-deep: #0c0c0c;
+  --bg: #161616;
+  --sidebar: #111111;
+  --surface: #1c1c1c;
+  --surface-raised: #242424;
+  --surface-soft: #181818;
+  --surface-hover: #2a2a2a;
+  --surface-active: #303030;
+
+  --border: #2c2c2c;
+  --border-light: #383838;
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-focus: rgba(168, 85, 247, 0.65);
+  --border-strong: var(--accent-border);
+
+  --text: #f0f0f0;
+  --text-soft: #d4d4d4;
+  --muted: #a0a0a0;
+  --subtle: #737373;
+  --faint: #525252;
+
+  /* Primary Accent: Electric Violet (#a855f7 / #c084fc) */
+  --accent: #a855f7;
+  --accent-strong: #c084fc;
+  --accent-soft: rgba(168, 85, 247, 0.16);
+  --accent-glow: rgba(168, 85, 247, 0.45);
+  --accent-text: #ffffff;
+  --accent-border: rgba(168, 85, 247, 0.45);
+
+  --accent-purple: #c084fc;
+  --accent-purple-soft: rgba(192, 132, 252, 0.15);
+  --accent-purple-glow: rgba(192, 132, 252, 0.4);
+
+  --accent-pink: #ec4899;
+  --accent-pink-soft: rgba(236, 72, 153, 0.14);
+  --accent-pink-glow: rgba(236, 72, 153, 0.35);
+
+  --brand-gradient: linear-gradient(135deg, #d8b4fe 0%, #a855f7 50%, #7c3aed 100%);
+  --brand-gradient-hover: linear-gradient(135deg, #f3e8ff 0%, #d8b4fe 50%, #a855f7 100%);
+  --brand-gradient-soft: linear-gradient(135deg, rgba(216, 180, 254, 0.16) 0%, rgba(168, 85, 247, 0.16) 50%, rgba(124, 58, 237, 0.16) 100%);
+
+  --danger: #f87171;
+  --danger-soft: #2b1518;
+  --danger-border: #57292d;
+  --danger-text: #f7c7c5;
+
+  --warning: #fbbf24;
+  --warning-soft: #1f1b11;
+  --warning-border: #524021;
+  --warning-text: #e5d8be;
+
+  --info: #38bdf8;
+
+  --glass: rgba(24, 24, 24, 0.82);
+  --glass-strong: rgba(20, 20, 20, 0.92);
+  --code-bg: #0f0f0f;
+  --scroll-thumb: #363636;
+  --scroll-thumb-hover: #4a4a4a;
+
+  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 8px 26px rgba(0, 0, 0, 0.45);
+  --shadow-3: 0 20px 60px rgba(0, 0, 0, 0.6);
+
+  --bubble-user-bg: color-mix(in srgb, var(--accent) 18%, var(--surface-raised));
+  --bubble-user-border: color-mix(in srgb, var(--accent) 45%, var(--border-light));
+  --bubble-user-text: var(--text);
+}
+
+/* ======================== Theme 3: Light (Luminous) ======================== */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-deep: #e9edf0;
+  --bg: #f4f6f8;
+  --sidebar: #ffffff;
+  --surface: #ffffff;
+  --surface-raised: #f6f8fa;
+  --surface-soft: #f1f3f6;
+  --surface-hover: #eaedf1;
+  --surface-active: #e2e6eb;
+
+  --border: #d8dee4;
+  --border-light: #cbd2d9;
+  --border-subtle: rgba(37, 99, 235, 0.08);
+  --border-focus: rgba(37, 99, 235, 0.4);
+  --border-strong: var(--accent-border);
+
+  --text: #161a20;
+  --text-soft: #323842;
+  --muted: #58606e;
+  --subtle: #7a8391;
+  --faint: #9da7b5;
+
+  /* Primary Accent: #2563eb */
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.12);
+  --accent-glow: rgba(37, 99, 235, 0.25);
+  --accent-text: #ffffff;
+  --accent-border: #bfdbfe;
+
+  --accent-purple: #7c3aed;
+  --accent-purple-soft: rgba(124, 58, 237, 0.1);
+  --accent-purple-glow: rgba(124, 58, 237, 0.2);
+
+  --accent-pink: #db2777;
+  --accent-pink-soft: rgba(219, 39, 119, 0.1);
+  --accent-pink-glow: rgba(219, 39, 119, 0.2);
+
+  --brand-gradient: linear-gradient(135deg, #3b82f6 0%, #2563eb 50%, #1d4ed8 100%);
+  --brand-gradient-hover: linear-gradient(135deg, #60a5fa 0%, #1d4ed8 50%, #1e40af 100%);
+  --brand-gradient-soft: linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(37, 99, 235, 0.1) 50%, rgba(29, 78, 216, 0.1) 100%);
+
+  --danger: #c2413f;
+  --danger-soft: #fdecec;
+  --danger-border: #f2c9c8;
+  --danger-text: #98211f;
+
+  --warning: #a86a12;
+  --warning-soft: #fdf3e2;
+  --warning-border: #f0d9b0;
+  --warning-text: #7c4c0c;
+
+  --info: #0284c7;
+
+  --glass: rgba(255, 255, 255, 0.85);
+  --glass-strong: rgba(255, 255, 255, 0.95);
+  --code-bg: #f6f8fa;
+  --scroll-thumb: #c4cbd4;
+  --scroll-thumb-hover: #a8b2bd;
+
+  --shadow-1: 0 1px 3px rgba(18, 22, 36, 0.08);
+  --shadow-2: 0 8px 24px rgba(18, 22, 36, 0.12);
+  --shadow-3: 0 20px 50px rgba(18, 22, 36, 0.18);
+
+  --bubble-user-bg: color-mix(in srgb, var(--accent) 14%, var(--surface-raised));
+  --bubble-user-border: color-mix(in srgb, var(--accent) 40%, var(--border-light));
+  --bubble-user-text: var(--text);
+}

@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Minimal capability for AsteroIDE main window (DSK-01.5)","local":true,"windows":["main"],"permissions":["core:default"]}}

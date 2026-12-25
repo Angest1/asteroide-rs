@@ -1,0 +1,87 @@
+/* ============================================================================
+   highlight-theme.css — syntax colors adapted to the app palettes
+   (cosmic / gray / light). highlight.js emits .hljs-* classes; we map them to
+   per-theme variables so the editor matches AsteroIDE in every theme.
+   ============================================================================ */
+
+:root,
+:root[data-theme="gray"],
+:root[data-theme="dark"] {
+  --hl-text: #d4d4d4;
+  --hl-comment: #6a9955;
+  --hl-keyword: #c586c0;
+  --hl-string: #ce9178;
+  --hl-number: #b5cea8;
+  --hl-literal: #569cd6;
+  --hl-type: #4ec9b0;
+  --hl-function: #dcdcaa;
+  --hl-variable: #9cdcfe;
+  --hl-attr: #9cdcfe;
+  --hl-tag: #569cd6;
+  --hl-builtin: #4ec9b0;
+  --hl-meta: #c586c0;
+  --hl-symbol: #dcdcaa;
+  --hl-deletion-bg: rgba(248, 113, 113, 0.16);
+  --hl-addition-bg: rgba(52, 211, 153, 0.16);
+}
+
+:root[data-theme="light"] {
+  --hl-text: #24292e;
+  --hl-comment: #008000;
+  --hl-keyword: #af00db;
+  --hl-string: #a31515;
+  --hl-number: #098658;
+  --hl-literal: #0000ff;
+  --hl-type: #267f99;
+  --hl-function: #795e26;
+  --hl-variable: #001080;
+  --hl-attr: #e50000;
+  --hl-tag: #800000;
+  --hl-builtin: #267f99;
+  --hl-meta: #af00db;
+  --hl-symbol: #795e26;
+  --hl-deletion-bg: rgba(255, 0, 0, 0.1);
+  --hl-addition-bg: rgba(0, 128, 0, 0.12);
+}
+
+.hljs { color: var(--hl-text); background: transparent; }
+.hljs-comment,
+.hljs-quote { color: var(--hl-comment); font-style: italic; }
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag,
+.hljs-formula { color: var(--hl-keyword); }
+.hljs-string,
+.hljs-regexp,
+.hljs-attribute,
+.hljs-meta .hljs-string { color: var(--hl-string); }
+.hljs-number { color: var(--hl-number); }
+.hljs-literal,
+.hljs-boolean { color: var(--hl-literal); }
+.hljs-type,
+.hljs-class .hljs-title,
+.hljs-title.class_ { color: var(--hl-type); }
+.hljs-title,
+.hljs-title.function_,
+.hljs-function .hljs-title,
+.hljs-section { color: var(--hl-function); }
+.hljs-variable,
+.hljs-template-variable,
+.hljs-params,
+.hljs-property { color: var(--hl-variable); }
+.hljs-attr,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-pseudo { color: var(--hl-attr); }
+.hljs-name,
+.hljs-tag { color: var(--hl-tag); }
+.hljs-built_in { color: var(--hl-builtin); }
+.hljs-meta,
+.hljs-meta .hljs-keyword { color: var(--hl-meta); }
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link { color: var(--hl-symbol); }
+.hljs-deletion { color: var(--hl-text); background: var(--hl-deletion-bg); }
+.hljs-addition { color: var(--hl-text); background: var(--hl-addition-bg); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
