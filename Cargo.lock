@@ -125,14 +125,12 @@ version = "0.1.0"
 dependencies = [
  "asteroide-domain",
  "async-trait",
- "chrono",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
  "tokio-util",
- "tracing",
  "uuid",
 ]
 
@@ -287,17 +285,13 @@ name = "asteroide-workspace"
 version = "0.1.0"
 dependencies = [
  "asteroide-domain",
- "chrono",
  "ignore",
- "notify",
  "regex",
  "serde",
- "serde_json",
  "similar",
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
- "tracing",
 ]
 
 [[package]]
