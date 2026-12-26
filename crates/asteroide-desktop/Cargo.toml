@@ -21,7 +21,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 asteroide-domain = { path = "../asteroide-domain" }
-asteroide-orchestrator = { path = "../asteroide-orchestrator" }
 asteroide-radar = { path = "../asteroide-radar" }
 asteroide-server = { path = "../asteroide-server" }
 asteroide-store = { path = "../asteroide-store" }

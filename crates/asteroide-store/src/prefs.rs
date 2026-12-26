@@ -5,14 +5,6 @@ use crate::error::StoreResult;
 use crate::fs_atomic::{read_json_bounded, write_json_atomic};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum LaunchMode {
-    #[default]
-    Orchestrator,
-    Radar,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum PipTriggerMode {
     #[default]
@@ -80,7 +72,6 @@ impl PipPrefs {
     }
 }
 
-pub const DEFAULT_REMOTE_PORT: u16 = 43110;
 pub const DEFAULT_TELEMETRY_PORT: u16 = 4318;
 pub const DEFAULT_TELEMETRY_FALLBACK_PORT: u16 = 4319;
 
@@ -181,94 +172,25 @@ pub fn sanitize_locale_pref(raw: &str) -> String {
     "auto".to_string()
 }
 
-fn sanitize_locale(raw: &str) -> String {
-    sanitize_locale_pref(raw)
-}
-
-/// Persistent Remote Access preferences (`D-027`).
-/// Runtime enablement is intentionally NOT stored so the server always starts disabled on launch.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RemotePrefs {
-    /// Local loopback (`127.0.0.1`) port in `1024..=65535`. Defaults to `43110`.
-    #[serde(default = "default_remote_port")]
-    pub port: u16,
-    /// Optional user-supplied HTTPS base URL (e.g. `https://my-pc.tailnet.ts.net`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub custom_base_url: Option<String>,
-}
-
-fn default_remote_port() -> u16 {
-    DEFAULT_REMOTE_PORT
-}
-
-impl Default for RemotePrefs {
-    fn default() -> Self {
-        Self {
-            port: DEFAULT_REMOTE_PORT,
-            custom_base_url: None,
-        }
-    }
-}
-
-impl RemotePrefs {
-    pub fn sanitized(mut self) -> Self {
-        if self.port < 1024 {
-            self.port = DEFAULT_REMOTE_PORT;
-        }
-        self.custom_base_url = self
-            .custom_base_url
-            .as_deref()
-            .and_then(sanitize_custom_https_url);
-        self
-    }
-}
-
-fn sanitize_custom_https_url(raw: &str) -> Option<String> {
-    let trimmed = raw.trim().trim_end_matches('/');
-    if trimmed.is_empty() || trimmed.len() > 256 || trimmed.contains('\0') {
-        return None;
-    }
-    let with_scheme = if trimmed.starts_with("https://") {
-        trimmed.to_string()
-    } else if !trimmed.contains("://") {
-        format!("https://{trimmed}")
-    } else {
-        return None;
-    };
-    let rest = with_scheme.strip_prefix("https://")?;
-    if rest.is_empty()
-        || rest.contains('@')
-        || rest.contains('?')
-        || rest.contains('#')
-        || rest.contains('\\')
-        || rest.contains("..")
-        || rest.chars().any(char::is_whitespace)
-    {
-        return None;
-    }
-    let host_port = rest.split('/').next().unwrap_or("");
-    if host_port.is_empty() || host_port.starts_with('.') || host_port.starts_with(':') {
-        return None;
-    }
-    Some(with_scheme)
+fn sanitize_workspace_path(raw: Option<String>) -> Option<String> {
+    raw.map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && !s.contains('\0') && s.len() <= 1024)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppPrefs {
     pub version: u32,
-    pub last_mode: LaunchMode,
     #[serde(default = "default_retention")]
     pub radar_retention_days: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_workspace_path: Option<String>,
     #[serde(default)]
     pub watched_workspaces: Vec<String>,
     #[serde(default)]
     pub disabled_providers: Vec<String>,
     #[serde(default)]
     pub pip: PipPrefs,
-    #[serde(default)]
-    pub remote: RemotePrefs,
     #[serde(default)]
     pub telemetry: TelemetryHubPrefs,
     #[serde(default = "default_locale")]
@@ -283,19 +205,18 @@ impl Default for AppPrefs {
     fn default() -> Self {
         Self {
             version: 1,
-            last_mode: LaunchMode::Orchestrator,
             radar_retention_days: 30,
+            last_workspace_path: None,
             watched_workspaces: Vec::new(),
             disabled_providers: Vec::new(),
             pip: PipPrefs::default(),
-            remote: RemotePrefs::default(),
             telemetry: TelemetryHubPrefs::default(),
             locale: default_locale(),
         }
     }
 }
 
-/// Per-user local preferences stored atomically in `%LOCALAPPDATA%\AsteroIDE\prefs.json` (`DSK-01.10`).
+/// Per-user local preferences stored atomically in `%LOCALAPPDATA%\AsteroIDE\prefs.json` (`DSK-01.10`, `D-047`).
 pub struct PrefsStore {
     path: PathBuf,
 }
@@ -328,9 +249,9 @@ impl PrefsStore {
         match read_json_bounded::<AppPrefs>(&self.path, 256 * 1024) {
             Ok(mut prefs) if prefs.version == 1 => {
                 prefs.pip = prefs.pip.sanitized();
-                prefs.remote = prefs.remote.sanitized();
                 prefs.telemetry = prefs.telemetry.sanitized();
-                prefs.locale = sanitize_locale(&prefs.locale);
+                prefs.locale = sanitize_locale_pref(&prefs.locale);
+                prefs.last_workspace_path = sanitize_workspace_path(prefs.last_workspace_path);
                 prefs
             }
             _ => AppPrefs::default(),
@@ -340,9 +261,9 @@ impl PrefsStore {
     pub fn save(&self, prefs: &AppPrefs) -> StoreResult<()> {
         let mut clean = prefs.clone();
         clean.pip = clean.pip.sanitized();
-        clean.remote = clean.remote.sanitized();
         clean.telemetry = clean.telemetry.sanitized();
-        clean.locale = sanitize_locale(&clean.locale);
+        clean.locale = sanitize_locale_pref(&clean.locale);
+        clean.last_workspace_path = sanitize_workspace_path(clean.last_workspace_path);
         write_json_atomic(&self.path, &clean)
     }
 }
@@ -353,16 +274,15 @@ mod tests {
     use tempfile::TempDir;
 
     #[test]
-    fn legacy_v1_prefs_without_pip_field_loads_with_defaults() {
+    fn legacy_v1_prefs_with_removed_fields_loads_cleanly() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("prefs.json");
         std::fs::write(
             &path,
-            r#"{"version":1,"lastMode":"radar","radarRetentionDays":14}"#,
+            r#"{"version":1,"lastMode":"radar","radarRetentionDays":14,"remote":{"port":43110}}"#,
         )
         .unwrap();
         let loaded = PrefsStore::new(path).load_or_default();
-        assert_eq!(loaded.last_mode, LaunchMode::Radar);
         assert_eq!(loaded.radar_retention_days, 14);
         assert_eq!(loaded.pip, PipPrefs::default());
         assert_eq!(loaded.pip.trigger_mode, PipTriggerMode::OnMinimize);
@@ -378,7 +298,7 @@ mod tests {
         let prefs = AppPrefs {
             pip: PipPrefs {
                 trigger_mode: PipTriggerMode::OnBlur,
-                idle_opacity_pct: 10, // below safe floor -> clamped to 50
+                idle_opacity_pct: 10,
                 idle_dim_enabled: false,
                 geometry: Some(PipGeometry {
                     x: 1520,
@@ -404,42 +324,12 @@ mod tests {
         let path = dir.path().join("prefs.json");
         std::fs::write(
             &path,
-            r#"{"version":1,"lastMode":"radar","pip":{"triggerMode":"on_minimize","idleOpacityPct":85,"idleDimEnabled":true,"geometry":{"x":1353,"y":833,"width":583,"height":207}}}"#,
+            r#"{"version":1,"pip":{"triggerMode":"on_minimize","idleOpacityPct":85,"idleDimEnabled":true,"geometry":{"x":1353,"y":833,"width":583,"height":207}}}"#,
         )
         .unwrap();
         let loaded = PrefsStore::new(path).load_or_default();
         assert!(loaded.pip.geometry.is_none());
         assert!(loaded.pip.geometry_v2);
-    }
-
-    #[test]
-    fn remote_prefs_default_sanitizes_port_and_https_url_without_persisting_enabled() {
-        let dir = TempDir::new().unwrap();
-        let store = PrefsStore::new(dir.path().join("prefs.json"));
-        let prefs = AppPrefs {
-            remote: RemotePrefs {
-                port: 80, // privileged port -> falls back to 43110
-                custom_base_url: Some("my-pc.tailnet.ts.net/".into()),
-            },
-            ..Default::default()
-        };
-        store.save(&prefs).unwrap();
-        let raw = std::fs::read_to_string(store.path()).unwrap();
-        assert!(!raw.contains("enabled"));
-        let loaded = store.load_or_default();
-        assert_eq!(loaded.remote.port, DEFAULT_REMOTE_PORT);
-        assert_eq!(
-            loaded.remote.custom_base_url.as_deref(),
-            Some("https://my-pc.tailnet.ts.net")
-        );
-
-        let insecure = RemotePrefs {
-            port: 43120,
-            custom_base_url: Some("http://insecure.example.com".into()),
-        }
-        .sanitized();
-        assert_eq!(insecure.port, 43120);
-        assert!(insecure.custom_base_url.is_none());
     }
 
     #[test]
@@ -449,10 +339,7 @@ mod tests {
         assert_eq!(sanitize_locale_pref("AUTO"), "auto");
         assert_eq!(sanitize_locale_pref("en"), "en");
         assert_eq!(sanitize_locale_pref("es-CL"), "es-cl");
-        assert_eq!(sanitize_locale_pref("fr"), "fr");
-        assert_eq!(sanitize_locale_pref("pt-BR"), "pt-br");
         assert_eq!(sanitize_locale_pref("../etc/passwd"), "auto");
-        assert_eq!(sanitize_locale_pref("en/../../bad"), "auto");
         assert_eq!(sanitize_locale_pref("a"), "auto");
     }
 }

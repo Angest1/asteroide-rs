@@ -310,10 +310,12 @@ export class RadarSankeyCanvas {
     ctx.clearRect(0, 0, rect.width, rect.height);
 
     if (!this.boxes.length) {
-      ctx.fillStyle = pal.muted;
-      ctx.font = `500 13px ${UI_FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('No hay actividad suficiente en este periodo.', rect.width / 2, rect.height / 2);
+      if (this.snapshot?.sessions?.length || this.snapshot?.nodes?.length) {
+        ctx.fillStyle = pal.muted;
+        ctx.font = `500 13px ${UI_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('No hay actividad suficiente en este periodo.', rect.width / 2, rect.height / 2);
+      }
       return FPS.idle;
     }
 

@@ -1,170 +1,222 @@
-/* ============================================================================
-   layout.css — windowed rails shell: sidebar · chat · drawer
-   ============================================================================ */
+/* ============================================================
+   layout.css — Canvas-First Radar Workspace + Code Tab + Overlay Drawer
+   Main screen = 100% full-viewport Radar (floating left live-chat cards + KPI HUD).
+   Code tab = read-only Explorer/Git/Search + Code & Diff viewer.
+   Observability drawer = floating right overlay (closed by default, zero canvas squeeze).
+   ============================================================ */
 
-.shell {
-  display: grid;
-  grid-template-columns: 284px minmax(0, 1fr);
-  height: 100%;
-  padding: 10px;
-  gap: 10px;
-  background:
-    radial-gradient(1200px 500px at 12% -8%, var(--accent-purple-soft), transparent 60%),
-    radial-gradient(900px 400px at 90% -5%, var(--accent-soft), transparent 55%),
-    var(--bg-deep);
-}
-.shell.drawer-open { grid-template-columns: 284px minmax(0, 1fr) minmax(360px, 430px); }
-
-/* ---------- Sidebar rail ---------- */
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 14px 12px 12px;
+.readonly-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-full);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--sidebar);
-  gap: 10px;
-  position: relative;
-  z-index: 10;
-  box-shadow: var(--shadow-2);
-  overflow: hidden;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
-/* ---------- Main chat window ---------- */
-.chat {
-  position: relative;
+@media (max-width: 1120px) {
+  .readonly-pill { display: none; }
+}
+
+/* Integrated Code & Project Inspection Tab (strictly read-only) */
+.radar-view-panel.radar-code-panel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--bg);
+  padding: 0;
+}
+.radar-view-panel.radar-code-panel.hidden { display: none; }
+
+.code-sidebar {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg);
-  box-shadow: var(--shadow-2);
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
   overflow: hidden;
 }
 
-/* ---------- Control drawer ---------- */
-.drawer {
+.sidebar-nav-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.sidebar-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.sidebar-nav-btn:hover { background: var(--surface-hover); color: var(--text); }
+.sidebar-nav-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+}
+
+.code-sidebar .sidebar-tree,
+.code-sidebar .sidebar-git,
+.code-sidebar .sidebar-search {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   min-height: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--sidebar);
-  position: relative;
-  z-index: 12;
-  box-shadow: var(--shadow-2);
   overflow: hidden;
 }
+.code-sidebar .hidden { display: none; }
 
-/* ---------- Composer zone ---------- */
-.composer-zone {
-  padding: 0 clamp(16px, 4vw, 44px) 12px;
-  position: relative;
-  z-index: 20;
+.code-editor-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg);
+  overflow: hidden;
 }
-.composer-zone > * {
-  max-width: 840px;
-  margin-left: auto;
-  margin-right: auto;
+.code-editor-pane.editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 
-.scrim {
+.editor-empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.editor-empty-state.hidden { display: none; }
+
+/* Floating Right Observability Drawer Overlay (closed by default, zero canvas compression) */
+.drawer-scrim {
   position: fixed;
   inset: 0;
-  z-index: 30;
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  animation: fadeIn var(--dur-2) var(--ease-out);
+  z-index: 74;
+  background: rgba(5, 7, 13, 0.28);
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.drawer-scrim.hidden { display: none; }
+
+.drawer.drawer-overlay {
+  position: fixed;
+  top: 53px;
+  right: 0;
+  bottom: 0;
+  z-index: 75;
+  display: flex;
+  flex-direction: column;
+  width: min(410px, 94vw);
+  min-height: 0;
+  background: color-mix(in srgb, var(--sidebar) 94%, transparent);
+  backdrop-filter: blur(14px);
+  border-left: 1px solid var(--border);
+  box-shadow: -14px 0 36px rgba(0, 0, 0, 0.36);
+  overflow: hidden;
+  transform: translateX(0);
+  opacity: 1;
+  transition: transform 220ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+.drawer.drawer-overlay.hidden {
+  display: none;
 }
 
-/* ---------- Responsive ---------- */
-@media (max-width: 1180px) {
-  .shell, .shell.drawer-open { grid-template-columns: 272px minmax(0, 1fr); }
-  .notice, .shell.drawer-open > .notice { left: 50%; }
-  .drawer {
-    position: fixed;
-    top: 10px; right: 10px; bottom: 10px;
-    z-index: 35;
-    width: min(440px, calc(100vw - 20px));
-    box-shadow: -18px 0 60px rgba(0, 0, 0, 0.55);
-    border-color: var(--border-light);
-    border-radius: var(--radius-lg);
-    animation: drawerIn var(--dur-3) var(--ease-spring);
+.drawer.drawer-overlay #close-control {
+  display: inline-flex;
+}
+
+/* Keep toast notices centered and above the full-viewport Radar workspace and overlay drawer */
+.notice {
+  left: 50%;
+  top: 68px;
+  z-index: 150;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.drawer-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.drawer-tabs::-webkit-scrollbar { display: none; }
+
+.drawer-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+  gap: 10px;
+}
+.drawer-pane.hidden { display: none; }
+
+/* Ensure open-in-code button in Radar inspector looks crisp */
+.radar-open-code {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .radar-code-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 42% minmax(0, 1fr);
+  }
+  .code-sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
   }
 }
-
-@media (max-width: 820px) {
-  /* Full-bleed app: no window padding, no rounded cards, use the whole viewport. */
-  .shell, .shell.drawer-open { grid-template-columns: minmax(0, 1fr); padding: 0; gap: 0; height: 100dvh; }
-  .chat { border: 0; border-radius: 0; box-shadow: none; }
-  .chat-header { border-radius: 0; padding: 10px 12px; gap: 8px; }
-  .chat-header-right { gap: 6px; }
-  .only-mobile { display: grid; place-items: center; }
-  /* Mirrored: the chat tree opens from the right, matching the hamburger on the far right. */
-  .sidebar {
-    position: fixed;
-    top: 0; bottom: 0; right: 0; left: auto;
-    height: 100dvh;
-    z-index: 40;
-    width: min(86vw, 340px);
-    transform: translateX(108%);
-    transition: transform var(--dur-3) var(--ease-spring);
-    /* No shadow and no focus while closed: both would show at the edge of the chat. */
-    box-shadow: none;
-    visibility: hidden;
-    border: 0; border-radius: 0;
-  }
-  .sidebar.open { transform: none; visibility: visible; box-shadow: -18px 0 60px rgba(0, 0, 0, 0.55); }
-  /* The header already has the panel button. */
-  .shell .drawer-handle, body .drawer-handle { display: none; }
-  .drawer {
-    position: fixed;
-    top: 0; right: 0; bottom: 0; left: 0;
-    width: 100vw; height: 100dvh;
-    border: 0; border-radius: 0;
-    box-shadow: none;
-  }
-  .drawer-pane { padding: 12px; }
-  /* The two-column role form is too cramped on phones; stack it so nothing overlaps. */
-  .role-settings { grid-template-columns: 1fr; }
-  .composer-zone { padding: 0 10px 8px; }
-  /* Icon-only header buttons keep the bar from overflowing. */
-  #header-install-app { width: 34px; height: 34px; padding: 0; }
-  #header-install-app > span { display: none; }
-  #toggle-hidden { height: 34px; padding: 0 7px; gap: 4px; }
-  .suggestions { grid-template-columns: 1fr; }
-  /* 16px keeps phones from zooming into the field. */
-  .composer textarea { font-size: 16px; }
-  .dialog-action-btn { padding: 6px 8px; }
-  .dialog-action-btn > span { display: none; }
-  .message-tools { opacity: 1; }
-  .shell { background: var(--bg-deep); }
-}
-
-@media (max-width: 560px) {
-  /* The title keeps its place: exporting is also the /exportar command. */
-  #export-chat, .app-menu-chevron, #mode-toggle-radar .mode-label-extra { display: none; }
-  .chat-header .toolbar-button, .chat-header .theme-toggle { width: 36px; height: 36px; padding: 0; justify-content: center; }
-}
-
-@media (max-width: 430px) {
-  .chat-header { padding: 0 10px; }
-  .drawer-tabs { gap: 2px; }
-  .drawer-tab { width: 32px; height: 32px; }
-  .stat-grid { grid-template-columns: 1fr; }
-}
-
-/* In the side panel the chat has the width of a phone: leave room for its title. */
-#chat-host #export-chat,
-#chat-host .app-menu-chevron,
-#chat-host .mode-label-extra { display: none; }
-#chat-host .chat-header { gap: 8px; padding: 0 12px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .scrim,
-  .drawer { animation: none; }
+  .drawer.drawer-overlay,
+  .drawer-scrim,
+  .sidebar-nav-btn {
+    transition: none;
+  }
 }

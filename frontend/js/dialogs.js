@@ -1,28 +1,27 @@
-/** App menus and dialogs (SRP: menus, workspace picker and rewind prompts only). */
-import { S } from './state.js';
+/** App settings menu and read-only active workspace switcher. */
+import { S, currentWorkspace } from './state.js';
 import { post } from './api.js';
 import { pickNativeFolder } from './runtime-bridge.js';
-import { currentWorkspace } from './composer.js';
-import { activateWorkspace } from './tasks-view.js';
 import { showNotice } from './ui.js';
 import { $, element, icon } from './dom.js';
 import { workspaceLabel } from './format.js';
 import { t } from './i18n.js';
 
 let activeAppMenuTrigger = null;
+let workspaceChangedCallback = null;
 
-export function clearDrafts() {
-  let removed = 0;
-  try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith('swe-draft:')) { localStorage.removeItem(key); removed += 1; }
-  } catch { /* storage unavailable */ }
-  return removed;
+export function setWorkspaceChangedHandler(fn) {
+  workspaceChangedCallback = fn;
 }
 
 export function clearAllLocalData() {
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith('swe-')) localStorage.removeItem(key);
-    for (const key of Object.keys(sessionStorage)) if (key.startsWith('swe-')) sessionStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('swe-') || key.startsWith('asteroide.')) localStorage.removeItem(key);
+    }
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith('swe-') || key.startsWith('asteroide')) sessionStorage.removeItem(key);
+    }
   } catch { /* storage unavailable */ }
 }
 
@@ -93,37 +92,40 @@ export function closeAppMenu() {
 }
 
 export function openWorkspaceDialog() {
-  $('#workspace-input').value = S.state?.workspacePath || '';
-  $('#workspace-error').textContent = '';
-  $('#workspace-error').classList.add('hidden');
-  $('#workspace-dialog').showModal();
+  const input = $('#workspace-input');
+  if (input) input.value = currentWorkspace();
+  const err = $('#workspace-error');
+  if (err) { err.textContent = ''; err.classList.add('hidden'); }
+  $('#workspace-dialog')?.showModal();
 }
 
-export function detectedProjectPaths() {
+function detectedProjectPaths() {
   const seen = new Map();
-  for (const task of S.state?.tasks || []) {
-    const p = task.workspacePath;
+  for (const p of S.detectedWorkspaces || []) {
     if (p) seen.set(String(p).toLowerCase(), p);
   }
-  const current = currentWorkspace();
-  if (current) seen.set(String(current).toLowerCase(), current);
+  for (const s of S.radarSnapshot?.sessions || []) {
+    if (s.workspacePath) seen.set(String(s.workspacePath).toLowerCase(), s.workspacePath);
+  }
+  const cur = currentWorkspace();
+  if (cur) seen.set(cur.toLowerCase(), cur);
   return [...seen.values()].sort((a, b) => workspaceLabel(a).localeCompare(workspaceLabel(b)) || a.localeCompare(b));
 }
 
 export function buildProjectMenu() {
-  const current = String(currentWorkspace() || '').toLowerCase();
+  const current = currentWorkspace().toLowerCase();
   S.projectMenu.replaceChildren();
   const projects = detectedProjectPaths();
-  if (!projects.length) S.projectMenu.append(element('div', 'app-menu-empty', t('orchestrator.noDetectedProjects')));
+  if (!projects.length) S.projectMenu.append(element('div', 'app-menu-empty', t('inspector.noDetectedProjects', null, 'Sin proyectos detectados.')));
   for (const path of projects) {
-    const active = String(path).toLowerCase() === current;
+    const active = path.toLowerCase() === current;
     const item = element('button', `app-menu-item${active ? ' selected' : ''}`);
     item.type = 'button';
     item.setAttribute('role', 'menuitem');
     item.dataset.project = path;
     item.title = path;
     item.append(icon(active ? 'check' : 'folder'), element('span', 'app-menu-item-label', workspaceLabel(path)));
-    if (active) item.append(element('span', 'app-menu-item-meta', t('orchestrator.activeTag')));
+    if (active) item.append(element('span', 'app-menu-item-meta', t('inspector.activeTag', null, 'activo')));
     S.projectMenu.append(item);
   }
   S.projectMenu.append(element('div', 'app-menu-separator'));
@@ -131,7 +133,7 @@ export function buildProjectMenu() {
   choose.type = 'button';
   choose.setAttribute('role', 'menuitem');
   choose.dataset.project = '__choose__';
-  choose.append(icon('folder'), element('span', 'app-menu-item-label', t('orchestrator.chooseAnotherFolder')));
+  choose.append(icon('folder'), element('span', 'app-menu-item-label', t('inspector.chooseAnotherFolder', null, 'Elegir otra carpeta…')));
   S.projectMenu.append(choose);
 }
 
@@ -168,82 +170,31 @@ export async function chooseProject(path) {
   if (!path || path === currentWorkspace()) return;
   try {
     const result = await post('/api/workspace/select', { workspacePath: path });
-    await activateWorkspace(result.workspacePath);
-  } catch (error) { showNotice(error.message, true); }
+    await workspaceChangedCallback?.(result.workspacePath);
+  } catch (error) {
+    showNotice(error.message, true);
+  }
 }
-
-/** Open the native OS folder picker to switch the project. */
 
 export async function pickWorkspaceFolder() {
   closeProjectMenu();
   if (S.picking) return;
   S.picking = true;
   try {
-    const nativePicked = await pickNativeFolder(currentWorkspace());
+    const nativePicked = await pickNativeFolder(currentWorkspace(), t('inspector.selectFolderTitle', null, 'Seleccionar carpeta del proyecto'));
     if (nativePicked !== undefined) {
       if (nativePicked) {
         const res = await post('/api/workspace/select', { workspacePath: nativePicked });
-        await activateWorkspace(res.workspacePath);
+        await workspaceChangedCallback?.(res.workspacePath);
       }
       return;
     }
-    const result = await post('/api/workspace/pick');
-    if (!result.cancelled) await activateWorkspace(result.workspacePath);
-  } catch (error) {
-    // The native picker can be unavailable (e.g. remote session): fall back to manual entry.
     openWorkspaceDialog();
-    $('#workspace-error').textContent = error.message;
-    $('#workspace-error').classList.remove('hidden');
-  } finally { S.picking = false; }
-}
-
-export async function openRewind(checkpointId) {
-  S.rewindTarget = null;
-  S.rewindStageTarget = null;
-  $('#rewind-error').classList.add('hidden');
-  $('#rewind-summary').textContent = 'Calculando qué archivos cambiarían…';
-  $('#rewind-files').replaceChildren();
-  $('#apply-rewind').disabled = true;
-  $('#rewind-dialog').showModal();
-  try {
-    const preview = await post(`/api/tasks/${encodeURIComponent(S.selectedTask.id)}/rewind-preview`, { checkpointId });
-    S.rewindTarget = checkpointId;
-    const names = { restore: 'RESTAURAR', recreate: 'RECREAR', remove: 'QUITAR' };
-    $('#rewind-summary').textContent = preview.changes.length
-      ? `El proyecto vuelve al estado anterior a «${preview.prompt}». ${preview.changes.length} archivo(s) cambiarán${preview.truncated ? ' (lista truncada)' : ''} y ${preview.hiddenMessages} mensaje(s) quedarán ocultos.`
-      : `No hay cambios de archivos que deshacer desde «${preview.prompt}»; solo se ocultarán ${preview.hiddenMessages} mensaje(s).`;
-    for (const change of preview.changes) {
-      const row = element('div', 'rewind-file');
-      row.append(element('span', `tag ${change.status}`, names[change.status] || change.status), element('span', '', change.path));
-      $('#rewind-files').append(row);
-    }
-    $('#apply-rewind').disabled = false;
-  } catch (error) { $('#rewind-summary').textContent = ''; $('#rewind-error').textContent = error.message; $('#rewind-error').classList.remove('hidden'); }
-}
-
-/** Rewind the pipeline to one stage: reruns that stage and the later ones, keeping the earlier progress. */
-
-export async function openStageRewind(stageId) {
-  S.rewindTarget = null;
-  S.rewindStageTarget = null;
-  $('#rewind-error').classList.add('hidden');
-  $('#rewind-summary').textContent = 'Calculando qué archivos cambiarían…';
-  $('#rewind-files').replaceChildren();
-  $('#apply-rewind').disabled = true;
-  $('#rewind-dialog').showModal();
-  try {
-    const preview = await post(`/api/tasks/${encodeURIComponent(S.selectedTask.id)}/rewind-stage-preview`, { stageId });
-    S.rewindStageTarget = stageId;
-    const names = { restore: 'RESTAURAR', recreate: 'RECREAR', remove: 'QUITAR' };
-    const stages = Array.isArray(preview.stages) ? preview.stages.join(', ') : stageId;
-    $('#rewind-summary').textContent = preview.changes.length
-      ? `Vuelve al estado anterior a la etapa «${stageId}». Se reinician ${preview.stages.length} etapa(s) (${stages}) y ${preview.changes.length} archivo(s) cambiarán${preview.truncated ? ' (lista truncada)' : ''}. Las etapas anteriores se conservan.`
-      : `No hay cambios de archivos que deshacer antes de «${stageId}»; se reinician estas etapas: ${stages}. Las etapas anteriores se conservan.`;
-    for (const change of preview.changes) {
-      const row = element('div', 'rewind-file');
-      row.append(element('span', `tag ${change.status}`, names[change.status] || change.status), element('span', '', change.path));
-      $('#rewind-files').append(row);
-    }
-    $('#apply-rewind').disabled = false;
-  } catch (error) { $('#rewind-summary').textContent = ''; $('#rewind-error').textContent = error.message; $('#rewind-error').classList.remove('hidden'); }
+  } catch (error) {
+    openWorkspaceDialog();
+    const err = $('#workspace-error');
+    if (err) { err.textContent = error.message; err.classList.remove('hidden'); }
+  } finally {
+    S.picking = false;
+  }
 }

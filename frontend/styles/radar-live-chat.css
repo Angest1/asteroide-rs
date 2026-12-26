@@ -107,9 +107,9 @@
 .live-tool .radar-event-icon { transition: background-color var(--dur-3), color var(--dur-3); }
 .live-state.is-entering { display: inline-block; }
 
-/* Unified left-panel mode toggle visible on every Radar view except full Chat. */
+/* Unified left-panel mode toggle visible on every Radar view except full Chat and Code. */
 .radar-chat-btn { display: none; padding-inline: 12px; }
-.radar-workspace:not([data-view="feed"]) .radar-chat-btn { display: inline-flex; }
+.radar-workspace:not([data-view="feed"]):not([data-view="code"]) .radar-chat-btn { display: inline-flex; }
 .radar-chat-btn:not([data-mode="off"]) { border-color: var(--accent-border); background: var(--accent-soft); }
 .radar-chat-mode { font-size: 12px; font-weight: 600; }
 

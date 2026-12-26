@@ -27,6 +27,126 @@
   background: rgba(5, 7, 13, 0.62);
 }
 
+.telemetry-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.telemetry-dialog-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.telemetry-dialog-sub {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.telemetry-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.telemetry-close-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.telemetry-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-soft);
+}
+
+.telemetry-pill[data-tone="ok"] {
+  border-color: color-mix(in srgb, var(--ok, #4ade80) 45%, transparent);
+  color: var(--ok, #4ade80);
+}
+
+.telemetry-pill[data-tone="warn"] {
+  border-color: color-mix(in srgb, var(--warning, #fbbf24) 45%, transparent);
+  color: var(--warning, #fbbf24);
+}
+
+.telemetry-input {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.86rem;
+}
+
+.telemetry-cmd-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+}
+
+.telemetry-cmd-box code {
+  flex: 1 1 auto;
+  font-size: 0.78rem;
+  word-break: break-all;
+}
+
+.telemetry-btn-subtle,
+.telemetry-btn-primary {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.telemetry-btn-subtle {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-soft);
+}
+
+.telemetry-btn-subtle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.telemetry-btn-primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-text, #fff);
+}
+
+.telemetry-btn-primary:hover {
+  background: var(--accent-strong);
+}
+
 .telemetry-dialog-body {
   padding: 16px 20px 20px;
   overflow-y: auto;

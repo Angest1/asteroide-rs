@@ -1,26 +1,22 @@
-//! Loopback-only (`127.0.0.1`) Axum HTTP + SSE server for AsteroIDE Orchestrator and Live Radar.
+//! Loopback-only (`127.0.0.1`) strictly read-only Axum HTTP + SSE server for
+//! AsteroIDE Local Agent Radar & Inspector.
 
 pub mod feed_routes;
 mod hooks_classify;
 pub mod hooks_receiver;
 pub mod locales;
+pub mod observability_routes;
 mod otlp_attrs;
 pub mod otlp_proto;
 mod otlp_proto_wire;
 pub mod otlp_receiver;
-pub mod remote_assets;
-pub mod remote_auth;
-mod remote_auth_helpers;
-pub mod remote_sanitize;
-pub mod remote_server;
-mod remote_ws;
 pub mod routes;
+pub mod state;
 pub mod static_assets;
-pub mod tailscale_bridge;
 pub mod telemetry_routes;
 pub mod telemetry_server;
+pub mod workspace_routes;
 
-use asteroide_orchestrator::Orchestrator;
 use asteroide_radar::feed::FeedService;
 use asteroide_radar::RadarService;
 use axum::extract::Request;
@@ -38,13 +34,15 @@ use tokio_util::sync::CancellationToken;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 
+pub use state::{LogBuffer, LogEntry, WorkspaceState};
+
 #[derive(Clone)]
 pub struct AppState {
-    pub orchestrator: Arc<Orchestrator>,
+    pub workspace: WorkspaceState,
     pub radar: Arc<RadarService>,
     pub feed: Arc<FeedService>,
+    pub logs: LogBuffer,
     pub session_token: Option<String>,
-    pub default_mode: String,
 }
 
 /// Generate a cryptographically random 256-bit hex token for one launch, in desktop and browser mode.
@@ -68,98 +66,67 @@ pub fn build_router(state: AppState) -> Router {
         .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION]);
 
     let api = Router::new()
-        // System & SSE
+        // System & internal observability logs
         .route("/api/health", get(routes::health))
         .route("/api/state", get(routes::get_state))
-        .route("/api/metrics", get(routes::get_metrics))
         .route("/api/logs", get(routes::get_logs))
-        .route("/api/events", get(routes::orchestrator_sse))
-        .route("/api/models", get(routes::get_models))
-        .route("/api/profiles", get(routes::get_profiles))
-        // Chat
-        .route("/api/chat", post(routes::post_chat))
-        // Tasks & artifacts
-        .route("/api/tasks/{id}", get(routes::get_task))
-        .route("/api/tasks/{id}/changes", get(routes::get_task_changes))
-        .route("/api/tasks/{id}/terminals", get(routes::get_task_terminals))
-        .route("/api/tasks/{id}/{action}", post(routes::post_task_action))
-        .route("/api/artifact", get(routes::get_artifact))
-        // Config mutations
-        .route("/api/config/agent", post(routes::post_config_agent))
+        .route("/api/logs/clear", post(routes::post_logs_clear))
+        // Strictly read-only workspace inspection
         .route(
-            "/api/config/agent/auto-approve",
-            post(routes::post_config_auto_approve),
+            "/api/workspace/tree",
+            get(workspace_routes::get_workspace_tree),
         )
-        .route("/api/config/stage", post(routes::post_config_stage))
-        .route(
-            "/api/config/pipeline/preset",
-            post(routes::post_config_preset),
-        )
-        .route(
-            "/api/config/stage/when",
-            post(routes::post_config_stage_when),
-        )
-        .route("/api/config/role", post(routes::post_config_role))
-        .route("/api/config/gate", post(routes::post_config_gate))
-        .route("/api/config/move", post(routes::post_config_move))
-        .route(
-            "/api/config/profile/create",
-            post(routes::post_config_profile_create),
-        )
-        .route(
-            "/api/config/profile/delete",
-            post(routes::post_config_profile_delete),
-        )
-        // Workspace explorer, files & search
-        .route("/api/workspace/tree", get(routes::get_workspace_tree))
         .route(
             "/api/workspace/tree/count",
-            get(routes::get_workspace_tree_count),
+            get(workspace_routes::get_workspace_tree_count),
         )
         .route(
             "/api/workspace/file",
-            get(routes::get_workspace_file).post(routes::post_workspace_file),
-        )
-        .route("/api/workspace/select", post(routes::post_workspace_select))
-        .route(
-            "/api/workspace/file/create",
-            post(routes::post_workspace_create),
+            get(workspace_routes::get_workspace_file),
         )
         .route(
-            "/api/workspace/file/rename",
-            post(routes::post_workspace_rename),
+            "/api/workspace/select",
+            post(workspace_routes::post_workspace_select),
         )
         .route(
-            "/api/workspace/file/delete",
-            post(routes::post_workspace_delete),
+            "/api/workspace/search",
+            get(workspace_routes::get_workspace_search),
         )
-        .route("/api/workspace/search", get(routes::get_workspace_search))
         .route(
-            "/api/workspace/search/replace",
-            post(routes::post_workspace_replace),
+            "/api/workspace/changes",
+            get(observability_routes::get_workspace_changes),
         )
-        // Git
-        .route("/api/workspace/git/status", get(routes::get_git_status))
-        .route("/api/workspace/git/diff", get(routes::get_git_diff))
+        .route(
+            "/api/workspace/terminals",
+            get(observability_routes::get_workspace_terminals),
+        )
+        // Strictly read-only Git inspection
+        .route(
+            "/api/workspace/git/status",
+            get(workspace_routes::get_git_status),
+        )
+        .route(
+            "/api/workspace/git/diff",
+            get(workspace_routes::get_git_diff),
+        )
         .route(
             "/api/workspace/git/branches",
-            get(routes::get_git_branches).post(routes::post_git_branches),
+            get(workspace_routes::get_git_branches),
         )
-        .route("/api/workspace/git/init", post(routes::post_git_init))
-        .route("/api/workspace/git/stage", post(routes::post_git_stage))
-        .route("/api/workspace/git/unstage", post(routes::post_git_unstage))
-        .route("/api/workspace/git/commit", post(routes::post_git_commit))
-        .route("/api/workspace/git/log", post(routes::post_git_log))
-        .route("/api/workspace/git/graph", post(routes::post_git_log))
+        .route("/api/workspace/git/log", get(workspace_routes::get_git_log))
         .route(
-            "/api/workspace/git/checkout",
-            post(routes::post_git_checkout),
+            "/api/workspace/git/graph",
+            get(workspace_routes::get_git_log),
         )
         .route(
-            "/api/workspace/git/branch-create",
-            post(routes::post_git_branch_create),
+            "/api/workspace/git/commit-files",
+            get(workspace_routes::get_git_commit_files),
         )
-        // Live Multi-Provider Radar
+        .route(
+            "/api/workspace/git/show-commit",
+            get(workspace_routes::get_git_show_commit),
+        )
+        // Passive Live Multi-Provider Radar
         .route("/api/usage", get(routes::get_usage))
         .route("/api/radar/snapshot", get(routes::get_radar_snapshot))
         .route("/api/radar/stream", get(routes::radar_sse))

@@ -1,7 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::AgentId;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FileChangeStatus {
@@ -55,33 +53,8 @@ pub struct ObservedFileChange {
     pub hunks: Vec<DiffHunk>,
     pub latest_diff: String,
     pub last_updated: String,
-    pub task_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent_id: Option<AgentId>,
+    pub provider: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub harness_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stage_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turn: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub compact_preview: Option<Vec<String>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TaskChangesSummary {
-    pub task_id: String,
-    pub total_files: usize,
-    pub total_additions: usize,
-    pub total_deletions: usize,
-    pub files: Vec<ObservedFileChange>,
-    pub last_updated: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TaskChangesTurn {
-    pub turn: u32,
-    pub summary: TaskChangesSummary,
+    pub session_id: Option<String>,
 }

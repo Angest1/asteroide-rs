@@ -1,14 +1,8 @@
 /**
  * Auto-detectable, extensible internationalization engine (SRP).
- * Shared across Desktop Orchestrator, Live Radar, PiP Mini-HUD, and Read-Only Mobile PWA.
- *
- * - Default preference: `auto` (detects OS/browser language; falls back safely to `en`).
- * - Canonical fallback: `en.json` (every missing or empty key merges from English).
- * - Supports `{var}` named interpolation, simple singular/plural (`tPlural`), and
- *   community locales discovered from `<appDataDir>/locales/*.json`.
+ * Shared across the Local Agent Radar & Inspector desktop app and PiP Mini-HUD.
  */
-
-import { apiUrl, authHeaders, getRuntime, listenTauriEvent, setNativeWindowTitle, syncNativeLocale } from './runtime-bridge.js';
+import { apiUrl, authHeaders, getRuntime, initRuntime, listenTauriEvent, setNativeWindowTitle, syncNativeLocale } from './runtime-bridge.js';
 
 const STORAGE_KEY = 'asteroide.locale';
 const FALLBACK_LOCALE = 'en';
@@ -44,7 +38,6 @@ function readSavedLocalePref() {
   return 'auto';
 }
 
-/** Pure helper: deep-merge `overlay` onto `base`, inheriting non-empty strings from `base`. */
 export function deepMergeCatalog(base, overlay) {
   if (!base || typeof base !== 'object' || Array.isArray(base)) return overlay ?? base;
   if (!overlay || typeof overlay !== 'object' || Array.isArray(overlay)) return base;
@@ -68,7 +61,6 @@ export function deepMergeCatalog(base, overlay) {
   return out;
 }
 
-/** Pure helper: resolve OS/browser languages (`es-CL`, `en-US`, etc.) against available locale codes. */
 export function detectSystemLocale(availableCodes = ['en', 'es'], navigatorLangs) {
   const codes = new Set(availableCodes.map((c) => String(c).toLowerCase()));
   const candidates = Array.isArray(navigatorLangs)
@@ -86,7 +78,6 @@ export function detectSystemLocale(availableCodes = ['en', 'es'], navigatorLangs
   return codes.has(FALLBACK_LOCALE) ? FALLBACK_LOCALE : (availableCodes[0] || FALLBACK_LOCALE);
 }
 
-/** Pure helper: dot-path lookup inside a nested catalog object. */
 export function lookupKey(dict, key) {
   if (!dict || !key) return undefined;
   const parts = String(key).split('.');
@@ -101,7 +92,6 @@ export function lookupKey(dict, key) {
   return typeof cur === 'string' ? cur : undefined;
 }
 
-/** Pure helper: named `{var}` interpolation. */
 export function interpolate(template, vars) {
   if (!vars || typeof template !== 'string') return template;
   return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_, k) =>
@@ -109,23 +99,9 @@ export function interpolate(template, vars) {
   );
 }
 
-function isMobilePage() {
-  return typeof document !== 'undefined' && Boolean(document.body?.classList?.contains('m-body'));
-}
-
-function localesListEndpoint() {
-  return isMobilePage() ? '/remote/api/locales' : apiUrl('/api/locales');
-}
-
-function localeCatalogEndpoint(code) {
-  const safe = encodeURIComponent(code);
-  return isMobilePage() ? `/remote/api/locales/${safe}` : apiUrl(`/api/locales/${safe}`);
-}
-
 async function discoverAvailableLocales() {
   try {
-    const headers = isMobilePage() ? {} : authHeaders();
-    const resp = await fetch(localesListEndpoint(), { cache: 'no-cache', headers });
+    const resp = await fetch(apiUrl('/api/locales'), { cache: 'no-cache', headers: authHeaders() });
     if (!resp.ok) return;
     const data = await resp.json();
     if (Array.isArray(data?.locales) && data.locales.length) {
@@ -141,9 +117,10 @@ async function fetchCatalog(code) {
   const norm = String(code || FALLBACK_LOCALE).toLowerCase();
   if (catalogs.has(norm)) return catalogs.get(norm);
 
+  const safe = encodeURIComponent(norm);
   const tryUrls = [
-    { url: localeCatalogEndpoint(norm), headers: isMobilePage() ? {} : authHeaders() },
-    { url: `/locales/${encodeURIComponent(norm)}.json`, headers: {} },
+    { url: apiUrl(`/api/locales/${safe}`), headers: authHeaders() },
+    { url: `/locales/${safe}.json`, headers: {} },
   ];
   for (const { url, headers } of tryUrls) {
     try {
@@ -176,13 +153,11 @@ function syncDocumentAndTitle() {
   document.documentElement.lang = activeLocale;
   document.documentElement.dir = meta?.direction === 'rtl' ? 'rtl' : 'ltr';
 
-  let titleKey = 'app.windowTitle';
-  if (document.body?.classList?.contains('pip-page')) titleKey = 'pip.title';
-  else if (document.body?.classList?.contains('m-body')) titleKey = 'mobile.title';
+  const titleKey = document.body?.classList?.contains('pip-page') ? 'pip.title' : 'app.windowTitle';
   const nextTitle = t(titleKey, null, '');
   if (nextTitle) {
     document.title = nextTitle;
-    if (getRuntime()?.isTauri && !document.body?.classList?.contains('m-body')) {
+    if (getRuntime()?.isTauri) {
       void setNativeWindowTitle(nextTitle);
     }
   }
@@ -200,6 +175,7 @@ export async function refreshAvailableLocales() {
 }
 
 export async function initI18n(preferredLocale) {
+  if (typeof window !== 'undefined') await initRuntime();
   if (preferredLocale) localePref = normalizePref(preferredLocale);
   if (!initPromise) {
     initPromise = (async () => {
@@ -209,7 +185,6 @@ export async function initI18n(preferredLocale) {
       await fetchCatalog(activeLocale);
       syncDocumentAndTitle();
       applyTranslations(document);
-      // What scripts painted before the catalogs arrived shows keys: paint it again.
       for (const cb of listeners) {
         try { cb(activeLocale, localePref); } catch { /* isolate listener error */ }
       }
@@ -249,10 +224,7 @@ async function applyLocaleChange(nextPref, broadcast = true) {
   return activeLocale;
 }
 
-export async function setLocale(pref) {
-  return applyLocaleChange(pref, true);
-}
-
+export async function setLocale(pref) { return applyLocaleChange(pref, true); }
 export const setLocalePref = setLocale;
 
 export function onLocaleChange(callback) {
@@ -260,7 +232,6 @@ export function onLocaleChange(callback) {
   return () => listeners.delete(callback);
 }
 
-/** Register an in-memory catalog (primarily for unit tests and offline previews). */
 export function registerCatalog(code, dict) {
   const norm = String(code || '').toLowerCase();
   if (!norm || !dict) return;
@@ -268,12 +239,10 @@ export function registerCatalog(code, dict) {
   catalogs.set(norm, baseEn ? deepMergeCatalog(baseEn, dict) : dict);
 }
 
-/** Set active locale synchronously (for unit tests with pre-registered catalogs). */
 export function setActiveLocaleSync(code) {
   activeLocale = String(code || FALLBACK_LOCALE).toLowerCase();
 }
 
-/** Translate a dot-key with optional `{var}` interpolation; falls back to English then `fallback` then `key`. */
 export function t(key, vars, fallback) {
   const active = catalogs.get(activeLocale);
   const en = catalogs.get(FALLBACK_LOCALE);
@@ -281,7 +250,6 @@ export function t(key, vars, fallback) {
   return interpolate(raw, vars);
 }
 
-/** Simple singular/plural helper: resolves `${baseKey}_one` vs `${baseKey}_other`. */
 export function tPlural(baseKey, count, vars = {}, fallback) {
   const n = Number(count) || 0;
   const suffix = Math.abs(n) === 1 ? 'one' : 'other';
@@ -289,19 +257,16 @@ export function tPlural(baseKey, count, vars = {}, fallback) {
   return t(`${baseKey}_${suffix}`, { count: formattedCount, rawCount: n, ...vars }, fallback);
 }
 
-/** Translate a Rust semantic state code (`running`, `waiting_human`, `compacted`, etc.). */
 export function tState(code, fallback) {
   if (!code) return fallback || '';
   return t(`status.${code}`, null, t(`state.${code}`, null, fallback || code));
 }
 
-/** Translate a Rust `AgentPhase` code. */
 export function tPhase(code, fallback) {
   if (!code) return fallback || '';
   return t(`phase.${code}`, null, fallback || code);
 }
 
-/** Hydrate `[data-i18n*]` elements under `root`. */
 export function applyTranslations(root = typeof document !== 'undefined' ? document : null) {
   if (!root || !root.querySelectorAll) return;
   for (const el of root.querySelectorAll('[data-i18n]')) {
@@ -326,7 +291,6 @@ export function applyTranslations(root = typeof document !== 'undefined' ? docum
   }
 }
 
-// Cross-window propagation (e.g. main window -> PiP / tabs via localStorage storage event).
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('storage', (e) => {
     if (e.key === STORAGE_KEY && e.newValue) {

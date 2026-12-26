@@ -1,7 +1,5 @@
 use once_cell::sync::Lazy;
 use regex::Regex;
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::path::{Component, Path, PathBuf};
 
 use crate::error::{DomainError, DomainResult};
@@ -27,13 +25,6 @@ static KV_SECRET_PATTERN: Lazy<Regex> = Lazy::new(|| {
 static PEM_PATTERN: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----")
         .expect("valid pem regex")
-});
-
-static ARTIFACT_ID_PATTERN: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(
-        r"^(consensus\.json|implementation-plan\.md|audit\.json|summary\.md|task\.json|state\.json|memory\.json|context\.md|(proposals|reviews|stage-results)/[a-z0-9][a-z0-9.-]{0,119}\.(md|json))$",
-    )
-    .expect("valid artifact regex")
 });
 
 /// Redact tokens, keys, passwords, cookies, and private key blocks from arbitrary untrusted text.
@@ -94,18 +85,6 @@ pub fn bounded_chars(text: &str, max_chars: usize) -> String {
     out
 }
 
-/// Validate an artifact identifier against the strict allowlist.
-pub fn validate_artifact_id(artifact_id: &str) -> DomainResult<()> {
-    if artifact_id.len() <= 140 && ARTIFACT_ID_PATTERN.is_match(artifact_id) {
-        Ok(())
-    } else {
-        Err(DomainError::Security(format!(
-            "artifact id '{}' is not in allowlist",
-            artifact_id
-        )))
-    }
-}
-
 /// Reject NUL bytes, path traversal (`..`), and symlink escapes outside `root`.
 pub fn contain_path(root: &Path, relative_or_abs: &Path) -> DomainResult<PathBuf> {
     let raw = relative_or_abs.to_string_lossy();
@@ -134,7 +113,6 @@ pub fn contain_path(root: &Path, relative_or_abs: &Path) -> DomainResult<PathBuf
         canonical_root.join(relative_or_abs)
     };
 
-    // Walk up until an existing ancestor can be canonicalized (supports not-yet-created target files).
     let mut probe = candidate.as_path();
     let mut suffix = Vec::new();
     while !probe.exists() {
@@ -162,44 +140,6 @@ pub fn contain_path(root: &Path, relative_or_abs: &Path) -> DomainResult<PathBuf
         )));
     }
     Ok(resolved)
-}
-
-/// Allowlisted harness executable basenames (case-insensitive, stripped of Windows extensions).
-pub fn is_allowlisted_harness_basename(harness: &str, candidate: &str) -> bool {
-    if candidate.contains('\0') {
-        return false;
-    }
-    let file_name = Path::new(candidate)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let stem = file_name
-        .trim_end_matches(".exe")
-        .trim_end_matches(".cmd")
-        .trim_end_matches(".bat")
-        .trim_end_matches(".ps1");
-
-    match harness {
-        "claude" => stem == "claude",
-        "codex" => stem == "codex",
-        "gemini" => stem == "gemini" || stem == "agy",
-        "agy" => stem == "agy",
-        "opencode" => stem == "opencode",
-        "cursor" => stem == "agent" || stem == "cursor-agent",
-        "copilot" => stem == "copilot",
-        "git" => stem == "git",
-        _ => false,
-    }
-}
-
-pub const CHECK_EXECUTABLES: [&str; 17] = [
-    "node", "npm", "pnpm", "yarn", "bun", "deno", "python", "python3", "py", "pytest", "uv",
-    "cargo", "go", "dotnet", "make", "mvn", "gradle",
-];
-
-pub fn is_allowlisted_check_tool(name: &str) -> bool {
-    CHECK_EXECUTABLES.contains(&name)
 }
 
 /// Check whether a path looks like a credential or secret file that Radar collectors MUST NEVER open.
@@ -241,88 +181,6 @@ pub fn is_denied_credential_path(path: &Path) -> bool {
     denied_fragments.iter().any(|frag| lower.contains(frag))
 }
 
-/// Append-only SHA-256 hash-linked audit record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AuditEntry {
-    pub timestamp: String,
-    pub task_id: String,
-    pub event: String,
-    pub detail: serde_json::Value,
-    pub prev_hash: String,
-    pub hash: String,
-}
-
-impl AuditEntry {
-    pub const GENESIS_HASH: &'static str =
-        "0000000000000000000000000000000000000000000000000000000000000000";
-
-    pub fn new(
-        timestamp: String,
-        task_id: String,
-        event: String,
-        detail: serde_json::Value,
-        prev_hash: String,
-    ) -> Self {
-        let clean_detail = redact_json_value(detail);
-        let hash = compute_audit_hash(&timestamp, &task_id, &event, &clean_detail, &prev_hash);
-        Self {
-            timestamp,
-            task_id,
-            event,
-            detail: clean_detail,
-            prev_hash,
-            hash,
-        }
-    }
-
-    pub fn verify_link(&self, expected_prev_hash: &str) -> bool {
-        if self.prev_hash != expected_prev_hash {
-            return false;
-        }
-        let recomputed = compute_audit_hash(
-            &self.timestamp,
-            &self.task_id,
-            &self.event,
-            &self.detail,
-            &self.prev_hash,
-        );
-        self.hash == recomputed
-    }
-}
-
-pub fn compute_audit_hash(
-    timestamp: &str,
-    task_id: &str,
-    event: &str,
-    detail: &serde_json::Value,
-    prev_hash: &str,
-) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(prev_hash.as_bytes());
-    hasher.update(b"|");
-    hasher.update(timestamp.as_bytes());
-    hasher.update(b"|");
-    hasher.update(task_id.as_bytes());
-    hasher.update(b"|");
-    hasher.update(event.as_bytes());
-    hasher.update(b"|");
-    let detail_json = serde_json::to_string(detail).unwrap_or_default();
-    hasher.update(detail_json.as_bytes());
-    format!("{:x}", hasher.finalize())
-}
-
-pub fn verify_audit_chain(entries: &[AuditEntry]) -> bool {
-    let mut prev = AuditEntry::GENESIS_HASH;
-    for entry in entries {
-        if !entry.verify_link(prev) {
-            return false;
-        }
-        prev = &entry.hash;
-    }
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -354,45 +212,9 @@ mod tests {
     }
 
     #[test]
-    fn audit_chain_detects_tampering() {
-        let e1 = AuditEntry::new(
-            "2026-12-25T00:00:00Z".into(),
-            "t1".into(),
-            "task.created".into(),
-            serde_json::json!({"ok": true}),
-            AuditEntry::GENESIS_HASH.into(),
-        );
-        let e2 = AuditEntry::new(
-            "2026-12-25T00:01:00Z".into(),
-            "t1".into(),
-            "stage.started".into(),
-            serde_json::json!({"stage": "planning"}),
-            e1.hash.clone(),
-        );
-        assert!(verify_audit_chain(&[e1.clone(), e2.clone()]));
-        let mut tampered = e2;
-        tampered.event = "stage.tampered".into();
-        assert!(!verify_audit_chain(&[e1, tampered]));
-    }
-
-    #[test]
     fn contain_path_rejects_traversal() {
         let dir = std::env::temp_dir();
         let err = contain_path(&dir, Path::new("../outside.txt")).unwrap_err();
         assert!(err.to_string().contains("traversal"));
-    }
-
-    #[test]
-    fn harness_allowlist_blocks_arbitrary_binaries() {
-        assert!(is_allowlisted_harness_basename(
-            "claude",
-            r"C:\bin\claude.exe"
-        ));
-        assert!(is_allowlisted_harness_basename(
-            "cursor",
-            "cursor-agent.cmd"
-        ));
-        assert!(!is_allowlisted_harness_basename("claude", "powershell.exe"));
-        assert!(!is_allowlisted_harness_basename("codex", "cmd.exe"));
     }
 }

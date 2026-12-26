@@ -211,9 +211,11 @@ export class RadarTreemapCanvas {
     ctx.fillText(fitText(ctx, `${this.tiles.length} archivos y comandos · ${this.groups.length} carpetas · ${touches} toques · el tamaño indica las veces que se tocó`, rect.width - 32), 16, 22);
 
     if (!this.tiles.length) {
-      ctx.font = `500 13px ${UI_FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('No hay archivos ni comandos en este periodo.', rect.width / 2, rect.height / 2);
+      if (this.snapshot?.sessions?.length || this.snapshot?.nodes?.length) {
+        ctx.font = `500 13px ${UI_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('No hay archivos ni comandos en este periodo.', rect.width / 2, rect.height / 2);
+      }
       return FPS.idle;
     }
 

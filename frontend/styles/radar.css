@@ -90,6 +90,8 @@
 }
 
 .radar-topbar {
+  position: relative;
+  z-index: 65;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -99,7 +101,7 @@
   background: var(--sidebar);
   border-bottom: 1px solid var(--border);
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .radar-brand-group {
@@ -148,7 +150,7 @@
   min-width: 0;
   flex: 1 1 auto;
   justify-content: center;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .radar-view-tabs {
@@ -507,7 +509,7 @@ body.radar-open .shell * { animation-play-state: paused !important; }
 
 .radar-empty-overlay {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--radar-panel-inset, 0px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1387,10 +1389,10 @@ body.radar-open .shell * { animation-play-state: paused !important; }
   position: absolute;
   top: calc(100% + var(--space-2));
   right: 0;
-  z-index: 40;
-  width: 280px;
+  z-index: 95;
+  width: 215px;
   max-width: calc(100vw - 2 * var(--space-4));
-  padding: var(--space-1);
+  padding: 4px;
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
@@ -1401,21 +1403,37 @@ body.radar-open .shell * { animation-play-state: paused !important; }
 
 .radar-more-item {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
+  min-height: 36px;
+  padding: 6px 12px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   font-size: 13px;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.radar-more-item small { color: var(--muted); font-size: 12px; }
+.radar-more-item strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.radar-more-item small {
+  color: var(--muted);
+  font-size: 11px;
+  font-family: ui-monospace, Consolas, monospace;
+  opacity: 0.75;
+}
 .radar-more-item:hover { background: var(--surface-hover); }
 .radar-more-item[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-strong); }
 

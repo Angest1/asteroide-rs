@@ -166,10 +166,12 @@ export class RadarMatrixView {
     this.pips = [];
 
     if (!sessions.length) {
-      ctx.fillStyle = pal.muted;
-      ctx.font = '500 12.5px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('No hay actividad en este periodo.', rect.width / 2, rect.height / 2);
+      if (this.snapshot?.sessions?.length || this.snapshot?.nodes?.length) {
+        ctx.fillStyle = pal.muted;
+        ctx.font = '500 12.5px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('No hay actividad en este periodo.', rect.width / 2, rect.height / 2);
+      }
       return;
     }
 

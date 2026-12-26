@@ -33,14 +33,14 @@
   height: 52%;
 }
 
-/* Full Chat view already renders its own conversation list on the left. */
-.radar-workspace[data-view="feed"] .radar-inspector { display: none; }
+/* Full Chat and Code views have their own left navigation, so hide the floating overlay there. */
+.radar-workspace:is([data-view="feed"], [data-view="code"]) .radar-inspector { display: none; }
 
 /* Clear the collision banner when one is shown at the top of the stage. */
 .radar-body:has(.radar-collision-banner:not(.hidden)) .radar-inspector:not(.is-narrow) { top: 76px; }
 
 /* Keep non-graph views readable beside the floating left panel without hiding content. */
-.radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"]) .radar-view-panel {
+.radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"]):not([data-view="code"]) .radar-view-panel {
   padding-left: var(--radar-panel-inset, 0px);
 }
 

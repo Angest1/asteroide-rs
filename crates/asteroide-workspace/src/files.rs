@@ -3,7 +3,7 @@ use asteroide_domain::DomainError;
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::error::WorkspaceResult;
 
@@ -37,6 +37,7 @@ pub struct FileContent {
     pub binary: bool,
 }
 
+/// Strictly read-only filesystem inspection contained within a configured workspace root.
 pub struct WorkspaceFiles;
 
 impl WorkspaceFiles {
@@ -124,56 +125,5 @@ impl WorkspaceFiles {
             size: meta.len(),
             binary,
         })
-    }
-
-    pub fn write_file(root: &Path, relative: &str, content: &str) -> WorkspaceResult<PathBuf> {
-        if content.len() > MAX_READ_BYTES as usize {
-            return Err(DomainError::Validation("content exceeds 5MB limit".into()).into());
-        }
-        let target = contain_path(root, Path::new(relative))?;
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(&target, content.as_bytes())?;
-        Ok(target)
-    }
-
-    pub fn create_entry(root: &Path, relative: &str, kind: &str) -> WorkspaceResult<PathBuf> {
-        let target = contain_path(root, Path::new(relative))?;
-        if kind == "dir" {
-            fs::create_dir_all(&target)?;
-        } else {
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            if !target.exists() {
-                fs::write(&target, b"")?;
-            }
-        }
-        Ok(target)
-    }
-
-    pub fn rename_entry(root: &Path, from: &str, to: &str) -> WorkspaceResult<PathBuf> {
-        let src = contain_path(root, Path::new(from))?;
-        let dst = contain_path(root, Path::new(to))?;
-        if let Some(parent) = dst.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::rename(src, &dst)?;
-        Ok(dst)
-    }
-
-    pub fn delete_entry(root: &Path, relative: &str) -> WorkspaceResult<()> {
-        let target = contain_path(root, Path::new(relative))?;
-        let canonical_root = fs::canonicalize(root)?;
-        if target == canonical_root {
-            return Err(DomainError::Security("cannot delete workspace root".into()).into());
-        }
-        if target.is_dir() {
-            fs::remove_dir_all(target)?;
-        } else if target.exists() {
-            fs::remove_file(target)?;
-        }
-        Ok(())
     }
 }

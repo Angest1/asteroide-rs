@@ -1,144 +1,118 @@
-/** App shell chrome (SRP: drawer, tabs and sidebar switching only). */
-import { S } from './state.js';
-import { showLogs } from './artifacts-view.js';
+/** Shell controller for Code tab sidebar (Explorer/Git/Search) + Floating Right Observability Drawer Overlay. */
+import { S, persistSession } from './state.js';
 import { showChanges } from './changes-view.js';
-import { scheduleChatRail } from './chat-view.js';
+import { renderEditor } from './editor-view.js';
 import { renderGitPanel } from './git-panel.js';
 import { showMetrics } from './metrics-view.js';
-import { safeSignature } from './render.js';
-import { renderRolesView } from './roles-view.js';
+import {
+  renderActivityTab,
+  renderCombinedObservability,
+  renderDetectedAgents,
+  showLogs,
+} from './observability-drawer.js';
+import { getRadarViewMode, setRadarViewMode } from './radar/radar-view.js';
 import { focusSearchInput, renderSearchResults, runSearch, syncSearchInputs, updateSearchControls } from './search-view.js';
-import { persistSession } from './state.js';
 import { showTerminals } from './terminals-view.js';
-import { loadGitTreeStatus, refreshTreeNow, sidebarTreeSignature, updateTreeRootCollapseUI } from './tree-view.js';
-import { renderFlowView } from './workflow.js';
+import { loadGitTreeStatus, refreshTreeNow, updateTreeRootCollapseUI } from './tree-view.js';
 import { $, icon } from './dom.js';
 import { t } from './i18n.js';
 
-/** Below this width the panel floats over the chat instead of sitting beside it (layout.css). */
-const panelFloats = window.matchMedia('(max-width: 1180px)');
-
-/** A floating panel would cover the chat, so it only opens when the user asks. */
-export function initDrawer(open) {
-  setDrawer(open && !panelFloats.matches);
-  panelFloats.addEventListener('change', (e) => { if (e.matches && !isChatInDrawer()) setDrawer(false); });
+export function initDrawer(open = false) {
+  setDrawer(Boolean(open));
 }
 
-export function isChatInDrawer() {
-  return !!document.querySelector('#chat-host > .chat');
+export function updateActiveContextTitle() {
+  // Context is shown natively inside the Radar topbar / floating inspector / editor breadcrumb.
 }
 
-export function autoSelectDrawerTab(tab) {
-  if (panelFloats.matches || isChatInDrawer()) return false;
-  setDrawer(true);
-  setTab(tab);
-  return true;
+export function setCenterView(view) {
+  const mapped = view === 'chat' ? 'feed' : view === 'code' ? 'code' : 'graph';
+  if (getRadarViewMode() !== mapped) setRadarViewMode(mapped);
+  if (mapped === 'code') {
+    applySidebarView();
+    renderEditor();
+  }
 }
 
 export function applySidebarView() {
-  const tree = S.sidebarView === 'tree';
-  const git = S.sidebarView === 'git';
-  const search = S.sidebarView === 'search';
-  $('#sidebar')?.classList.toggle('tree-mode', tree);
-  $('#sidebar')?.classList.toggle('git-mode', git);
-  $('#sidebar')?.classList.toggle('search-mode', search);
-  $('#sidebar-conversations')?.classList.toggle('hidden', S.sidebarView !== 'conversations');
-  $('#sidebar-tree')?.classList.toggle('hidden', !tree);
-  if (tree) updateTreeRootCollapseUI();
-  $('#sidebar-git')?.classList.toggle('hidden', !git);
-  $('#sidebar-search')?.classList.toggle('hidden', !search);
-  const treeToggle = $('#sidebar-view-toggle');
-  if (treeToggle) {
-    const label = tree ? t('orchestrator.viewConversations') : t('orchestrator.viewFiles');
-    treeToggle.classList.toggle('active', tree);
-    treeToggle.setAttribute('aria-pressed', String(tree));
-    treeToggle.setAttribute('aria-label', label);
-    treeToggle.title = label;
-    treeToggle.replaceChildren(icon(tree ? 'messages' : 'tree'));
+  const view = S.sidebarView;
+  $('#sidebar')?.classList.toggle('tree-mode', view === 'tree');
+  $('#sidebar')?.classList.toggle('git-mode', view === 'git');
+  $('#sidebar')?.classList.toggle('search-mode', view === 'search');
+  $('#sidebar-tree')?.classList.toggle('hidden', view !== 'tree');
+  $('#sidebar-git')?.classList.toggle('hidden', view !== 'git');
+  $('#sidebar-search')?.classList.toggle('hidden', view !== 'search');
+  if (view === 'tree') updateTreeRootCollapseUI();
+  if (view === 'search') updateSearchControls();
+
+  for (const btn of document.querySelectorAll('.sidebar-nav-btn[data-sidebar-view]')) {
+    const active = btn.dataset.sidebarView === view;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   }
-  const gitToggle = $('#sidebar-git-toggle');
-  if (gitToggle) {
-    const label = git ? t('orchestrator.viewConversations') : t('orchestrator.viewGit');
-    gitToggle.classList.toggle('active', git);
-    gitToggle.setAttribute('aria-pressed', String(git));
-    gitToggle.setAttribute('aria-label', label);
-    gitToggle.title = label;
-  }
-  const searchToggle = $('#sidebar-search-toggle');
-  if (searchToggle) {
-    const label = search ? t('orchestrator.viewConversations') : t('orchestrator.viewSearch');
-    searchToggle.classList.toggle('active', search);
-    searchToggle.setAttribute('aria-pressed', String(search));
-    searchToggle.setAttribute('aria-label', label);
-    searchToggle.title = label;
-  }
-  if (search) updateSearchControls();
 }
 
-export function setSidebarView(view) {
-  S.sidebarView = view === 'tree' || view === 'git' || view === 'search' ? view : 'conversations';
+export function setSidebarView(view, ensureCodeTab = false) {
+  S.sidebarView = ['tree', 'git', 'search'].includes(view) ? view : 'tree';
+  if (ensureCodeTab && getRadarViewMode() !== 'code') {
+    setRadarViewMode('code');
+  }
   applySidebarView();
   persistSession();
-  if (S.sidebarView === 'tree') {
-    // Re-read the filesystem every time the view is opened, so the tree always reflects what is on disk now.
-    void refreshTreeNow().then(() => S.renderSigs.set('sidebar-tree', safeSignature(sidebarTreeSignature)));
-  }
+  if (S.sidebarView === 'tree') void refreshTreeNow();
   if (S.sidebarView === 'git') {
-    // Drop the briefly-cached status so switching in always shows the current working tree.
     S.gitState = null;
     S.gitTreeStatus = null;
     S.gitTreeFetchedAt = 0;
-    void renderGitPanel(true, true, true);
+    void renderGitPanel(true);
   }
   if (S.sidebarView === 'search') {
     syncSearchInputs();
     updateSearchControls();
-    void loadGitTreeStatus().then(() => {
-      if (S.sidebarView === 'search' && S.searchState.results) renderSearchResults(S.searchState.results);
-    }).catch(() => { S.gitTreeStatus = null; });
-    if (S.searchState.results) renderSearchResults(S.searchState.results);
-    else renderSearchResults(null);
+    void loadGitTreeStatus().catch(() => { S.gitTreeStatus = null; });
+    renderSearchResults(S.searchState.results);
     if (S.searchState.query.trim() && !S.searchState.running) void runSearch();
     focusSearchInput();
   }
 }
 
 export function setTab(tab) {
-  S.activeTab = tab;
-  S.followObservability = true;
+  const valid = ['metrics', 'agents', 'activity', 'logs', 'changes', 'terminals', 'observability'];
+  const next = valid.includes(tab) ? tab : 'metrics';
+  S.activeTab = next;
   persistSession();
-  for (const node of document.querySelectorAll('.drawer-tab')) node.classList.toggle('active', node.dataset.tab === tab);
-  for (const node of document.querySelectorAll('.drawer-pane')) node.classList.toggle('hidden', node.dataset.pane !== tab);
-  if (tab === 'logs') void showLogs();
-  if (tab === 'metrics') showMetrics(true);
-  if (tab === 'changes') void showChanges(true);
-  if (tab === 'terminals') void showTerminals(true);
-  if (tab === 'observability') { void showChanges(true); void showTerminals(true); }
-  if (tab === 'flow') renderFlowView();
-  if (tab === 'roles') renderRolesView();
-  scheduleChatRail();
-}
-
-/** The single visible drawer pane (the combined observability pane shares the same views). */
-
-export function activeDrawerPane() {
-  return document.querySelector('.drawer-pane:not(.hidden)');
+  for (const node of document.querySelectorAll('.drawer-tab')) {
+    const active = node.dataset.tab === next;
+    node.classList.toggle('active', active);
+    node.setAttribute('aria-selected', String(active));
+  }
+  for (const node of document.querySelectorAll('.drawer-pane')) {
+    node.classList.toggle('hidden', node.dataset.pane !== next);
+  }
+  if (next === 'metrics') showMetrics(true);
+  if (next === 'agents') renderDetectedAgents();
+  if (next === 'activity') renderActivityTab();
+  if (next === 'logs') void showLogs();
+  if (next === 'changes') void showChanges();
+  if (next === 'terminals') void showTerminals();
+  if (next === 'observability') {
+    void Promise.all([showChanges(), showTerminals()]).then(() => renderCombinedObservability());
+  }
 }
 
 export function setDrawer(open) {
   const drawer = $('#drawer');
   if (!drawer) return;
-  drawer.classList.toggle('hidden', !open);
-  $('#shell')?.classList.toggle('drawer-open', open);
-  persistSession();
+  const next = Boolean(open);
+  drawer.classList.toggle('hidden', !next);
+  $('#drawer-scrim')?.classList.toggle('hidden', !next);
   const toggle = $('#toggle-control');
-  if (toggle) { toggle.classList.toggle('active', open); toggle.setAttribute('aria-expanded', String(open)); }
-  const handle = $('#drawer-handle');
-  if (handle) { handle.classList.toggle('hidden', open); handle.setAttribute('aria-expanded', String(open)); }
-  if (open) setTab(S.activeTab);
+  if (toggle) {
+    toggle.classList.toggle('active', next);
+    toggle.setAttribute('aria-expanded', String(next));
+  }
+  if (next) setTab(S.activeTab);
 }
-
-/* ---------- observability: changes & diff engine ---------- */
 
 export function renderThemeToggle() {
   const theme = window.SWETheme ? window.SWETheme.get() : 'cosmic';
@@ -155,6 +129,5 @@ export function renderThemeToggle() {
   }
 }
 
-export const closeSidebar = () => { $('#sidebar').classList.remove('open'); $('#scrim').classList.add('hidden'); };
-
-export const openSidebar = () => { $('#sidebar').classList.add('open'); $('#scrim').classList.remove('hidden'); };
+export const closeSidebar = () => {};
+export const openSidebar = () => {};

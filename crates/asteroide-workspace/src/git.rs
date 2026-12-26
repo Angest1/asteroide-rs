@@ -1,11 +1,14 @@
 use asteroide_domain::security::{contain_path, redact_secrets};
 use asteroide_domain::DomainError;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::Path;
 use std::process::Stdio;
 use tokio::process::Command;
 
 use crate::error::{WorkspaceError, WorkspaceResult};
+
+const ALLOWED_READ_ONLY_GIT: [&str; 6] = ["rev-parse", "status", "diff", "branch", "log", "show"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,25 +60,41 @@ pub struct GitCommit {
     pub refs: Vec<String>,
 }
 
-/// Safe non-destructive Git wrapper (`shell: false`, `--` path guards, validated refs, never removes worktrees automatically).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitCommitFile {
+    pub status: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_path: Option<String>,
+}
+
+/// Strictly read-only Git inspector (`shell: false`, `--` path guards, read-only subcommand allowlist).
 pub struct GitService;
 
 impl GitService {
-    pub fn validate_ref_name(name: &str) -> WorkspaceResult<()> {
-        let trimmed = name.trim();
-        if trimmed.is_empty()
-            || trimmed.len() > 160
-            || trimmed.starts_with('-')
-            || trimmed.contains("..")
-            || trimmed.contains('\0')
-            || trimmed.contains(' ')
+    pub fn validate_commit_hash(hash: &str) -> WorkspaceResult<()> {
+        let trimmed = hash.trim();
+        if trimmed.len() < 4
+            || trimmed.len() > 64
+            || !trimmed.bytes().all(|b| b.is_ascii_hexdigit())
         {
-            return Err(DomainError::Validation(format!("invalid git ref '{}'", name)).into());
+            return Err(DomainError::Validation(format!("invalid commit hash '{}'", hash)).into());
         }
         Ok(())
     }
 
-    pub async fn run_git(cwd: &Path, args: &[&str]) -> WorkspaceResult<String> {
+    async fn run_git_ro(cwd: &Path, args: &[&str]) -> WorkspaceResult<String> {
+        let Some(subcmd) = args.first().copied() else {
+            return Err(DomainError::Security("empty git invocation".into()).into());
+        };
+        if !ALLOWED_READ_ONLY_GIT.contains(&subcmd) {
+            return Err(DomainError::Security(format!(
+                "git subcommand '{}' is forbidden in read-only mode",
+                subcmd
+            ))
+            .into());
+        }
         let mut cmd = Command::new("git");
         cmd.args(args)
             .current_dir(cwd)
@@ -99,15 +118,35 @@ impl GitService {
     }
 
     pub async fn is_repo(cwd: &Path) -> bool {
-        Self::run_git(cwd, &["rev-parse", "--is-inside-work-tree"])
+        Self::run_git_ro(cwd, &["rev-parse", "--is-inside-work-tree"])
             .await
             .map(|s| s.trim() == "true")
             .unwrap_or(false)
     }
 
-    pub async fn init(cwd: &Path) -> WorkspaceResult<()> {
-        Self::run_git(cwd, &["init"]).await?;
-        Ok(())
+    async fn numstat_map(cwd: &Path, staged: bool) -> HashMap<String, (usize, usize)> {
+        let args: &[&str] = if staged {
+            &["diff", "--cached", "--numstat"]
+        } else {
+            &["diff", "--numstat"]
+        };
+        let raw = Self::run_git_ro(cwd, args).await.unwrap_or_default();
+        let mut out = HashMap::new();
+        for line in raw.lines() {
+            let mut cols = line.split('\t');
+            let add = cols
+                .next()
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(0);
+            let del = cols
+                .next()
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(0);
+            if let Some(path) = cols.next() {
+                out.insert(path.trim().trim_matches('"').replace('\\', "/"), (add, del));
+            }
+        }
+        out
     }
 
     pub async fn status(cwd: &Path) -> WorkspaceResult<GitStatus> {
@@ -123,7 +162,12 @@ impl GitService {
                 files: vec![],
             });
         }
-        let raw = Self::run_git(cwd, &["status", "--porcelain=v1", "-b"]).await?;
+        let (raw, staged_stats, wt_stats) = tokio::join!(
+            Self::run_git_ro(cwd, &["status", "--porcelain=v1", "-b"]),
+            Self::numstat_map(cwd, true),
+            Self::numstat_map(cwd, false),
+        );
+        let raw = raw?;
         let mut branch = Some(String::from("HEAD"));
         let mut upstream = None;
         let mut ahead = 0u32;
@@ -167,11 +211,19 @@ impl GitService {
             }
             let x = &line[0..1];
             let y = &line[1..2];
-            let path = line[3..].trim().trim_matches('"').to_string();
+            let raw_path = line[3..].trim();
+            let path = raw_path
+                .rsplit(" -> ")
+                .next()
+                .unwrap_or(raw_path)
+                .trim_matches('"')
+                .replace('\\', "/");
             let untracked = x == "?" && y == "?";
             let conflicted =
                 x == "U" || y == "U" || (x == "A" && y == "A") || (x == "D" && y == "D");
             let staged = !untracked && x != " ";
+            let (s_add, s_del) = staged_stats.get(&path).copied().unwrap_or((0, 0));
+            let (w_add, w_del) = wt_stats.get(&path).copied().unwrap_or((0, 0));
             files.push(GitFileStatus {
                 path,
                 index: x.to_string(),
@@ -179,12 +231,12 @@ impl GitService {
                 untracked,
                 staged,
                 conflicted,
-                additions: 0,
-                deletions: 0,
-                staged_additions: 0,
-                staged_deletions: 0,
-                worktree_additions: 0,
-                worktree_deletions: 0,
+                additions: s_add + w_add,
+                deletions: s_del + w_del,
+                staged_additions: s_add,
+                staged_deletions: s_del,
+                worktree_additions: w_add,
+                worktree_deletions: w_del,
             });
         }
 
@@ -212,19 +264,19 @@ impl GitService {
             args.push("--");
             args.push(relative);
         }
-        Self::run_git(cwd, &args).await
+        Self::run_git_ro(cwd, &args).await
     }
 
     pub async fn branches(cwd: &Path) -> WorkspaceResult<GitBranches> {
-        let current = Self::run_git(cwd, &["rev-parse", "--abbrev-ref", "HEAD"])
+        let current = Self::run_git_ro(cwd, &["rev-parse", "--abbrev-ref", "HEAD"])
             .await
             .unwrap_or_default()
             .trim()
             .to_string();
-        let local_raw = Self::run_git(cwd, &["branch", "--format=%(refname:short)"])
+        let local_raw = Self::run_git_ro(cwd, &["branch", "--format=%(refname:short)"])
             .await
             .unwrap_or_default();
-        let remote_raw = Self::run_git(cwd, &["branch", "-r", "--format=%(refname:short)"])
+        let remote_raw = Self::run_git_ro(cwd, &["branch", "-r", "--format=%(refname:short)"])
             .await
             .unwrap_or_default();
         Ok(GitBranches {
@@ -244,50 +296,9 @@ impl GitService {
         })
     }
 
-    pub async fn stage(cwd: &Path, paths: &[String]) -> WorkspaceResult<()> {
-        for p in paths {
-            let _ = contain_path(cwd, Path::new(p))?;
-        }
-        let mut args: Vec<&str> = vec!["add", "--"];
-        args.extend(paths.iter().map(String::as_str));
-        Self::run_git(cwd, &args).await?;
-        Ok(())
-    }
-
-    pub async fn unstage(cwd: &Path, paths: &[String]) -> WorkspaceResult<()> {
-        for p in paths {
-            let _ = contain_path(cwd, Path::new(p))?;
-        }
-        let mut args: Vec<&str> = vec!["reset", "HEAD", "--"];
-        args.extend(paths.iter().map(String::as_str));
-        Self::run_git(cwd, &args).await?;
-        Ok(())
-    }
-
-    pub async fn commit(
-        cwd: &Path,
-        message: &str,
-        all: bool,
-        amend: bool,
-    ) -> WorkspaceResult<String> {
-        if message.trim().is_empty() {
-            return Err(DomainError::Validation("commit message cannot be empty".into()).into());
-        }
-        let mut args = vec!["commit"];
-        if all {
-            args.push("-a");
-        }
-        if amend {
-            args.push("--amend");
-        }
-        args.push("-m");
-        args.push(message);
-        Self::run_git(cwd, &args).await
-    }
-
     pub async fn log(cwd: &Path, limit: usize) -> WorkspaceResult<Vec<GitCommit>> {
         let lim = format!("-n{}", limit.clamp(1, 500));
-        let raw = Self::run_git(
+        let raw = Self::run_git_ro(
             cwd,
             &[
                 "log",
@@ -325,54 +336,36 @@ impl GitService {
         Ok(commits)
     }
 
-    pub async fn checkout(cwd: &Path, branch: &str) -> WorkspaceResult<()> {
-        Self::validate_ref_name(branch)?;
-        Self::run_git(cwd, &["checkout", branch]).await?;
-        Ok(())
+    pub async fn commit_files(cwd: &Path, hash: &str) -> WorkspaceResult<Vec<GitCommitFile>> {
+        Self::validate_commit_hash(hash)?;
+        let raw = Self::run_git_ro(cwd, &["show", "--name-status", "--format=", hash]).await?;
+        let mut out = Vec::new();
+        for line in raw.lines() {
+            let cols: Vec<&str> = line.split('\t').collect();
+            if cols.len() < 2 {
+                continue;
+            }
+            let status_code = cols[0].chars().next().unwrap_or('M').to_string();
+            if cols.len() >= 3 && (status_code == "R" || status_code == "C") {
+                out.push(GitCommitFile {
+                    status: status_code,
+                    old_path: Some(cols[1].replace('\\', "/")),
+                    path: cols[2].replace('\\', "/"),
+                });
+            } else {
+                out.push(GitCommitFile {
+                    status: status_code,
+                    old_path: None,
+                    path: cols[1].replace('\\', "/"),
+                });
+            }
+        }
+        Ok(out)
     }
 
-    pub async fn create_branch(cwd: &Path, name: &str, from: Option<&str>) -> WorkspaceResult<()> {
-        Self::validate_ref_name(name)?;
-        if let Some(base) = from {
-            Self::validate_ref_name(base)?;
-            Self::run_git(cwd, &["checkout", "-b", name, base]).await?;
-        } else {
-            Self::run_git(cwd, &["checkout", "-b", name]).await?;
-        }
-        Ok(())
-    }
-
-    /// Create an isolated Git worktree for a task; never auto-deletes worktrees.
-    pub async fn create_worktree(
-        repo_root: &Path,
-        worktree_dir: &Path,
-        branch_name: &str,
-    ) -> WorkspaceResult<PathBuf> {
-        Self::validate_ref_name(branch_name)?;
-        let dir_str = worktree_dir.to_string_lossy().into_owned();
-        Self::run_git(repo_root, &["worktree", "add", "-b", branch_name, &dir_str]).await?;
-        Ok(worktree_dir.to_path_buf())
-    }
-
-    /// Capture a lightweight Git tree snapshot hash (`write-tree`) for safe rewind checkpoints.
-    pub async fn write_tree_checkpoint(cwd: &Path) -> WorkspaceResult<Option<(String, String)>> {
-        if !Self::is_repo(cwd).await {
-            return Ok(None);
-        }
-        let commit = Self::run_git(cwd, &["rev-parse", "HEAD"])
-            .await
-            .unwrap_or_default()
-            .trim()
-            .to_string();
-        let tree = Self::run_git(cwd, &["write-tree"])
-            .await
-            .unwrap_or_default()
-            .trim()
-            .to_string();
-        if commit.len() >= 40 && tree.len() >= 40 {
-            Ok(Some((tree, commit)))
-        } else {
-            Ok(None)
-        }
+    pub async fn show_commit(cwd: &Path, hash: &str) -> WorkspaceResult<String> {
+        Self::validate_commit_hash(hash)?;
+        let raw = Self::run_git_ro(cwd, &["show", "--stat", "--patch", hash]).await?;
+        Ok(redact_secrets(&raw))
     }
 }

@@ -14,7 +14,6 @@ path = "src/main.rs"
 [dependencies]
 asteroide-domain = { path = "../asteroide-domain" }
 asteroide-mcp = { path = "../asteroide-mcp" }
-asteroide-orchestrator = { path = "../asteroide-orchestrator" }
 asteroide-radar = { path = "../asteroide-radar" }
 asteroide-server = { path = "../asteroide-server" }
 asteroide-store = { path = "../asteroide-store" }

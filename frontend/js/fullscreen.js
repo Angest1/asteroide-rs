@@ -1,15 +1,15 @@
 /**
- * Full screen (SRP: the two ways of filling the screen, their buttons and keys).
- * - Whole app: the window fills the screen, in the orchestrator and in the radar (F11).
- * - Radar canvas: besides, only the canvas and the side panel stay (F). Esc leaves it.
+ * Full screen controller:
+ * - Whole app window fullscreen (`F11`)
+ * - Radar canvas focus fullscreen (`F` when not in Code view; `Esc` exits)
  */
+import { S } from './state.js';
 import { onLocaleChange, t } from './i18n.js';
 import { nativeFullscreen } from './runtime-bridge.js';
 import { showNotice } from './ui.js';
 
 let screen = false;
 let canvas = false;
-/** Whether the window already filled the screen when the canvas mode started. */
 let screenBefore = false;
 
 function paint() {
@@ -25,7 +25,7 @@ function paint() {
   const focus = document.querySelector('#radar-focus-btn');
   if (focus) {
     focus.setAttribute('aria-pressed', String(canvas));
-    focus.title = canvas ? t('chat.exitCanvas') : `${t('header.fullscreenEnter', { shortcut: 'F' })}`;
+    focus.title = canvas ? t('chat.exitCanvas') : t('header.fullscreenEnter', { shortcut: 'F' });
   }
   document.querySelector('#radar-workspace')?.classList.toggle('radar-focus', canvas);
 }
@@ -45,7 +45,6 @@ async function fillScreen(value) {
 }
 
 export function toggleAppFullscreen() {
-  // Leaving full screen also leaves the canvas mode: it only makes sense filling the screen.
   if (screen) canvas = false;
   return fillScreen(!screen);
 }
@@ -74,17 +73,16 @@ export function initFullscreen() {
       void toggleAppFullscreen();
       return;
     }
-    if (!document.body.classList.contains('radar-open') || document.querySelector('dialog[open]')) return;
+    if (document.querySelector('dialog[open]')) return;
     if (event.key === 'Escape' && canvas) {
       event.preventDefault();
       void setCanvasFocus(false);
-    } else if (event.key.toLowerCase() === 'f' && !typing(event.target) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    } else if (S.centerView !== 'code' && event.key.toLowerCase() === 'f' && !typing(event.target) && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
       void setCanvasFocus(!canvas);
     }
   });
 
-  // In a browser, Esc leaves full screen on its own.
   document.addEventListener('fullscreenchange', () => {
     screen = Boolean(document.fullscreenElement);
     if (!screen) canvas = false;

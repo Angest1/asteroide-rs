@@ -1,7 +1,6 @@
 /**
- * GlobalActionBar (SRP: shared top-right action bar behavior across Orchestrator and Radar).
- * Keeps identical compact icon-only controls, localized tooltips with shortcuts, theme sync,
- * and unified Settings menu anchoring across both modes (`D-2`).
+ * GlobalActionBar (SRP: unified top-right action bar controls).
+ * Compact icon-only global controls: refresh, theme, PiP, fullscreen, settings, and right drawer.
  */
 import { icon } from './dom.js';
 import { onLocaleChange, t } from './i18n.js';
@@ -27,22 +26,6 @@ function paintThemeButtons() {
 }
 
 export function paintGlobalActionBar() {
-  const modeShortcut = t('shortcuts.modeSwitch', null, 'Ctrl+Shift+G');
-
-  const toRadar = document.querySelector('#mode-toggle-radar');
-  if (toRadar) {
-    const tip = t('header.modeToRadarTitle', { shortcut: modeShortcut });
-    toRadar.title = tip;
-    toRadar.setAttribute('aria-label', tip);
-  }
-
-  const toOrch = document.querySelector('#radar-back-orchestrator');
-  if (toOrch) {
-    const tip = t('header.modeToOrchestratorTitle', { shortcut: modeShortcut });
-    toOrch.title = tip;
-    toOrch.setAttribute('aria-label', tip);
-  }
-
   const refreshBtn = document.querySelector('#radar-refresh-btn');
   if (refreshBtn) {
     const tip = t('header.refreshTelemetry');
@@ -68,16 +51,10 @@ export function paintGlobalActionBar() {
     panelCtrl.setAttribute('aria-label', t('header.controlPanelAria'));
   }
 
-  const radarPanel = document.querySelector('#radar-panel-toggle');
-  if (radarPanel) {
-    radarPanel.title = t('header.radarPanel');
-    radarPanel.setAttribute('aria-label', t('header.radarPanelAria'));
-  }
-
   paintThemeButtons();
 }
 
-export function initGlobalActionBar({ onThemeChange, onOpenMenu, onToggleRadarPanel } = {}) {
+export function initGlobalActionBar({ onThemeChange, onOpenMenu } = {}) {
   activeThemeCallback = onThemeChange || null;
 
   for (const btn of document.querySelectorAll('[data-theme-toggle]')) {
@@ -96,10 +73,6 @@ export function initGlobalActionBar({ onThemeChange, onOpenMenu, onToggleRadarPa
       onOpenMenu?.(event.currentTarget);
     });
   }
-
-  document.querySelector('#radar-panel-toggle')?.addEventListener('click', () => {
-    onToggleRadarPanel?.();
-  });
 
   if (window.matchMedia) {
     const scheme = window.matchMedia('(prefers-color-scheme: light)');

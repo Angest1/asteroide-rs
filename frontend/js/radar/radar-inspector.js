@@ -245,7 +245,7 @@ function usageBlock(u) {
   return box;
 }
 
-function drawNode(out, { selectedNode: node, snapshot, onFocusNode }) {
+function drawNode(out, { selectedNode: node, snapshot, onFocusNode, onOpenFile }) {
   const current = snapshot.nodes.find((n) => n.id === node.id);
   out.append(element('small', 'muted', kindLabel(node.kind)));
   const action = nodeAction(current || node, nodeOps(snapshot.edges).get(node.id));
@@ -253,7 +253,17 @@ function drawNode(out, { selectedNode: node, snapshot, onFocusNode }) {
   heading.append(actionIcon(action.icon, `tone-${action.tone}`), node.kind === 'command' ? node.detail || 'Comando' : node.label);
   out.append(heading);
   if (node.kind === 'command') out.append(element('div', 'radar-mono radar-card', commandText(node)));
-  else if (node.fullPath) out.append(element('div', 'radar-mono', node.fullPath));
+  else if (node.fullPath) {
+    out.append(element('div', 'radar-mono', node.fullPath));
+    if (node.kind === 'file' && onOpenFile) {
+      const openBtn = element('button', 'radar-chip radar-open-code');
+      openBtn.type = 'button';
+      openBtn.dataset.key = `open-file:${node.fullPath}`;
+      openBtn.append(actionIcon('file'), t('radar.openInCode', null, 'Abrir en Código'));
+      openBtn.onclick = () => onOpenFile(node.fullPath);
+      out.append(openBtn);
+    }
+  }
   if (!current) {
     out.append(element('p', 'muted', 'Ya terminó y salió de la vista en vivo. Sigue en el historial.'));
     return;

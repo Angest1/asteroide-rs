@@ -154,9 +154,11 @@ export class RadarCouplingMatrixCanvas {
     ctx.fillText(`${sessions.length} agentes × ${targets.length} archivos y comandos${collided ? ` · ${collided} en colisión` : ''}`, 16, 22);
 
     if (!sessions.length || !targets.length) {
-      ctx.font = `500 13px ${UI}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('Ningún agente ha tocado archivos en este periodo.', rect.width / 2, rect.height / 2);
+      if (this.snapshot?.sessions?.length || this.snapshot?.nodes?.length) {
+        ctx.font = `500 13px ${UI}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('Ningún agente ha tocado archivos en este periodo.', rect.width / 2, rect.height / 2);
+      }
       return FPS.idle;
     }
 

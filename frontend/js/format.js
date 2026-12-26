@@ -1,21 +1,8 @@
 /**
  * Pure locale-aware formatting helpers.
- * Uses `Intl.NumberFormat` and `Intl.DateTimeFormat` bound to the active i18n locale,
- * with unified compact suffixes (`k` / `M` / `B`) so metrics never mix `M` and `mil M`.
+ * Uses unified compact suffixes (`k` / `M` / `B`) so metrics never mix `M` and `mil M`.
  */
 import { getActiveLocale, t } from './i18n.js';
-
-export const ROLE_NAMES = {
-  planner: 'PLANIFICACIÓN',
-  critic: 'CRÍTICA',
-  reconciler: 'CONSENSO',
-  implementer: 'IMPLEMENTACIÓN',
-  reviewer: 'REVISIÓN',
-  security: 'SEGURIDAD',
-  auditor: 'AUDITORÍA',
-  unit_tests: 'PRUEBAS UNITARIAS',
-  debugger: 'DEBUGGER',  // agent-lint-ignore code-no-debugger: name of a role, not a statement
-};
 
 const nfCache = new Map();
 
@@ -51,38 +38,6 @@ export function duration(ms) {
   return `${seconds}s`;
 }
 
-/** Real elapsed time of spans that may overlap: first start to last end. */
-export function spanMs(spans) {
-  let start = Infinity;
-  let end = -Infinity;
-  for (const span of spans || []) {
-    if (!Number.isFinite(span?.from) || !Number.isFinite(span?.to)) continue;
-    if (span.from < start) start = span.from;
-    if (span.to > end) end = span.to;
-  }
-  return start === Infinity ? 0 : Math.max(0, end - start);
-}
-
-/** Wall-clock time covered by agent turns, counting overlapping turns once. */
-export function wallClockMs(messages) {
-  return spanMs((messages || [])
-    .filter((message) => message?.role === 'agent' && !message.streaming && !message.outcome && message.timestamp && Number.isFinite(message.usage?.durationMs))
-    .map((message) => {
-      const to = Date.parse(message.timestamp);
-      return { from: to - message.usage.durationMs, to };
-    }));
-}
-
-/** Wall-clock span of stage results: first stage start to last stage end. */
-export function resultsWallClockMs(results, now = Date.now()) {
-  return spanMs((results || [])
-    .filter((result) => result?.startedAt)
-    .map((result) => ({
-      from: Date.parse(result.startedAt),
-      to: result.endedAt ? Date.parse(result.endedAt) : now,
-    })));
-}
-
 export function stamp(value, locale = getActiveLocale()) {
   if (!value) return '';
   const date = new Date(value);
@@ -106,9 +61,8 @@ export function fullDate(value, locale = getActiveLocale()) {
 }
 
 /**
- * Unified compact token formatter (`D-3`):
- * Uses universal engineering suffixes (`k`, `M`, `B`) with locale-aware decimal separators.
- * Never produces mixed forms like `19.13M` alongside `1.06 mil M`.
+ * Unified compact token formatter: universal engineering suffixes (`k`, `M`, `B`)
+ * with locale-aware decimal separators. Never mixes `M` and `mil M`.
  */
 export function fmtTokens(value, locale = getActiveLocale()) {
   const n = Number(value) || 0;
@@ -173,7 +127,6 @@ export function modelLabel(id) {
   return name;
 }
 
-/** Tag with the model of an agent, the same wherever an agent is shown; nothing when unknown. */
 export function modelChip(id) {
   const label = modelLabel(id);
   if (!label) return '';
@@ -186,53 +139,14 @@ export function modelChip(id) {
 
 export function workspaceLabel(value) {
   const parts = String(value || '').replace(/[\\/]+$/, '').split(/[\\/]/);
-  return parts.at(-1) || value || t('orchestrator.chooseProject', null, 'Choose project');
+  return parts.at(-1) || value || t('inspector.chooseProject', null, 'Choose project');
 }
 
 export function statusClass(status) {
   if (['completed', 'ready', 'approved', 'SAFE'].includes(status)) return 'safe';
-  if (['awaiting_approval', 'pending', 'REQUIRES APPROVAL'].includes(status)) return 'approval';
-  if (['bypassed', 'disabled', 'interrupted', 'off'].includes(status)) return 'bypassed';
-  if (['failed', 'blocked', 'declined'].includes(status)) return 'failed';
-  if (['running', 'queued'].includes(status)) return 'running';
+  if (['awaiting_approval', 'waiting_human', 'waiting_input', 'pending'].includes(status)) return 'approval';
+  if (['bypassed', 'disabled', 'interrupted', 'idle', 'off'].includes(status)) return 'bypassed';
+  if (['failed', 'blocked', 'declined', 'error'].includes(status)) return 'failed';
+  if (['running', 'queued', 'thinking', 'editing', 'exploring', 'planning', 'running_command', 'reviewing'].includes(status)) return 'running';
   return '';
-}
-
-export function displayStatus(status) {
-  if (!status) return '—';
-  return t(`status.task.${status}`, null, String(status).toUpperCase());
-}
-
-export function roleName(role) {
-  if (!role) return '';
-  return t(`orchestrator.roles.${role}`, null, String(role).toUpperCase());
-}
-
-/** Human label for a correction/replan loop kind. */
-export function loopKindName(kind) {
-  return kind === 'replan'
-    ? t('orchestrator.loop.replan', null, 'REPLANNING')
-    : t('orchestrator.loop.correction', null, 'CORRECTION');
-}
-
-/** Short badge text for a review stage with N loop rounds, e.g. "↺ 2". */
-export function loopBadgeText(rounds) {
-  const n = Number(rounds) || 0;
-  return n > 0 ? `↺ ${n}` : '';
-}
-
-/** Describe an active correction loop for tooltips and aria labels. */
-export function activeLoopDescription(loop) {
-  if (!loop) return '';
-  const kind = loop.kind === 'replan'
-    ? t('orchestrator.loop.replanTitle', null, 'Replanning')
-    : t('orchestrator.loop.correctionTitle', null, 'Correction');
-  return t('orchestrator.loop.activeDesc', {
-    kind,
-    round: loop.round,
-    max: loop.max,
-    fixer: loop.fixerStageId || loop.fixerStage || '',
-    reviewer: loop.reviewStageId || loop.reviewStage || '',
-    count: loop.findingsCount ?? loop.findings ?? 0,
-  }, `${kind} ${loop.round}/${loop.max}`);
 }

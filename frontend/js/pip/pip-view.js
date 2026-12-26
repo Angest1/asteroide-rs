@@ -299,14 +299,14 @@ async function boot() {
     });
   }
   bindControls();
-  await initI18n();
+  const rt = await initRuntime();
+  await initI18n(rt?.locale);
   onLocaleChange(() => {
     applyLayout(state.layout, false);
     applyOpacityVisual();
     if (state.lastSnap) renderSnapshot(state.lastSnap);
   });
   applyLayout(state.layout, false);
-  await initRuntime();
 
   await listenTauriEvent('pip://state', (payload) => applyStatusPayload(payload));
   await listenTauriEvent('pip://theme', (theme) => {

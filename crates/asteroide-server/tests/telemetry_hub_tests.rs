@@ -4,10 +4,9 @@
 
 use asteroide_domain::radar::{ProviderKind, RadarConfig};
 use asteroide_domain::telemetry_hub::SemanticState;
-use asteroide_radar::feed::{FeedQuery, FeedRoots, FeedService};
+use asteroide_radar::feed::{FeedRoots, FeedService};
 use asteroide_radar::{HubListenerState, ProviderRoots, RadarService};
 use asteroide_server::hooks_receiver::QueuedHook;
-use asteroide_server::remote_sanitize::build_remote_snapshot_json;
 use asteroide_server::telemetry_server::{build_telemetry_router, TelemetryServerState};
 use asteroide_store::RadarDb;
 use axum::body::Body;
@@ -193,7 +192,7 @@ async fn hooks_endpoint_is_non_blocking_enforces_token_and_size_limit() {
 }
 
 #[tokio::test]
-async fn waiting_human_propagates_to_mobile_remote_snapshot() {
+async fn waiting_human_propagates_to_live_radar_snapshot() {
     let (_app, radar, feed, _rx, _dir) = build_test_telemetry_app(false, None);
     let queued = QueuedHook {
         provider_param: "claude".into(),
@@ -209,15 +208,8 @@ async fn waiting_human_propagates_to_mobile_remote_snapshot() {
     }
 
     let rsnap = radar.get_snapshot("live", true, None, None).unwrap();
-    let fsnap = feed.snapshot(&FeedQuery {
-        limit: 20,
-        ..Default::default()
-    });
-    let remote = build_remote_snapshot_json(&rsnap, &fsnap, None, rsnap.generated_at_ms);
-    assert_eq!(remote["radar"]["waitingHumanCount"], json!(1));
-    let agents = remote["radar"]["projects"][0]["agents"].as_array().unwrap();
-    assert_eq!(agents[0]["waitingHuman"], json!(true));
-    assert_eq!(agents[0]["phase"], json!("waiting_human"));
+    assert_eq!(rsnap.stats.waiting_human_sessions, 1);
+    assert!(rsnap.sessions.iter().any(|s| s.hub.waiting_human));
 
     feed.shutdown();
     radar.shutdown();

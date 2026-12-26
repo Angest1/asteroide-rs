@@ -16,11 +16,19 @@
 }
 
 .radar-kpi-strip.is-kpi-hidden,
-.radar-workspace[data-view="feed"] .radar-kpi-strip {
+.radar-workspace:is([data-view="feed"], [data-view="code"]) .radar-kpi-strip {
   opacity: 0;
   transform: translateY(-6px);
   visibility: hidden;
   pointer-events: none;
+}
+
+.radar-workspace[data-view="code"] .radar-filter-bar {
+  display: none;
+}
+
+.radar-workspace[data-view="code"] .radar-main-col {
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .radar-kpi-pills {
@@ -134,7 +142,7 @@
 @media (min-width: 721px) {
   .radar-inspector:not(.is-narrow) { top: calc(46px + var(--space-2)); }
   .radar-body:has(.radar-collision-banner:not(.hidden)) .radar-inspector:not(.is-narrow) { top: 122px; }
-  .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"])
+  .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"]):not([data-view="code"])
     .radar-view-panel { bottom: 68px; height: auto; padding-bottom: var(--space-2); }
   .radar-legend {
     max-width: calc(100% - var(--radar-panel-inset, 0px) - 320px);
@@ -142,6 +150,8 @@
     justify-content: flex-end;
   }
 }
+
+.radar-workspace[data-view="code"] .radar-hud-dock { display: none; }
 
 /* What does not fit in the bar, for the figure under the pointer or the focus. */
 .radar-kpi-pop {
@@ -199,7 +209,7 @@
   .radar-kpi-spark { grid-area: 2 / 1; grid-template-columns: auto minmax(0, 1fr); }
   .radar-kpi-spark .radar-sparkline { height: 34px; }
   .radar-kpi-grid-card { grid-area: 1 / 2 / 3 / 3; width: 196px; }
-  .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"])
+  .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"]):not([data-view="code"])
     .radar-kpi-strip:not(.is-kpi-hidden) ~ .radar-view-panel { padding-top: calc(var(--space-2) * 2 + 98px); }
 }
 

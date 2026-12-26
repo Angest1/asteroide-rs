@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "AsteroIDE — Orchestrator & Live Agent Radar",
+        "title": "AsteroIDE — Local Agent Radar & Inspector",
         "width": 1380,
         "height": 860,
         "minWidth": 960,

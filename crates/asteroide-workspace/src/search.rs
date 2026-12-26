@@ -1,4 +1,3 @@
-use asteroide_domain::security::contain_path;
 use ignore::WalkBuilder;
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
@@ -47,21 +46,7 @@ pub struct SearchResult {
     pub truncated: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReplaceFileResult {
-    pub path: String,
-    pub replacements: usize,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReplaceResult {
-    pub files: Vec<ReplaceFileResult>,
-    pub files_changed: usize,
-    pub replacements: usize,
-}
-
+/// Strictly read-only workspace text search (no replace or file modification).
 pub struct WorkspaceSearch;
 
 impl WorkspaceSearch {
@@ -177,47 +162,6 @@ impl WorkspaceSearch {
             total_matches,
             total_files,
             truncated,
-        })
-    }
-
-    pub fn replace(
-        root: &Path,
-        query: &str,
-        replacement: &str,
-        opts: &SearchOptions,
-        target_paths: Option<&[String]>,
-    ) -> WorkspaceResult<ReplaceResult> {
-        let re = Self::compile(query, opts)?;
-        let search_res = Self::search(root, query, opts)?;
-        let mut unique_paths: Vec<String> = search_res.files.into_iter().map(|f| f.path).collect();
-        if let Some(allowed) = target_paths {
-            unique_paths.retain(|p| allowed.iter().any(|a| a == p));
-        }
-
-        let mut files = Vec::new();
-        let mut replacements = 0usize;
-
-        for rel in unique_paths {
-            let full = contain_path(root, Path::new(&rel))?;
-            let content = fs::read_to_string(&full)?;
-            let count = re.find_iter(&content).count();
-            if count == 0 {
-                continue;
-            }
-            let replaced = re.replace_all(&content, replacement);
-            fs::write(&full, replaced.as_bytes())?;
-            replacements += count;
-            files.push(ReplaceFileResult {
-                path: rel,
-                replacements: count,
-            });
-        }
-
-        let files_changed = files.len();
-        Ok(ReplaceResult {
-            files,
-            files_changed,
-            replacements,
         })
     }
 }

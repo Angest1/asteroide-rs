@@ -9,7 +9,6 @@ workspace = true
 
 [dependencies]
 asteroide-domain = { path = "../asteroide-domain" }
-asteroide-orchestrator = { path = "../asteroide-orchestrator" }
 asteroide-radar = { path = "../asteroide-radar" }
 asteroide-store = { path = "../asteroide-store" }
 asteroide-workspace = { path = "../asteroide-workspace" }
@@ -18,7 +17,6 @@ chrono.workspace = true
 dirs.workspace = true
 flate2.workspace = true
 futures.workspace = true
-qrcode.workspace = true
 rand.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
@@ -30,6 +28,5 @@ tokio-util.workspace = true
 tower-http.workspace = true
 
 [dev-dependencies]
-asteroide-adapters = { path = "../asteroide-adapters" }
 tempfile.workspace = true
 tower.workspace = true
