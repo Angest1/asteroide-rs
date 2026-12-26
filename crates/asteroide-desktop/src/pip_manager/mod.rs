@@ -128,7 +128,7 @@ impl PipManager {
             app_prefs.pip = updated_pip;
             self.prefs_store
                 .save(&app_prefs)
-                .map_err(|e| format!("No se pudo guardar la configuración PiP: {e}"))?;
+                .map_err(|e| format!("pip_prefs_save_failed: {e}"))?;
             (changed_mode, Self::effective_opacity(&guard))
         };
 
@@ -164,7 +164,7 @@ impl PipManager {
     pub fn sync_theme(&self, app: &AppHandle, theme: &str) -> Result<(), String> {
         let clean = match theme.trim() {
             "cosmic" | "gray" | "light" => theme.trim(),
-            _ => return Err("Tema no válido".into()),
+            _ => return Err("invalid_theme".into()),
         };
         let _ = app.emit_to(PIP_WINDOW_LABEL, PIP_THEME_EVENT, clean);
         Ok(())

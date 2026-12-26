@@ -109,7 +109,7 @@ fn default_telemetry_fallback_port() -> u16 {
 }
 
 fn default_locale() -> String {
-    "es".to_string()
+    "auto".to_string()
 }
 
 impl Default for TelemetryHubPrefs {
@@ -147,11 +147,42 @@ impl TelemetryHubPrefs {
     }
 }
 
-fn sanitize_locale(raw: &str) -> String {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "en" | "en-us" | "en-gb" => "en".to_string(),
-        _ => "es".to_string(),
+/// Validate a strict BCP-47 short locale code (`en`, `es`, `pt-br`, `zh-hans`, etc.).
+/// Rejects path traversal, whitespace, NULs, and oversized values.
+pub fn is_valid_locale_code(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.len() < 2 || trimmed.len() > 16 {
+        return false;
     }
+    let mut parts = trimmed.split('-');
+    let Some(lang) = parts.next() else {
+        return false;
+    };
+    if !(2..=3).contains(&lang.len()) || !lang.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return false;
+    }
+    for sub in parts {
+        if !(2..=4).contains(&sub.len()) || !sub.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Sanitize a persisted locale preference (`auto` or a validated lowercase locale code).
+pub fn sanitize_locale_pref(raw: &str) -> String {
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower.is_empty() || lower == "auto" {
+        return "auto".to_string();
+    }
+    if is_valid_locale_code(&lower) {
+        return lower;
+    }
+    "auto".to_string()
+}
+
+fn sanitize_locale(raw: &str) -> String {
+    sanitize_locale_pref(raw)
 }
 
 /// Persistent Remote Access preferences (`D-027`).
@@ -409,5 +440,19 @@ mod tests {
         .sanitized();
         assert_eq!(insecure.port, 43120);
         assert!(insecure.custom_base_url.is_none());
+    }
+
+    #[test]
+    fn locale_defaults_to_auto_and_sanitizes_codes_safely() {
+        assert_eq!(AppPrefs::default().locale, "auto");
+        assert_eq!(sanitize_locale_pref(""), "auto");
+        assert_eq!(sanitize_locale_pref("AUTO"), "auto");
+        assert_eq!(sanitize_locale_pref("en"), "en");
+        assert_eq!(sanitize_locale_pref("es-CL"), "es-cl");
+        assert_eq!(sanitize_locale_pref("fr"), "fr");
+        assert_eq!(sanitize_locale_pref("pt-BR"), "pt-br");
+        assert_eq!(sanitize_locale_pref("../etc/passwd"), "auto");
+        assert_eq!(sanitize_locale_pref("en/../../bad"), "auto");
+        assert_eq!(sanitize_locale_pref("a"), "auto");
     }
 }

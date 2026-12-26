@@ -19,6 +19,7 @@ const EXACT_ALLOWLIST: &[&str] = &[
     "js/format.js",
     "js/i18n.js",
     "js/markdown.js",
+    "js/runtime-bridge.js",
     "locales/es.json",
     "locales/en.json",
     "icon.svg",

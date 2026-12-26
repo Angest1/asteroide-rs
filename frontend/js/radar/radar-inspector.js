@@ -3,7 +3,7 @@
  * keyboard list of the graph, and observed sources.
  */
 import { element } from '../dom.js';
-import { fmtTokens } from '../format.js';
+import { fmtTokens, modelChip, modelLabel } from '../format.js';
 import { t } from '../i18n.js';
 import { providerLogo } from '../brand-logos.js';
 import { elapsed, originLabel, phaseLabel, providerMeta } from './radar-graph.js';
@@ -31,10 +31,10 @@ function shortName(path) {
 }
 
 /** Provider logo with its name: the text keeps the contrast of the theme. */
-export function providerTag(provider, extra = '') {
+export function providerTag(provider, extra = '', model = '') {
   const meta = providerMeta(provider);
   const tag = element('span', 'radar-provider-tag');
-  tag.append(providerLogo(provider), element('span', '', extra ? `${meta.label} · ${extra}` : meta.label));
+  tag.append(providerLogo(provider), element('span', '', extra ? `${meta.label} · ${extra}` : meta.label), modelChip(model));
   return tag;
 }
 
@@ -92,7 +92,7 @@ function sessionCard(s, snapshot, onFocusNode) {
   btn.dataset.key = `sess:${s.id}`;
   const parent = snapshot.sessions.find((p) => p.id === s.parentSessionId);
   btn.append(
-    providerTag(s.provider, [phaseLabel(s.phase), originLabel(s.origin)].filter(Boolean).join(' · ')),
+    providerTag(s.provider, [phaseLabel(s.phase), originLabel(s.origin)].filter(Boolean).join(' · '), s.model),
     element('strong', 'radar-clip', s.title),
   );
   if (s.currentAction) btn.append(element('span', 'radar-clip-2', preview(s.currentAction)));
@@ -126,7 +126,7 @@ function eventRow(ev, withAgent) {
   const target = actionTarget(ev);
   if (target) row.append(element('div', ev.title && !ev.targetPath && !ev.commandSummary ? '' : 'radar-mono', target));
   if (ev.detailRedacted && !purpose) row.append(element('small', 'muted', ev.detailRedacted));
-  if (withAgent) row.append(providerTag(ev.provider, shortName(ev.workspacePath)));
+  if (withAgent) row.append(providerTag(ev.provider, shortName(ev.workspacePath), ev.model));
   return row;
 }
 
@@ -160,7 +160,7 @@ function drawSession(out, { selectedNode, snapshot, sessionDetail, sessionError,
     out.append(element('p', 'muted', sessionError ? 'No se pudo cargar este agente. Vuelve a seleccionarlo.' : 'Cargando agente…'));
     return;
   }
-  out.append(providerTag(s.provider, [live?.active ? phaseLabel(s.phase) : 'Sin actividad ahora', originLabel(s.origin)].filter(Boolean).join(' · ')));
+  out.append(providerTag(s.provider, [live?.active ? phaseLabel(s.phase) : 'Sin actividad ahora', originLabel(s.origin)].filter(Boolean).join(' · '), s.model));
   out.append(element('h3', 'radar-detail-title', s.title));
   if (s.lastActivityMs > Date.now() - 86_400_000) {
     const chat = element('button', 'radar-chip radar-open-chat');
@@ -187,11 +187,11 @@ function drawSession(out, { selectedNode, snapshot, sessionDetail, sessionError,
   ]));
 
   const parent = snapshot.sessions.find((p) => p.id === s.parentSessionId);
-  if (parent) out.append(element('small', 'muted', 'Lo lanzó'), listButton(`sess:${parent.id}`, parent.title, providerMeta(parent.provider).label, onFocusNode, false, 'bot'));
+  if (parent) out.append(element('small', 'muted', 'Lo lanzó'), listButton(`sess:${parent.id}`, parent.title, modelLabel(parent.model) || providerMeta(parent.provider).label, onFocusNode, false, 'bot'));
   const children = snapshot.sessions.filter((c) => c.parentSessionId === s.id);
   if (children.length) {
     out.append(titled('bot', `Agentes delegados (${children.length})`));
-    for (const c of children) out.append(listButton(`sess:${c.id}`, c.title, `${providerMeta(c.provider).label} · ${phaseLabel(c.phase)}`, onFocusNode, false, phaseIcon(c.phase)));
+    for (const c of children) out.append(listButton(`sess:${c.id}`, c.title, [modelLabel(c.model) || providerMeta(c.provider).label, phaseLabel(c.phase)].join(' · '), onFocusNode, false, phaseIcon(c.phase)));
   }
 
   out.append(titled('layers', 'Tokens'));
@@ -278,7 +278,9 @@ function drawNode(out, { selectedNode: node, snapshot, onFocusNode }) {
 function kindButton(node, note, snapshot, onFocusNode, selected = false) {
   if (node.kind === 'session' || node.kind === 'subagent') {
     const btn = listButton(node.id, node.label, note, onFocusNode, selected);
-    btn.querySelector('.radar-list-title').prepend(providerLogo(node.provider));
+    const title = btn.querySelector('.radar-list-title');
+    title.prepend(providerLogo(node.provider));
+    title.append(modelChip(node.model));
     return btn;
   }
   const action = nodeAction(node, nodeOps(snapshot.edges).get(node.id));

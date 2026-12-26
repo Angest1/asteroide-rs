@@ -106,3 +106,19 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .ui-icon.spinning { animation: none; }
 }
+
+/* Model of an agent: the same tag in every list, card and message. */
+.model-chip {
+  display: inline-block;
+  flex: 0 0 auto;
+  margin-inline-end: 6px;
+  padding: 0 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+}

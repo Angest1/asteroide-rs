@@ -1,6 +1,7 @@
 /** Pure DOM rendering helpers for the PiP Mini-HUD (untrusted text written via textContent only). */
+import { modelChip } from '../format.js';
 import { providerLogo } from '../brand-logos.js';
-import { initI18n, t, tPhase } from '../i18n.js';
+import { getActiveLocale, initI18n, t, tPhase } from '../i18n.js';
 import { phaseLabel } from '../radar/radar-graph.js';
 import { nodeName } from '../radar/radar-model.js';
 
@@ -22,7 +23,9 @@ function el(tag, className, text) {
 }
 
 function formatClock(ms) {
-  return ms ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  return ms
+    ? new Intl.DateTimeFormat(getActiveLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(ms))
+    : '';
 }
 
 export function statusSvg(status) {
@@ -83,9 +86,9 @@ export function renderFeaturedAgent(host, agent) {
   const provider = el('span', 'pip-featured-provider', agent.providerLabel || agent.provider);
   const phase = el('span', 'pip-featured-phase', tPhase(agent.phaseLabel || agent.phase, agent.phaseLabel || ''));
   phase.dataset.tone = agent.waitingHuman ? 'waiting_human' : (agent.statusTone || 'idle');
-  top.append(providerLogo(agent.provider), project, provider, phase);
+  top.append(providerLogo(agent.provider), project, provider, modelChip(agent.model), phase);
 
-  const taskText = agent.currentAction || agent.title || 'Sin tarea reportada';
+  const taskText = agent.currentAction || agent.title || t('pip.noTaskReported');
   const task = el('div', 'pip-featured-task', taskText);
   task.title = taskText;
   host.replaceChildren(top, task);
@@ -98,7 +101,7 @@ export function renderFeedList(host, entries, maxLines, prevKey) {
   if (key === prevKey && host.childElementCount > 0) return key;
 
   if (!recent.length) {
-    host.replaceChildren(el('div', 'pip-feed-empty', 'Sin mensajes recientes en el chat en vivo.'));
+    host.replaceChildren(el('div', 'pip-feed-empty', t('pip.noRecentFeed')));
     return key;
   }
 
@@ -106,7 +109,9 @@ export function renderFeedList(host, entries, maxLines, prevKey) {
     const kind = entry.role === 'tool_event' ? 'tool' : entry.role === 'user' ? 'user' : 'msg';
     const row = el('div', `pip-feed-row is-${kind}`);
     const copy = el('div', 'pip-feed-copy');
-    const whoLabel = entry.role === 'user' ? 'Tú' : entry.providerLabel || ROLE_LABELS[entry.role] || 'Agente';
+    const whoLabel = entry.role === 'user'
+      ? t('pip.role.user')
+      : entry.providerLabel || t(`pip.role.${entry.role}`, null, t('pip.role.assistant'));
     const text = el('span', 'pip-feed-text', entry.summary || '');
     text.title = `${entry.project ? `${entry.project} · ` : ''}${entry.summary || ''}`;
     copy.append(el('span', 'pip-feed-who', whoLabel), text);

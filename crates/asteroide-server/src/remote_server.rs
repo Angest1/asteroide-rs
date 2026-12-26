@@ -19,6 +19,7 @@ use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tower_http::limit::RequestBodyLimitLayer;
 
+use crate::locales::{get_locale_catalog, get_locales_list};
 use crate::remote_assets::serve_mobile_asset;
 use crate::remote_auth::{
     extract_session_cookie, PairError, RemoteAuthStore, REMOTE_SESSION_COOKIE,
@@ -89,6 +90,8 @@ pub fn build_remote_router(state: RemoteServerState) -> Router {
         .route("/remote/logout", post(remote_logout))
         .route("/remote/api/snapshot", get(remote_snapshot))
         .route("/remote/api/feed/event", get(remote_full_event))
+        .route("/remote/api/locales", get(get_locales_list))
+        .route("/remote/api/locales/{code}", get(get_locale_catalog))
         .route("/remote/ws", get(remote_ws_upgrade))
         .fallback(serve_mobile_asset)
         .layer(RequestBodyLimitLayer::new(64 * 1024))

@@ -28,15 +28,16 @@ import { initAlertTriggers } from './js/alerts.js';
 import { confirmDialog } from './js/confirm.js';
 import { $, button, element, icon, safeStorage } from './js/dom.js';
 import { fullDate, roleName } from './js/format.js';
-import { saveToken } from './js/runtime-bridge.js';
+import { getRuntime, openLocalesFolder, saveToken } from './js/runtime-bridge.js';
 import { setupPwa } from './js/pwa.js';
 import { initTooltips } from './js/tooltip.js';
 import { initRadarMode } from './js/radar/radar-view.js';
 import { initFullscreen } from './js/fullscreen.js';
-import { buildPipMenuItems, initPipControls, syncPipTheme } from './js/pip-controls.js';
+import { initGlobalActionBar } from './js/global-action-bar.js';
+import { buildPipMenuItems, initPipControls } from './js/pip-controls.js';
 import { buildRemoteMenuItems, initRemoteControls } from './js/remote-controls.js';
 import { buildTelemetryMenuItems, initTelemetryControls } from './js/telemetry-controls.js';
-import { initI18n, onLocaleChange, t } from './js/i18n.js';
+import { getAvailableLocales, getLocalePref, initI18n, onLocaleChange, refreshAvailableLocales, setLocale, t, tPlural } from './js/i18n.js';
 
 const viewParam = new URLSearchParams(window.location.search).get('view');
 if (viewParam === 'pip') {
@@ -188,19 +189,6 @@ S.chatRail?.addEventListener('click', (event) => {
   S.chatRailMenu?.classList.add('hidden');
 });
 
-if (S.themeToggle) S.themeToggle.addEventListener('click', () => {
-  if (window.SWETheme) {
-    const next = window.SWETheme.toggle();
-    syncPipTheme(next);
-  } else return;
-  renderThemeToggle();
-});
-
-if (window.matchMedia) {
-  const scheme = window.matchMedia('(prefers-color-scheme: light)');
-  if (scheme.addEventListener) scheme.addEventListener('change', () => renderThemeToggle());
-}
-
 renderThemeToggle();
 
 $('#composer').addEventListener('submit', (event) => { event.preventDefault(); void submitMessage(); });
@@ -243,77 +231,131 @@ $('#copy-artifact-path')?.addEventListener('click', () => {
   void copyText(S.activeArtifact.path, $('#copy-artifact-path'));
 });
 
-S.APP_MENU_ITEMS = [
-  { id: 'open-panel', label: () => t('orch.openControlPanel'), icon: 'panel', run: () => setDrawer(true) },
-  { id: 'refresh-config', label: () => t('orch.reloadConfig'), icon: 'refresh', run: async () => { await refresh(); showNotice('Configuración y datos recargados.'); } },
-  { separator: true },
-  // Opt-in behaviours of the pipeline. Each one is off unless switched on here, and applies to the next stage that runs.
-  { heading: 'Pipeline (opcional)' },
-  {
-    id: 'opt-share-session', label: 'Implementer continúa al planner',
-    title: 'Si planner e implementer usan el mismo harness y modelo, el implementer continúa la conversación del planner en vez de arrancar en frío con el plan.',
-    checked: () => S.state?.config?.planHandoff?.shareSession === true,
-    set: (on) => post('/api/config/plan-handoff', { ...(S.state?.config?.planHandoff ?? {}), shareSession: on }),
-  },
-  {
-    id: 'opt-review-changed', label: 'Re-review del plan: solo cambios',
-    title: 'La segunda revisión del plan recibe solo las secciones que cambiaron y los títulos de las demás. Ahorra contexto; esa revisión no ve un conflicto con una sección que no cambió.',
-    checked: () => S.state?.config?.planHandoff?.reviewChangedOnly === true,
-    set: (on) => post('/api/config/plan-handoff', { shareSession: S.state?.config?.planHandoff?.shareSession === true, reviewChangedOnly: on }),
-  },
-  {
-    id: 'opt-reviewer-session', label: 'Re-review en la misma sesión',
-    title: 'Una revisión que vuelve a mirar continúa su conversación y recibe solo lo que cambió, en vez de una sesión nueva con todo el contexto. Sin medir: un reviewer que continúa puede repetir su veredicto anterior.',
-    checked: () => S.state?.config?.correctionLoop?.reviewerKeepsSession === true,
-    set: (on) => post('/api/config/correction-loop', { reviewerKeepsSession: on }),
-  },
-  ...buildPipMenuItems(),
-  ...buildRemoteMenuItems(),
-  ...buildTelemetryMenuItems(),
-  { separator: true },
-  {
-    id: 'reset-prefs', label: 'Restablecer preferencias', icon: 'undo',
-    run: async () => {
-      const ok = await confirmDialog({
-        eyebrow: 'AJUSTES', title: 'Restablecer preferencias', variant: 'warning', iconName: 'undo', confirmText: 'Restablecer',
-        message: 'Se borrarán el modo de trabajo, el agente, los modelos y los esfuerzos guardados en este navegador.',
-        detail: 'La configuración del proyecto y del servidor no se modifica.',
-      });
-      if (!ok) return;
-      for (const key of ['swe-mode', 'swe-agent', 'swe-models', 'swe-efforts', 'swe-show-hidden']) safeStorage('remove', key);
-      window.location.reload();
+function buildLanguageMenuItems() {
+  const locales = getAvailableLocales();
+  const isTauri = () => Boolean(getRuntime()?.isTauri);
+  const items = [
+    { separator: true },
+    { heading: () => t('settings.languageHeading') },
+    {
+      id: 'lang-auto',
+      label: () => t('settings.languageAuto'),
+      title: () => t('settings.languageAutoTitle'),
+      radio: true,
+      checked: () => getLocalePref() === 'auto',
+      set: async () => {
+        await setLocale('auto');
+        try { await post('/api/telemetry/config', { locale: 'auto' }); } catch { /* ignore */ }
+      },
     },
-  },
-  { id: 'clear-drafts', label: 'Limpiar borradores', icon: 'trash', run: () => { const removed = clearDrafts(); showNotice(removed ? `${removed} borrador(es) eliminado(s).` : 'No hay borradores guardados.'); } },
-  { id: 'reset-theme', label: 'Restablecer tema', icon: 'moon', run: () => { safeStorage('remove', 'swe-theme'); window.SWETheme?.set(window.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'cosmic', false); showNotice('Tema restablecido.'); } },
-  { separator: true },
-  {
-    id: 'logout', label: 'Cerrar sesión', icon: 'external-link',
+  ];
+  for (const loc of locales) {
+    items.push({
+      id: `lang-${loc.code}`,
+      label: loc.nativeName || loc.name || loc.code,
+      hint: loc.builtin ? loc.code.toUpperCase() : `${loc.code.toUpperCase()} · ext`,
+      radio: true,
+      checked: () => getLocalePref() === loc.code,
+      set: async () => {
+        await setLocale(loc.code);
+        try { await post('/api/telemetry/config', { locale: loc.code }); } catch { /* ignore */ }
+      },
+    });
+  }
+  items.push({
+    id: 'lang-open-folder',
+    label: () => t('settings.openLocalesFolder'),
+    title: () => t('settings.openLocalesFolderTitle'),
+    icon: 'folder',
+    hidden: () => !isTauri(),
     run: async () => {
-      const ok = await confirmDialog({
-        eyebrow: 'SESIÓN', title: 'Cerrar sesión', variant: 'warning', iconName: 'external-link', confirmText: 'Cerrar sesión',
-        message: 'Se olvidará el token de acceso guardado en este navegador. Para volver, abre la dirección que muestra la consola.',
-      });
-      if (!ok) return;
-      saveToken('');
-      window.location.reload();
+      try {
+        const dir = await openLocalesFolder();
+        if (dir) showNotice(t('settings.localesFolderOpened', { path: dir }));
+      } catch {
+        showNotice(t('errors.localesOpenFailed'), true);
+      }
     },
-  },
-  {
-    id: 'wipe', label: 'Borrar todos los datos locales', icon: 'erase-database', danger: true,
-    run: async () => {
-      const ok = await confirmDialog({
-        eyebrow: 'AJUSTES', title: 'Borrar datos locales', variant: 'danger', iconName: 'trash', confirmText: 'Borrar todo',
-        message: 'Se eliminarán todas las preferencias, borradores y el token guardados en este navegador.',
-        detail: 'Tus conversaciones y proyectos en el servidor no se tocan.',
-      });
-      if (!ok) return;
-      clearAllLocalData();
-      window.location.reload();
+  });
+  return items;
+}
+
+function rebuildAppMenuItems() {
+  S.APP_MENU_ITEMS = [
+    { id: 'open-panel', label: () => t('settings.openControlPanel'), icon: 'panel', hidden: () => document.body.classList.contains('radar-open'), run: () => setDrawer(true) },
+    { id: 'refresh-config', label: () => t('settings.reloadConfig'), icon: 'refresh', run: async () => { await refresh(); showNotice(t('settings.reloadedNotice')); } },
+    ...buildLanguageMenuItems(),
+    { separator: true },
+    // Opt-in behaviours of the pipeline. Each one is off unless switched on here, and applies to the next stage that runs.
+    { heading: () => t('settings.pipelineHeading') },
+    {
+      id: 'opt-share-session', label: () => t('settings.shareSession'),
+      title: () => t('settings.shareSessionTitle'),
+      checked: () => S.state?.config?.planHandoff?.shareSession === true,
+      set: (on) => post('/api/config/plan-handoff', { ...(S.state?.config?.planHandoff ?? {}), shareSession: on }),
     },
-  },
-  { id: 'reload', label: 'Recargar aplicación', icon: 'refresh', run: () => window.location.reload() },
-];
+    {
+      id: 'opt-review-changed', label: () => t('settings.reviewChanged'),
+      title: () => t('settings.reviewChangedTitle'),
+      checked: () => S.state?.config?.planHandoff?.reviewChangedOnly === true,
+      set: (on) => post('/api/config/plan-handoff', { shareSession: S.state?.config?.planHandoff?.shareSession === true, reviewChangedOnly: on }),
+    },
+    {
+      id: 'opt-reviewer-session', label: () => t('settings.reviewerSession'),
+      title: () => t('settings.reviewerSessionTitle'),
+      checked: () => S.state?.config?.correctionLoop?.reviewerKeepsSession === true,
+      set: (on) => post('/api/config/correction-loop', { reviewerKeepsSession: on }),
+    },
+    ...buildPipMenuItems(),
+    ...buildRemoteMenuItems(),
+    ...buildTelemetryMenuItems(),
+    { separator: true },
+    {
+      id: 'reset-prefs', label: () => t('settings.resetPrefs'), icon: 'undo',
+      run: async () => {
+        const ok = await confirmDialog({
+          eyebrow: t('common.settings').toUpperCase(), title: t('settings.resetPrefs'), variant: 'warning', iconName: 'undo', confirmText: t('settings.resetAction'),
+          message: t('settings.resetPrefsConfirm'),
+          detail: t('settings.resetPrefsDetail'),
+        });
+        if (!ok) return;
+        for (const key of ['swe-mode', 'swe-agent', 'swe-models', 'swe-efforts', 'swe-show-hidden']) safeStorage('remove', key);
+        window.location.reload();
+      },
+    },
+    { id: 'clear-drafts', label: () => t('settings.clearDrafts'), icon: 'trash', run: () => { const removed = clearDrafts(); showNotice(removed ? tPlural('settings.draftsRemoved', removed) : t('settings.noDrafts')); } },
+    { id: 'reset-theme', label: () => t('settings.resetTheme'), icon: 'moon', run: () => { safeStorage('remove', 'swe-theme'); window.SWETheme?.set(window.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'cosmic', false); renderThemeToggle(); showNotice(t('settings.themeResetNotice')); } },
+    { separator: true },
+    {
+      id: 'logout', label: () => t('settings.logout'), icon: 'external-link',
+      run: async () => {
+        const ok = await confirmDialog({
+          eyebrow: t('common.settings').toUpperCase(), title: t('settings.logout'), variant: 'warning', iconName: 'external-link', confirmText: t('settings.logout'),
+          message: t('settings.logoutConfirm'),
+        });
+        if (!ok) return;
+        saveToken('');
+        window.location.reload();
+      },
+    },
+    {
+      id: 'wipe', label: () => t('settings.wipeData'), icon: 'erase-database', danger: true,
+      run: async () => {
+        const ok = await confirmDialog({
+          eyebrow: t('common.settings').toUpperCase(), title: t('settings.wipeData'), variant: 'danger', iconName: 'trash', confirmText: t('settings.wipeAction'),
+          message: t('settings.wipeConfirm'),
+          detail: t('settings.wipeDetail'),
+        });
+        if (!ok) return;
+        clearAllLocalData();
+        window.location.reload();
+      },
+    },
+    { id: 'reload', label: () => t('settings.reloadApp'), icon: 'refresh', run: () => window.location.reload() },
+  ];
+}
+
+rebuildAppMenuItems();
 
 S.appMenu.setAttribute('role', 'menu');
 
@@ -322,11 +364,6 @@ S.appMenu.tabIndex = -1;
 document.body.append(S.appMenu);
 
 buildAppMenu();
-
-$('#app-menu-btn')?.addEventListener('click', (event) => {
-  event.stopPropagation();
-  if (S.appMenu.classList.contains('hidden')) openAppMenu(); else closeAppMenu();
-});
 
 S.appMenu.addEventListener('click', (event) => {
   const entry = event.target.closest('.app-menu-item');
@@ -338,9 +375,10 @@ S.appMenu.addEventListener('click', (event) => {
     void (async () => {
       try {
         await item.set(!item.checked());
-        if (!item.id.startsWith('pip-')) await refresh();
+        if (!item.id.startsWith('pip-') && !item.id.startsWith('lang-')) await refresh();
       }
       catch (error) { showNotice(error.message, true); }
+      rebuildAppMenuItems();
       buildAppMenu();
     })();
     return;
@@ -1388,12 +1426,44 @@ setInterval(tickElapsed, 1000);
 if (S.composerZone && typeof ResizeObserver === 'function') new ResizeObserver(() => updateScrollButton()).observe(S.composerZone);
 
 initTooltips();
-void initI18n();
-onLocaleChange(() => { if (!S.appMenu.classList.contains('hidden')) buildAppMenu(); });
+void initI18n().then(() => {
+  rebuildAppMenuItems();
+  buildAppMenu();
+  applySidebarView();
+  renderThemeToggle();
+});
+onLocaleChange(() => {
+  rebuildAppMenuItems();
+  if (!S.appMenu.classList.contains('hidden')) buildAppMenu();
+  applySidebarView();
+  renderThemeToggle();
+});
+initGlobalActionBar({
+  onThemeChange: () => {
+    window.dispatchEvent(new CustomEvent('asteroide:theme-changed'));
+  },
+  onOpenMenu: (trigger) => {
+    if (S.appMenu.classList.contains('hidden')) {
+      rebuildAppMenuItems();
+      openAppMenu(trigger);
+      void refreshAvailableLocales().then(() => {
+        if (!S.appMenu.classList.contains('hidden')) {
+          rebuildAppMenuItems();
+          buildAppMenu();
+        }
+      });
+    } else {
+      closeAppMenu();
+    }
+  },
+  onToggleRadarPanel: () => {
+    $('#radar-chat-btn')?.click();
+  },
+});
 initRadarMode();
 initFullscreen();
-initPipControls({ onChange: () => { if (!S.appMenu.classList.contains('hidden')) buildAppMenu(); } });
-initRemoteControls({ onChange: () => { if (!S.appMenu.classList.contains('hidden')) buildAppMenu(); } });
+initPipControls({ onChange: () => { if (!S.appMenu.classList.contains('hidden')) { rebuildAppMenuItems(); buildAppMenu(); } } });
+initRemoteControls({ onChange: () => { if (!S.appMenu.classList.contains('hidden')) { rebuildAppMenuItems(); buildAppMenu(); } } });
 initTelemetryControls();
 
 S.restoredSession = readReloadSession();

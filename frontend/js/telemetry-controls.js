@@ -4,7 +4,7 @@
  */
 import { api, post } from './api.js';
 import { $, element } from './dom.js';
-import { getLocale, onLocaleChange, setLocale, t } from './i18n.js';
+import { getAvailableLocales, getLocalePref, onLocaleChange, setLocale, t } from './i18n.js';
 import { copyText, showNotice } from './ui.js';
 
 const PROVIDERS = ['claude', 'vscode', 'gemini', 'antigravity', 'codex', 'cursor'];
@@ -181,12 +181,30 @@ function renderSnippets() {
 }
 
 function renderLanguagePicker() {
-  const active = getLocale();
-  for (const btn of document.querySelectorAll('[data-locale-pick]')) {
-    const on = btn.dataset.localePick === active;
-    btn.classList.toggle('active', on);
+  const host = $('#telemetry-lang-group');
+  const activePref = getLocalePref();
+  if (!host) return;
+  const options = [
+    { code: 'auto', label: t('settings.languageAuto') },
+    ...getAvailableLocales().map((loc) => ({ code: loc.code, label: loc.nativeName || loc.name || loc.code })),
+  ];
+  host.replaceChildren(...options.map((opt) => {
+    const on = opt.code === activePref;
+    const btn = element('button', `telemetry-lang-btn${on ? ' active' : ''}`, opt.label);
+    btn.type = 'button';
+    btn.dataset.localePick = opt.code;
     btn.setAttribute('aria-pressed', String(on));
-  }
+    btn.addEventListener('click', async () => {
+      await setLocale(opt.code);
+      renderLanguagePicker();
+      renderStatus();
+      renderSnippets();
+      try {
+        await post('/api/telemetry/config', { locale: opt.code });
+      } catch { /* keep localStorage locale */ }
+    });
+    return btn;
+  }));
 }
 
 function syncFormFromStatus() {
@@ -207,7 +225,7 @@ export async function refreshTelemetryStatus() {
     const resp = await api('/api/telemetry/status');
     state.status = resp.status || null;
     state.token = resp.token || null;
-    if (state.status?.locale && state.status.locale !== getLocale()) {
+    if (state.status?.locale && state.status.locale !== getLocalePref()) {
       // Only adopt server locale if user has not saved a local override yet.
       try {
         if (!localStorage.getItem('asteroide.locale')) await setLocale(state.status.locale);
@@ -257,19 +275,7 @@ export function initTelemetryControls() {
     state.pollTimer = null;
   });
 
-  // Language switcher
-  for (const btn of document.querySelectorAll('[data-locale-pick]')) {
-    btn.addEventListener('click', async () => {
-      const lang = btn.dataset.localePick;
-      await setLocale(lang);
-      renderLanguagePicker();
-      renderStatus();
-      renderSnippets();
-      try {
-        await post('/api/telemetry/config', { locale: lang });
-      } catch { /* keep localStorage locale */ }
-    });
-  }
+  renderLanguagePicker();
 
   onLocaleChange(() => {
     renderLanguagePicker();
@@ -288,7 +294,7 @@ export function initTelemetryControls() {
       .map((s) => s.trim())
       .filter(Boolean);
     if (!Number.isInteger(port) || port < 1024 || port > 65535) {
-      showNotice('Port must be between 1024 and 65535', true);
+      showNotice(t('errors.invalidPort'), true);
       return;
     }
     if (saveBtn) saveBtn.disabled = true;
@@ -297,7 +303,7 @@ export function initTelemetryControls() {
         port,
         requireToken,
         localOtelFiles: files,
-        locale: getLocale(),
+        locale: getLocalePref(),
       });
       state.status = resp.status;
       state.token = resp.token || null;

@@ -34,16 +34,20 @@
 .live-scroll {
   flex: 1;
   min-height: 0;
-  padding: 16px 2px 0 0;
+  margin-top: 4px;
+  padding: 22px 2px 8px 0;
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
-  mask-image: linear-gradient(to bottom, transparent, #000 28px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
 }
 /* Rows that move do not count as content to scroll. */
 .live-list { overflow: clip; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: 100%; }
 .live-status { margin: 0; padding: 4px 6px; color: var(--muted); font-size: 12.5px; }
 .live-status:empty { display: none; }
+/* Nothing to scroll until there are rows: the reading notice must not push a full-height empty list. */
+.live-list:empty { min-height: 0; }
 
 .live-row {
   padding: 8px 12px 10px;

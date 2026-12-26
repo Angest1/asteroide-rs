@@ -13,6 +13,7 @@ import { showTerminals } from './terminals-view.js';
 import { loadGitTreeStatus, refreshTreeNow, sidebarTreeSignature, updateTreeRootCollapseUI } from './tree-view.js';
 import { renderFlowView } from './workflow.js';
 import { $, icon } from './dom.js';
+import { t } from './i18n.js';
 
 /** Below this width the panel floats over the chat instead of sitting beside it (layout.css). */
 const panelFloats = window.matchMedia('(max-width: 1180px)');
@@ -48,7 +49,7 @@ export function applySidebarView() {
   $('#sidebar-search')?.classList.toggle('hidden', !search);
   const treeToggle = $('#sidebar-view-toggle');
   if (treeToggle) {
-    const label = tree ? 'Ver conversaciones' : 'Ver archivos del proyecto';
+    const label = tree ? t('orchestrator.viewConversations') : t('orchestrator.viewFiles');
     treeToggle.classList.toggle('active', tree);
     treeToggle.setAttribute('aria-pressed', String(tree));
     treeToggle.setAttribute('aria-label', label);
@@ -57,7 +58,7 @@ export function applySidebarView() {
   }
   const gitToggle = $('#sidebar-git-toggle');
   if (gitToggle) {
-    const label = git ? 'Ver conversaciones' : 'Control de versiones (Git)';
+    const label = git ? t('orchestrator.viewConversations') : t('orchestrator.viewGit');
     gitToggle.classList.toggle('active', git);
     gitToggle.setAttribute('aria-pressed', String(git));
     gitToggle.setAttribute('aria-label', label);
@@ -65,7 +66,7 @@ export function applySidebarView() {
   }
   const searchToggle = $('#sidebar-search-toggle');
   if (searchToggle) {
-    const label = search ? 'Ver conversaciones' : 'Buscar en el proyecto';
+    const label = search ? t('orchestrator.viewConversations') : t('orchestrator.viewSearch');
     searchToggle.classList.toggle('active', search);
     searchToggle.setAttribute('aria-pressed', String(search));
     searchToggle.setAttribute('aria-label', label);
@@ -140,20 +141,18 @@ export function setDrawer(open) {
 /* ---------- observability: changes & diff engine ---------- */
 
 export function renderThemeToggle() {
-  const node = $('#theme-toggle');
-  if (!node) return;
   const theme = window.SWETheme ? window.SWETheme.get() : 'cosmic';
-  if (theme === 'cosmic') {
-    node.replaceChildren(icon('sparkles'));
-    node.title = 'Tema Cósmico (Clic para cambiar a Gris Oscuro)';
-  } else if (theme === 'gray') {
-    node.replaceChildren(icon('moon'));
-    node.title = 'Tema Gris Oscuro (Clic para cambiar a Claro)';
-  } else {
-    node.replaceChildren(icon('sun'));
-    node.title = 'Tema Claro (Clic para cambiar a Cósmico)';
+  const iconName = theme === 'cosmic' ? 'sparkles' : theme === 'gray' ? 'moon' : 'sun';
+  const label = theme === 'cosmic'
+    ? t('header.themeCosmic')
+    : theme === 'gray'
+      ? t('header.themeGray')
+      : t('header.themeLight');
+  for (const node of document.querySelectorAll('[data-theme-toggle]')) {
+    node.replaceChildren(icon(iconName));
+    node.title = label;
+    node.setAttribute('aria-label', label);
   }
-  node.setAttribute('aria-label', node.title);
 }
 
 export const closeSidebar = () => { $('#sidebar').classList.remove('open'); $('#scrim').classList.add('hidden'); };

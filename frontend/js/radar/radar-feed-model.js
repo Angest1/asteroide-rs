@@ -22,11 +22,18 @@ export class FeedModel {
     this.sources = snapshot.sources || [];
     this.sessions = new Map(snapshot.sessions.map((s) => [s.id, s]));
     this.events = [...snapshot.events].sort(before);
+    for (const ev of this.events) this.remember(ev);
+  }
+
+  /** The feed sends the model per message; the last one is the model of the conversation. */
+  remember(ev) {
+    const session = ev.metadata?.model && this.sessions.get(ev.sessionId);
+    if (session) session.model = ev.metadata.model;
   }
 
   /** Adds or replaces what changed and returns how many of the accepted events are new. */
   apply(delta, accepts) {
-    for (const s of delta.sessions) this.sessions.set(s.id, s);
+    for (const s of delta.sessions) this.sessions.set(s.id, { model: this.sessions.get(s.id)?.model, ...s });
     let added = 0;
     for (const ev of delta.events) {
       const at = this.events.findIndex((e) => e.id === ev.id);
@@ -34,6 +41,7 @@ export class FeedModel {
       if (at >= 0) this.events.splice(at, 1);
       else if (wanted) added += 1;
       if (wanted) this.events.push(ev);
+      this.remember(ev);
     }
     this.events.sort(before);
     if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS);

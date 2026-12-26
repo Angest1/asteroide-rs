@@ -1,6 +1,7 @@
 /**
  * Mobile Radar tab renderer (SRP: KPI strip, project groups, active agent cards, waiting_human alert, skeleton & empty states).
  */
+import { modelChip } from '../format.js';
 import { t, tPhase } from '../i18n.js';
 
 const PROVIDER_LOGOS = {
@@ -124,7 +125,7 @@ export function renderRadarView(summaryNode, listNode, radar) {
       logo.alt = agent.providerName || agent.provider;
       logo.width = 18;
       logo.height = 18;
-      identity.append(logo, el('span', 'm-agent-provider', agent.providerName || agent.provider));
+      identity.append(logo, el('span', 'm-agent-provider', agent.providerName || agent.provider), modelChip(agent.model));
 
       const phaseLabel = agent.waitingHuman
         ? t('mobile.waitingHumanTag')
@@ -143,7 +144,6 @@ export function renderRadarView(summaryNode, listNode, radar) {
 
       const foot = el('div', 'm-agent-foot');
       foot.append(
-        el('span', '', agent.model || ''),
         el('span', '', formatRelativeTime(agent.lastActivityMs)),
       );
       card.append(foot);

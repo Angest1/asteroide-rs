@@ -3,6 +3,7 @@
  * Uses keyed DOM updates (no full replaceChildren blink on every poll) and
  * displays each agent's live activity weight bar, current action, and touched files.
  */
+import { modelChip } from '../format.js';
 import { element } from '../dom.js';
 import { providerLogo } from '../brand-logos.js';
 import { originLabel, phaseLabel, providerMeta } from './radar-graph.js';
@@ -181,7 +182,9 @@ function buildPodCard(sess, latestEv, recentFiles, collisions, maxEvents, select
   );
   const title = element('strong', 'ops-pod-title', sess.title || `${meta.label} · ${sess.sessionId.slice(0, 8)}`);
   title.title = title.textContent;
-  info.append(title, element('div', 'ops-pod-provider', [meta.label, `${sess.eventCount || 0} eventos`].join(' · ')), where);
+  const who = element('div', 'ops-pod-provider');
+  who.append(modelChip(sess.model), [meta.label, `${sess.eventCount || 0} eventos`].join(' · '));
+  info.append(title, who, where);
 
   const badge = element('span', `ops-pod-status${sess.active ? ' live' : ''}`, sess.active ? '● En vivo' : 'En pausa');
   top.append(avatar, info, badge);

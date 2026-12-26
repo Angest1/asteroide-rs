@@ -5,7 +5,7 @@
  */
 import { RadarGraphCanvas } from '../radar/radar-graph.js';
 import { normalizeSnapshot } from '../radar/radar-model.js';
-import { initI18n, onLocaleChange, t } from '../i18n.js';
+import { initI18n, onLocaleChange, t, tPlural } from '../i18n.js';
 import {
   getPipSnapshot,
   getPipStatus,
@@ -22,9 +22,9 @@ import { renderFeaturedAgent, renderFeedList, renderTooltip, statusSvg } from '.
 const IS_WINDOWS = /windows/i.test(navigator.userAgent || '');
 const LAYOUT_KEY = 'asteroide.pip.layout';
 const LAYOUTS = [
-  { id: 'split', label: 'Grafo + Chat', feedLines: 2 },
-  { id: 'graph', label: 'Solo Grafo', feedLines: 0 },
-  { id: 'chat', label: 'Solo Chat', feedLines: 4 },
+  { id: 'split', labelKey: 'pip.layoutSplit', feedLines: 2 },
+  { id: 'graph', labelKey: 'pip.layoutGraph', feedLines: 0 },
+  { id: 'chat', labelKey: 'pip.layoutChat', feedLines: 4 },
 ];
 const STATUS_KEYS = {
   waiting_human: 'pip.waiting_human',
@@ -68,8 +68,9 @@ function applyLayout(nextLayout, persist = true) {
   if (shell) shell.dataset.layout = state.layout;
   const modeBtn = $('#pip-view-mode');
   if (modeBtn) {
-    modeBtn.textContent = meta.label;
-    modeBtn.title = `Vista actual: ${meta.label}. Pulsa para alternar entre Grafo + Chat, Solo Grafo y Solo Chat.`;
+    const label = t(meta.labelKey);
+    modeBtn.textContent = label;
+    modeBtn.title = t('pip.layoutToggleTitle', { label });
   }
   syncGraphVisibility(true);
   if (state.lastSnap) {
@@ -95,8 +96,8 @@ function applyOpacityVisual() {
     const pinnedSolid = !state.idleDimEnabled;
     pinBtn.setAttribute('aria-pressed', String(pinnedSolid));
     pinBtn.title = pinnedSolid
-      ? `Opacidad fija al 100% (activar ${state.idleOpacityPct}% en reposo)`
-      : `Atenuado al ${state.idleOpacityPct}% en reposo (fijar al 100%)`;
+      ? t('pip.pinOpacityFixed', { pct: state.idleOpacityPct })
+      : t('pip.pinOpacityDimmed', { pct: state.idleOpacityPct });
     pinBtn.setAttribute('aria-label', pinBtn.title);
   }
 }
@@ -117,14 +118,14 @@ function renderSnapshot(snap) {
 
   const activeCount = Number(snap.activeCount || 0);
   const summaryEl = $('#pip-agent-summary');
-  if (summaryEl) summaryEl.textContent = activeCount === 1 ? t('pip.activeOne') : t('pip.activeMany', { count: activeCount });
+  if (summaryEl) summaryEl.textContent = tPlural('pip.active', activeCount);
 
   const statusEl = $('#pip-status-text');
   if (statusEl) {
     const waitExtra = snap.waitingHumanCount > 0 && overall !== 'waiting_human'
       ? ` · ${t('pip.waiting_human')} (${snap.waitingHumanCount})`
       : '';
-    const extra = snap.collisionCount > 0 ? ` · ${t('pip.collision', { count: snap.collisionCount })}` : '';
+    const extra = snap.collisionCount > 0 ? ` · ${tPlural('pip.collision', snap.collisionCount)}` : '';
     statusEl.textContent = `${t(STATUS_KEYS[overall] || 'pip.idle')}${waitExtra}${extra}`;
   }
 
@@ -168,7 +169,7 @@ async function refreshSnapshot() {
   } catch {
     const errEl = $('#pip-error');
     if (errEl) {
-      errEl.textContent = 'Sin conexión con el radar local.';
+      errEl.textContent = t('errors.radarDisconnected');
       errEl.classList.remove('hidden');
     }
   } finally {
@@ -300,6 +301,8 @@ async function boot() {
   bindControls();
   await initI18n();
   onLocaleChange(() => {
+    applyLayout(state.layout, false);
+    applyOpacityVisual();
     if (state.lastSnap) renderSnapshot(state.lastSnap);
   });
   applyLayout(state.layout, false);

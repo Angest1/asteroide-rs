@@ -4,7 +4,7 @@
  */
 import { api } from '../api.js';
 import { element, icon, safeStorage } from '../dom.js';
-import { t } from '../i18n.js';
+import { onLocaleChange, t } from '../i18n.js';
 import { eventMatches, FeedModel, FIRST_LOAD, MAX_EVENTS, sessionMatches, SHOWN_STEP, toBlocks } from './radar-feed-model.js';
 import { FeedSource } from './radar-feed-source.js';
 import { FeedRowList } from './radar-feed-list.js';
@@ -76,11 +76,11 @@ export class RadarFeedView {
     types.setAttribute('role', 'group');
     types.setAttribute('aria-label', 'Qué mostrar');
     types.append(
-      this.typeToggle('thoughts', 'brain', t('feed.thoughts')),
-      this.typeToggle('tools', 'terminal', t('feed.actions')),
+      this.typeToggle('thoughts', 'brain', 'feed.thoughts'),
+      this.typeToggle('tools', 'terminal', 'feed.actions'),
       this.viewModeToggle(),
     );
-    bar.append(this.sideToggle, this.apiChips, types, element('span', 'feed-range', t('feed.rangeReadOnly')));
+    bar.append(this.sideToggle, this.apiChips, types, this.translated('feed-range', 'feed.rangeReadOnly'));
 
     this.scroller = element('div', 'feed-scroll');
     this.scroller.tabIndex = 0;
@@ -120,10 +120,17 @@ export class RadarFeedView {
     });
   }
 
-  typeToggle(name, iconName, label) {
+  /** A text that repaints itself when the catalogs arrive or the language changes. */
+  translated(className, key) {
+    const node = element('span', className, t(key));
+    node.dataset.i18n = key;
+    return node;
+  }
+
+  typeToggle(name, iconName, key) {
     const btn = element('button', 'radar-chip');
     btn.type = 'button';
-    btn.append(actionIcon(iconName), label);
+    btn.append(actionIcon(iconName), this.translated('', key));
     const paint = () => {
       btn.classList.toggle('selected', this.filters[name]);
       btn.setAttribute('aria-pressed', String(this.filters[name]));
@@ -153,6 +160,7 @@ export class RadarFeedView {
       paint();
       this.draw();
     };
+    onLocaleChange(paint);
     paint();
     return btn;
   }

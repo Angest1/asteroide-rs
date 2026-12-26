@@ -21,6 +21,8 @@ pub struct PipFeaturedAgent {
     pub provider: ProviderKind,
     pub provider_label: String,
     pub project: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     pub phase: AgentPhase,
     /// Stable semantic phase code for frontend i18n (`D-035`).
     pub phase_label: &'static str,
@@ -230,6 +232,7 @@ fn select_featured_agent(snap: &RadarSnapshot) -> Option<PipFeaturedAgent> {
         provider: best.provider,
         provider_label: best.provider.display_name().to_string(),
         project,
+        model: best.model.clone(),
         phase: best.current_phase,
         phase_label: phase_code(best.current_phase),
         status_tone: phase_tone(best.current_phase),
@@ -285,12 +288,7 @@ fn format_feed_entry(
 }
 
 fn project_basename(path: &str) -> String {
-    let leaf = path_leaf(path);
-    if leaf.is_empty() {
-        "Sin proyecto".into()
-    } else {
-        leaf.to_string()
-    }
+    path_leaf(path).to_string()
 }
 
 fn path_leaf(path: &str) -> &str {

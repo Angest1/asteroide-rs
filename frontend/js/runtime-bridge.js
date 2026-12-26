@@ -10,6 +10,7 @@ let cachedRuntime = {
   apiBaseUrl: '',
   sessionToken: '',
   launchMode: null,
+  locale: 'auto',
   appVersion: '0.1.0',
 };
 
@@ -61,6 +62,7 @@ export async function initRuntime() {
           apiBaseUrl: String(info?.apiBaseUrl || '').replace(/\/$/, ''),
           sessionToken: String(info?.sessionToken || ''),
           launchMode: info?.launchMode === 'radar' ? 'radar' : 'orchestrator',
+          locale: String(info?.locale || 'auto'),
           appVersion: String(info?.appVersion || '0.1.0'),
         };
         return cachedRuntime;
@@ -118,10 +120,30 @@ export async function persistLastMode(mode) {
   }
 }
 
-export async function pickNativeFolder(initialPath) {
-  const invoked = tauriInvoke('pick_workspace_folder', { initialPath: initialPath || null });
+export async function pickNativeFolder(initialPath, title) {
+  const invoked = tauriInvoke('pick_workspace_folder', {
+    initialPath: initialPath || null,
+    title: title || null,
+  });
   if (!invoked) return undefined;
   return invoked;
+}
+
+/** Update the native Tauri window title dynamically when locale changes. */
+export function setNativeWindowTitle(title) {
+  if (!title) return null;
+  return tauriInvoke('set_window_title', { title: String(title) });
+}
+
+/** Persist locale preference (`auto` | BCP-47 code) and broadcast `app://locale` to all windows. */
+export function syncNativeLocale(locale) {
+  if (!locale) return null;
+  return tauriInvoke('sync_locale', { locale: String(locale) });
+}
+
+/** Create and open `<appDataDir>/locales` in the OS file manager (desktop only). */
+export function openLocalesFolder() {
+  return tauriInvoke('open_locales_folder', {});
 }
 
 /** Full screen of the desktop window (`null` value only reads it); `null` result in a browser. */

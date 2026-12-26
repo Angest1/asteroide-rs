@@ -4,6 +4,7 @@
  *      and glowing event pips (shows duration of work blocks, not just isolated dots).
  * Bottom: Interactive file activity heatmap sorted deterministically by collisions & weight.
  */
+import { modelLabel } from '../format.js';
 import { element } from '../dom.js';
 import { canvasSize, createLoop, fitCanvas, fitText, hexToRgba, prefersReducedMotion, readRadarPalette } from './radar-anim.js';
 import { drawLogo, onLogoReady, providerLogo } from '../brand-logos.js';
@@ -239,7 +240,7 @@ export class RadarMatrixView {
       drawIcon(ctx, phaseIcon(sess.phase), 42, cy + 7.5, 10, pal.muted);
       ctx.fillStyle = pal.muted;
       ctx.font = '500 10.5px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(fitText(ctx, `${meta.label} · ${phaseLabel(sess.phase)}${sess.active ? ' · en vivo' : ''}`, labelW - 60), 51, cy + 11);
+      ctx.fillText(fitText(ctx, `${modelLabel(sess.model) || meta.label} · ${phaseLabel(sess.phase)}${sess.active ? ' · en vivo' : ''}`, labelW - 60), 51, cy + 11);
 
       ctx.beginPath();
       ctx.moveTo(labelW, cy);

@@ -4,6 +4,7 @@
  * Eliminates flicker via AnimatedNodePool (position lerp + enter/exit fade),
  * deterministic ordering, SmoothCamera, and visual synaptic weight encoding.
  */
+import { modelLabel } from '../format.js';
 import {
   AnimatedNodePool,
   AutoFrame,
@@ -925,8 +926,28 @@ export class RadarGraphCanvas {
     ctx.fillText(phase, x + 68, y + 45);
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${UI_FONT}`;
-    const tags = [meta.label, node.model || sess?.model, node.kind === 'subagent' ? t('graph.kind.subagent') : originLabel(sess?.origin)].filter(Boolean).join(' · ');
-    ctx.fillText(fitText(ctx, tags, w - 72 - pill), x + 57 + pill, y + 45);
+    // The model in its own pill, next to the phase; the logo already says the provider.
+    let tagsX = x + 57 + pill;
+    const model = modelLabel(node.model || sess?.model);
+    if (model) {
+      ctx.font = `700 10.5px ${UI_FONT}`;
+      const chip = fitText(ctx, model, w - 74 - pill);
+      const chipW = ctx.measureText(chip).width + 14;
+      roundRectPath(ctx, x + 54 + pill, y + 33, chipW, 17, 8.5);
+      ctx.fillStyle = hexToRgba(pal.accent, 0.18);
+      ctx.fill();
+      ctx.strokeStyle = hexToRgba(pal.accent, 0.7);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = pal.text;
+      ctx.fillText(chip, x + 61 + pill, y + 45);
+      tagsX = x + 60 + pill + chipW;
+    }
+    ctx.fillStyle = pal.muted;
+    ctx.font = `500 11px ${UI_FONT}`;
+    const tags = [model ? '' : meta.label, node.kind === 'subagent' ? t('graph.kind.subagent') : originLabel(sess?.origin)].filter(Boolean).join(' · ');
+    const room = x + w - 12 - tagsX;
+    if (room > 30) ctx.fillText(fitText(ctx, tags, room), tagsX, y + 45);
 
     // What it is doing right now, with the icon of that action.
     const last = this.latest.get(sess?.sessionId);

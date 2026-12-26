@@ -1,4 +1,5 @@
 /** Rows of the live chat. Every text of an agent is untrusted, so it is only written as text nodes. */
+import { modelChip } from '../format.js';
 import { element, icon } from '../dom.js';
 import { t } from '../i18n.js';
 import { renderMarkdown } from '../markdown.js';
@@ -29,7 +30,7 @@ export function blockVersion(block, session, view) {
     const prog = e.metadata?.mcpProgress;
     return `${e.id}:${e.content.length}:${tool?.status || ''}:${tool?.endedAtMs || ''}:${prog?.progress ?? ''}:${e.metadata?.milestone || ''}:${view.open.has(e.id)}:${view.notes.get(e.id) || ''}`;
   });
-  return [sessionTitle(session), session?.workspace, ...parts].join('|');
+  return [sessionTitle(session), session?.workspace, session?.model, ...parts].join('|');
 }
 
 export function buildBlock(block, session, view) {
@@ -75,9 +76,8 @@ function buildHead(ev, session, view) {
     session?.apiProvider && API_LABEL[session.apiProvider],
     session?.parentSessionId && 'Subagente',
     projectName(session?.workspace),
-    ev.metadata?.model,
   ];
-  head.append(providerLogo(session?.provider || ev.provider), pick, element('span', 'feed-head-facts', facts.filter(Boolean).join(' · ')));
+  head.append(providerLogo(session?.provider || ev.provider), pick, modelChip(ev.metadata?.model || session?.model), element('span', 'feed-head-facts', facts.filter(Boolean).join(' · ')));
   return head;
 }
 
@@ -296,6 +296,8 @@ export function sessionButton(session, selected, onPick) {
   ];
   const text = element('span', 'feed-session-text');
   text.append(element('strong', 'radar-clip', sessionTitle(session)), element('small', 'muted radar-clip', facts.filter(Boolean).join(' · ')));
+  const chip = modelChip(session.model);
+  if (chip) text.append(chip);
   btn.append(providerLogo(session.provider), text);
   btn.title = `${providerMeta(session.provider).label}: ${sessionTitle(session)}`;
   btn.onclick = () => onPick(session.id);

@@ -3,6 +3,7 @@
 pub mod feed_routes;
 mod hooks_classify;
 pub mod hooks_receiver;
+pub mod locales;
 mod otlp_attrs;
 pub mod otlp_proto;
 mod otlp_proto_wire;
@@ -184,6 +185,9 @@ pub fn build_router(state: AppState) -> Router {
             "/api/telemetry/spans",
             get(telemetry_routes::get_telemetry_spans),
         )
+        // Internationalization catalogs (built-in + external community locales)
+        .route("/api/locales", get(locales::get_locales_list))
+        .route("/api/locales/{code}", get(locales::get_locale_catalog))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_session_token,

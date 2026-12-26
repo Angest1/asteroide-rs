@@ -6,6 +6,7 @@
  *   Outer Branches: Files & Commands grouped cleanly by parent agent (distance = recency, thickness = weight)
  * Smooth AnimatedNodePool transitions (zero flicker) + pan/zoom.
  */
+import { modelLabel } from '../format.js';
 import {
   AnimatedNodePool,
   AutoFrame,
@@ -475,7 +476,10 @@ export class RadarMindMapCanvas {
     const titleW = ctx.measureText(title).width;
     ctx.font = `600 10.5px ${UI_FONT}`;
     const phaseW = ctx.measureText(phase).width + 15;
-    const w = Math.max(titleW, phaseW) + 22;
+    const model = modelLabel(n.model);
+    ctx.font = `700 10.5px ${UI_FONT}`;
+    const modelW = model ? ctx.measureText(model).width + 10 : 0;
+    const w = Math.max(titleW, phaseW + modelW) + 22;
     const top = r + 10;
     roundRectPath(ctx, -w / 2, top, w, 36, 10);
     ctx.fillStyle = pal.surface;
@@ -490,8 +494,14 @@ export class RadarMindMapCanvas {
     ctx.textAlign = 'left';
     ctx.fillStyle = tone;
     ctx.font = `600 10.5px ${UI_FONT}`;
-    drawIcon(ctx, phaseIcon(n.phase), -phaseW / 2 + 5.5, top + 25.5, 11, tone);
-    ctx.fillText(phase, -phaseW / 2 + 15, top + 29);
+    const left = -(phaseW + modelW) / 2;
+    drawIcon(ctx, phaseIcon(n.phase), left + 5.5, top + 25.5, 11, tone);
+    ctx.fillText(phase, left + 15, top + 29);
+    if (model) {
+      ctx.fillStyle = pal.accent;
+      ctx.font = `700 10.5px ${UI_FONT}`;
+      ctx.fillText(model, left + phaseW + 10, top + 29);
+    }
   }
 
   leafBox(ctx, n) {

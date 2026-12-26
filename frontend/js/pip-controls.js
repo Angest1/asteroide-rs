@@ -2,6 +2,7 @@
  * Main-window Picture-in-Picture controls and Settings menu entries (`ADR-0007`, `D-023`).
  * Renders only inside the Tauri v2 desktop runtime; hidden in browser-only sessions.
  */
+import { onLocaleChange, t } from './i18n.js';
 import {
   getPipStatus,
   initRuntime,
@@ -25,13 +26,16 @@ const pipState = {
 let onChangeCallback = null;
 
 function paintHeaderButtons() {
+  const shortcut = t('shortcuts.pipToggle', null, 'Ctrl+Shift+P');
+  const tip = pipState.visible
+    ? t('header.pipHide', { shortcut })
+    : t('header.pipShow', { shortcut });
   for (const btn of document.querySelectorAll('[data-pip-toggle]')) {
     btn.classList.toggle('hidden', !pipState.available);
     btn.setAttribute('aria-pressed', String(pipState.visible));
     btn.classList.toggle('active', pipState.visible);
-    btn.title = pipState.visible
-      ? 'Ocultar ventana flotante PiP (Ctrl+Shift+P)'
-      : 'Mostrar ventana flotante PiP (Ctrl+Shift+P)';
+    btn.title = tip;
+    btn.setAttribute('aria-label', tip);
   }
 }
 
@@ -55,7 +59,7 @@ export async function togglePipWindow() {
     const next = await pipToggle();
     if (next) applyStatus(next);
   } catch {
-    showNotice('No se pudo alternar el modo PiP.', true);
+    showNotice(t('errors.pipToggleFailed'), true);
   }
 }
 
@@ -78,11 +82,11 @@ export function buildPipMenuItems() {
 
   return [
     { separator: true, hidden },
-    { heading: 'Modo PiP', hidden },
+    { heading: () => t('settings.pipHeading'), hidden },
     {
       id: 'pip-mode-minimize',
-      label: 'Al minimizar',
-      title: 'Muestra la ventana flotante al minimizar AsteroIDE.',
+      label: () => t('settings.pipOnMinimize'),
+      title: () => t('settings.pipOnMinimizeTitle'),
       hidden,
       radio: true,
       checked: () => pipState.triggerMode === 'on_minimize',
@@ -90,8 +94,8 @@ export function buildPipMenuItems() {
     },
     {
       id: 'pip-mode-blur',
-      label: 'Al cambiar de ventana',
-      title: 'Muestra la ventana flotante al cambiar a otra aplicación.',
+      label: () => t('settings.pipOnBlur'),
+      title: () => t('settings.pipOnBlurTitle'),
       hidden,
       radio: true,
       checked: () => pipState.triggerMode === 'on_blur',
@@ -99,8 +103,8 @@ export function buildPipMenuItems() {
     },
     {
       id: 'pip-mode-manual',
-      label: 'Manual',
-      title: 'Solo se abre con el botón PiP o Ctrl+Shift+P.',
+      label: () => t('settings.pipManual'),
+      title: () => t('settings.pipManualTitle', { shortcut: t('shortcuts.pipToggle', null, 'Ctrl+Shift+P') }),
       hidden,
       radio: true,
       checked: () => pipState.triggerMode === 'manual',
@@ -108,8 +112,8 @@ export function buildPipMenuItems() {
     },
     {
       id: 'pip-idle-dim',
-      label: () => `Opacidad en reposo (${pipState.idleOpacityPct}%)`,
-      title: 'Atenúa la ventana flotante cuando no pasas el cursor por encima.',
+      label: () => t('settings.pipIdleOpacity', { pct: pipState.idleOpacityPct }),
+      title: () => t('settings.pipIdleOpacityTitle'),
       hidden,
       checked: () => pipState.idleDimEnabled,
       set: async (on) => {
@@ -119,9 +123,9 @@ export function buildPipMenuItems() {
     },
     {
       id: 'pip-idle-level',
-      label: 'Cambiar nivel de opacidad',
+      label: () => t('settings.pipChangeOpacity'),
       hint: () => `${pipState.idleOpacityPct}%`,
-      title: 'Alterna entre 70%, 85% y 95% de opacidad en reposo.',
+      title: () => t('settings.pipChangeOpacityTitle'),
       hidden,
       checked: () => false,
       stayOpen: true,
@@ -142,6 +146,7 @@ export function initPipControls({ onChange } = {}) {
   for (const btn of document.querySelectorAll('[data-pip-toggle]')) {
     btn.addEventListener('click', () => void togglePipWindow());
   }
+  onLocaleChange(() => paintHeaderButtons());
 
   window.addEventListener('keydown', (event) => {
     if (!pipState.available) return;

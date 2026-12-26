@@ -3,6 +3,7 @@
  * - Whole app: the window fills the screen, in the orchestrator and in the radar (F11).
  * - Radar canvas: besides, only the canvas and the side panel stay (F). Esc leaves it.
  */
+import { onLocaleChange, t } from './i18n.js';
 import { nativeFullscreen } from './runtime-bridge.js';
 import { showNotice } from './ui.js';
 
@@ -12,14 +13,19 @@ let canvas = false;
 let screenBefore = false;
 
 function paint() {
+  const fsKey = t('shortcuts.fullscreen', null, 'F11');
   for (const button of document.querySelectorAll('[data-app-fullscreen]')) {
     button.setAttribute('aria-pressed', String(screen));
-    button.title = screen ? 'Salir de pantalla completa (F11)' : 'Pantalla completa (F11)';
+    const tip = screen
+      ? t('header.fullscreenExit', { shortcut: fsKey })
+      : t('header.fullscreenEnter', { shortcut: fsKey });
+    button.title = tip;
+    button.setAttribute('aria-label', tip);
   }
   const focus = document.querySelector('#radar-focus-btn');
   if (focus) {
     focus.setAttribute('aria-pressed', String(canvas));
-    focus.title = canvas ? 'Salir del lienzo completo (Esc)' : 'Lienzo en pantalla completa (F)';
+    focus.title = canvas ? t('chat.exitCanvas') : `${t('header.fullscreenEnter', { shortcut: 'F' })}`;
   }
   document.querySelector('#radar-workspace')?.classList.toggle('radar-focus', canvas);
 }
@@ -33,7 +39,7 @@ async function fillScreen(value) {
     else if (!value && document.fullscreenElement) await document.exitFullscreen();
   } catch {
     screen = !value;
-    showNotice('No se pudo cambiar la pantalla completa.');
+    showNotice(t('errors.fullscreenFailed'));
   }
   paint();
 }
@@ -84,5 +90,6 @@ export function initFullscreen() {
     if (!screen) canvas = false;
     paint();
   });
+  onLocaleChange(() => paint());
   paint();
 }

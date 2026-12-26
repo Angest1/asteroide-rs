@@ -5,7 +5,10 @@
  */
 export function normalizeSnapshot(snap) {
   const sessions = (snap?.sessions || []).map(normalizeSession);
-  return { ...snap, sessions };
+  // The graph node of an agent carries its model too, for the views that only get nodes.
+  const models = new Map(sessions.map((s) => [`sess:${s.id}`, s.model]));
+  const nodes = snap?.nodes?.map((n) => (models.get(n.id) ? { ...n, model: models.get(n.id) } : n));
+  return { ...snap, sessions, ...(nodes && { nodes }) };
 }
 
 export function normalizeSession(s) {

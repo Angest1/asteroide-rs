@@ -7,6 +7,7 @@
  * Zero-dependency 3D projection (60 FPS, tiny binary footprint, strict CSP safe).
  * Drag to orbit in 3D, scroll to zoom, click any neuron to inspect.
  */
+import { modelLabel } from '../format.js';
 import {
   AnimatedNodePool,
   AutoFrame,
@@ -430,7 +431,7 @@ export class RadarCortex3DCanvas {
 
         drawLogo(ctx, node.provider, p.sx, p.sy, p.radius * 1.15, pal.text);
 
-        labels.push({ p, text: node.label, note: phaseLabel(node.phase), noteColor: node.active ? pCol : pal.muted, rank: isSel ? 0 : node.active ? 1 : 3 });
+        labels.push({ p, text: node.label, note: [modelLabel(node.model), phaseLabel(node.phase)].filter(Boolean).join(' · '), noteColor: node.active ? pCol : pal.muted, rank: isSel ? 0 : node.active ? 1 : 3 });
       } else if (node.kind === 'workspace') {
         ctx.beginPath();
         ctx.arc(p.sx, p.sy, p.radius, 0, Math.PI * 2);

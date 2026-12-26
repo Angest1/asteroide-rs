@@ -7,7 +7,7 @@ import { confirmDialog } from '../confirm.js';
 import { $, element } from '../dom.js';
 import { initRuntime, openAuthenticatedSse, persistLastMode } from '../runtime-bridge.js';
 import { fmtCostCompact, fmtDurationCompact, fmtPercent, fmtTokens } from '../format.js';
-import { onLocaleChange, t } from '../i18n.js';
+import { onLocaleChange, t, tPlural } from '../i18n.js';
 import { providerLogo } from '../brand-logos.js';
 import { animateNumber } from '../metrics-view.js';
 import { paintTokenGrid, dayKey } from '../token-grid.js';
@@ -113,7 +113,7 @@ function handleHoverNode(node, sx, sy) {
   tip.classList.remove('hidden');
   tip.replaceChildren(
     element('strong', '', nodeName(node)),
-    element('div', 'muted', [node.phase ? phaseLabel(node.phase) : '', node.eventCount ? `${node.eventCount} eventos` : ''].filter(Boolean).join(' · ')),
+    element('div', 'muted', [node.phase ? phaseLabel(node.phase) : '', node.eventCount ? tPlural('graph.eventsCount', node.eventCount) : ''].filter(Boolean).join(' · ')),
     node.fullPath || node.subtitle ? element('div', 'radar-mono radar-clip-4', preview(node.fullPath || node.subtitle)) : '',
   );
   // Keep it inside the stage.
@@ -180,7 +180,9 @@ export function initRadarMode() {
       onAll: clearSelection,
       onOpen: openChat,
       onInset: (inset) => {
-        $('#radar-workspace')?.style.setProperty('--radar-panel-inset', `${Math.round(inset.left || 0)}px`);
+        const workspace = $('#radar-workspace');
+        workspace?.style.setProperty('--radar-panel-inset', `${Math.round(inset.left || 0)}px`);
+        workspace?.style.setProperty('--radar-kpi-inset', `${Math.round(inset.reserved || 0)}px`);
         R.graph?.setInset(inset);
         R.mindmap?.setInset?.(inset);
       },
@@ -264,11 +266,7 @@ export function initRadarMode() {
   $('#radar-zoom-fit')?.addEventListener('click', () => activeCanvasView()?.fitToView?.());
   document.querySelector('.radar-stage')?.addEventListener('radar-autoframe', syncFrameButton);
   $('#radar-refresh-btn')?.addEventListener('click', () => void refreshSnapshot(false));
-  $('#radar-theme-btn')?.addEventListener('click', () => {
-    if (window.SWETheme) {
-      const next = window.SWETheme.toggle();
-      syncPipTheme(next);
-    }
+  window.addEventListener('asteroide:theme-changed', () => {
     renderActiveVisualizer(false);
     sparkline?.start();
   });

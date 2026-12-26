@@ -7,6 +7,9 @@ import { activateWorkspace } from './tasks-view.js';
 import { showNotice } from './ui.js';
 import { $, element, icon } from './dom.js';
 import { workspaceLabel } from './format.js';
+import { t } from './i18n.js';
+
+let activeAppMenuTrigger = null;
 
 export function clearDrafts() {
   let removed = 0;
@@ -27,14 +30,18 @@ export function buildAppMenu() {
   const visibleItems = S.APP_MENU_ITEMS.filter((item) => !(typeof item.hidden === 'function' ? item.hidden() : item.hidden));
   S.appMenu.replaceChildren(...visibleItems.map((item) => {
     if (item.separator) return element('div', 'app-menu-separator');
-    if (item.heading) return element('div', 'app-menu-heading', item.heading);
+    if (item.heading) {
+      const headingText = typeof item.heading === 'function' ? item.heading() : item.heading;
+      return element('div', 'app-menu-heading', headingText);
+    }
     const isChecked = typeof item.checked === 'function' ? item.checked() : false;
     const isSelected = Boolean(item.radio && isChecked);
     const entry = element('button', `app-menu-item${item.danger ? ' danger' : ''}${isSelected ? ' selected' : ''}`);
     entry.type = 'button';
     entry.setAttribute('role', item.radio ? 'menuitemradio' : item.checked && !item.stayOpen ? 'menuitemcheckbox' : 'menuitem');
     entry.dataset.menu = item.id;
-    if (item.title) entry.title = item.title;
+    const titleText = typeof item.title === 'function' ? item.title() : item.title;
+    if (titleText) entry.title = titleText;
     if (item.radio) entry.append(icon(isChecked ? 'check' : 'circle'));
     else if (item.icon) entry.append(icon(item.icon));
     const labelText = typeof item.label === 'function' ? item.label() : item.label;
@@ -52,7 +59,9 @@ export function buildAppMenu() {
 }
 
 export function positionAppMenu() {
-  const trigger = $('#app-menu-btn');
+  const trigger = (activeAppMenuTrigger && activeAppMenuTrigger.isConnected && activeAppMenuTrigger.offsetParent)
+    ? activeAppMenuTrigger
+    : $('#app-menu-btn');
   if (!trigger) return;
   const rect = trigger.getBoundingClientRect();
   const width = S.appMenu.offsetWidth || 248;
@@ -66,15 +75,20 @@ export function positionAppMenu() {
   S.appMenu.style.left = `${Math.round(left)}px`;
 }
 
-export function openAppMenu() {
+export function openAppMenu(triggerEl) {
+  if (triggerEl) activeAppMenuTrigger = triggerEl;
   buildAppMenu();
-  $('#app-menu-btn')?.setAttribute('aria-expanded', 'true');
+  for (const btn of document.querySelectorAll('[data-app-menu-trigger]')) {
+    btn.setAttribute('aria-expanded', String(btn === (activeAppMenuTrigger || $('#app-menu-btn'))));
+  }
   S.appMenu.classList.remove('hidden');
   positionAppMenu();
 }
 
 export function closeAppMenu() {
-  $('#app-menu-btn')?.setAttribute('aria-expanded', 'false');
+  for (const btn of document.querySelectorAll('[data-app-menu-trigger]')) {
+    btn.setAttribute('aria-expanded', 'false');
+  }
   S.appMenu.classList.add('hidden');
 }
 
@@ -100,7 +114,7 @@ export function buildProjectMenu() {
   const current = String(currentWorkspace() || '').toLowerCase();
   S.projectMenu.replaceChildren();
   const projects = detectedProjectPaths();
-  if (!projects.length) S.projectMenu.append(element('div', 'app-menu-empty', 'Aún no hay proyectos detectados.'));
+  if (!projects.length) S.projectMenu.append(element('div', 'app-menu-empty', t('orchestrator.noDetectedProjects')));
   for (const path of projects) {
     const active = String(path).toLowerCase() === current;
     const item = element('button', `app-menu-item${active ? ' selected' : ''}`);
@@ -109,7 +123,7 @@ export function buildProjectMenu() {
     item.dataset.project = path;
     item.title = path;
     item.append(icon(active ? 'check' : 'folder'), element('span', 'app-menu-item-label', workspaceLabel(path)));
-    if (active) item.append(element('span', 'app-menu-item-meta', 'activo'));
+    if (active) item.append(element('span', 'app-menu-item-meta', t('orchestrator.activeTag')));
     S.projectMenu.append(item);
   }
   S.projectMenu.append(element('div', 'app-menu-separator'));
@@ -117,7 +131,7 @@ export function buildProjectMenu() {
   choose.type = 'button';
   choose.setAttribute('role', 'menuitem');
   choose.dataset.project = '__choose__';
-  choose.append(icon('folder'), element('span', 'app-menu-item-label', 'Elegir otra carpeta…'));
+  choose.append(icon('folder'), element('span', 'app-menu-item-label', t('orchestrator.chooseAnotherFolder')));
   S.projectMenu.append(choose);
 }
 

@@ -4,7 +4,7 @@
 import { RemoteMobileClient } from './mobile-client.js';
 import { MobileChatView } from './mobile-chat.js';
 import { renderRadarSkeleton, renderRadarView } from './mobile-radar.js';
-import { getLocale, initI18n, onLocaleChange, setLocale, t } from '../i18n.js';
+import { getAvailableLocales, getLocale, initI18n, onLocaleChange, setLocale, t } from '../i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -76,7 +76,11 @@ function init() {
     }
   });
   langBtn?.addEventListener('click', () => {
-    void setLocale(getLocale() === 'es' ? 'en' : 'es');
+    const codes = getAvailableLocales().map((l) => l.code);
+    const list = codes.length ? codes : ['en', 'es'];
+    const idx = list.indexOf(getLocale());
+    const next = list[(idx + 1) % list.length];
+    void setLocale(next);
   });
   onLocaleChange(() => {
     syncLangBtn();

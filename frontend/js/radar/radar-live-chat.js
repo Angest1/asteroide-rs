@@ -3,8 +3,10 @@
  * Always anchored on the left over the canvas with card-only translucent styling (no solid strip).
  * Modes: `fixed` (always visible), `auto` (fades after 12s idle, wakes on news or hover), `off`.
  */
+import { modelChip } from '../format.js';
 import { api } from '../api.js';
 import { element, icon, safeStorage } from '../dom.js';
+import { onLocaleChange, t } from '../i18n.js';
 import { providerLogo } from '../brand-logos.js';
 import { eventMatches, FeedModel, toBlocks } from './radar-feed-model.js';
 import { FeedRowList } from './radar-feed-list.js';
@@ -15,11 +17,15 @@ import { actionIcon } from './radar-icons.js';
 import { flash } from './radar-morph.js';
 
 const STORE_KEY = 'asteroide.graph.chat';
-const MODES = {
-  fixed: { label: 'Fijo', text: 'panel izquierdo siempre visible' },
-  auto: { label: 'Auto', text: 'se atenúa tras 12 s sin actividad y vuelve con novedades' },
-  off: { label: 'Oculto', text: 'panel izquierdo oculto' },
+const MODE_KEYS = {
+  fixed: { label: 'chat.modeFixed', text: 'chat.modeFixedDesc' },
+  auto: { label: 'chat.modeAuto', text: 'chat.modeAutoDesc' },
+  off: { label: 'chat.modeOff', text: 'chat.modeOffDesc' },
 };
+function modeMeta(mode) {
+  const keys = MODE_KEYS[mode] || MODE_KEYS.fixed;
+  return { label: t(keys.label), text: t(keys.text) };
+}
 const HIDE_AFTER = 12_000;
 const SCROLL_HIDE_MS = 900;
 const LOAD = 80;
@@ -51,6 +57,7 @@ const rowMaker = {
   version: (block, session, view) => [
     sessionTitle(session),
     session?.workspace,
+    session?.model,
     ...block.events.map((e) => `${e.content.length}:${e.metadata?.tool?.status || ''}:${e.metadata?.tool?.endedAtMs || ''}:${view.full.has(e.id)}`),
   ].join('|'),
   build: (block, session, view) => {
@@ -74,12 +81,13 @@ function buildHead(block, session, view) {
   const agent = providerMeta(provider).label;
   const head = element('button', 'live-who');
   head.type = 'button';
-  head.title = `Ver solo «${sessionTitle(session)}»`;
+  head.title = t('chat.onlySessionTitle', { title: sessionTitle(session) });
   head.onclick = () => session && view.onPick(session);
   head.append(
     providerLogo(provider),
-    element('strong', '', block.role === 'user' ? `Tú a ${agent}` : agent),
-    element('span', 'live-where', [session?.parentSessionId && 'Subagente', projectName(session?.workspace)].filter(Boolean).join(' · ')),
+    element('strong', '', block.role === 'user' ? t('chat.youToAgent', { agent }) : agent),
+    modelChip(block.events.find((e) => e.metadata?.model)?.metadata.model || session?.model),
+    element('span', 'live-where', [session?.parentSessionId && t('feed.subagentBranch'), projectName(session?.workspace)].filter(Boolean).join(' · ')),
     clock(ev),
   );
   return head;
@@ -90,7 +98,7 @@ function toolLine(ev) {
   const line = element('div', 'live-tool');
   line.dataset.key = ev.id;
   const text = element('span', 'live-tool-text', actionLine(action));
-  const state = action.status === 'error' ? 'falló' : toolState(action);
+  const state = action.status === 'error' ? t('chat.failedTag') : toolState(action);
   if (state) {
     const small = element('small', 'live-state', state);
     small.dataset.key = state;
@@ -105,7 +113,7 @@ export class RadarLiveChat {
     Object.assign(this, { root, panel, toggle, onInset, onMode, body: panel.parentElement });
     const saved = safeStorage('get', STORE_KEY);
     // Migrate legacy `panel` -> `fixed` and `0` -> `off` cleanly (`D-024`).
-    this.mode = saved === '0' ? 'off' : saved === 'panel' ? 'fixed' : MODES[saved] ? saved : 'fixed';
+    this.mode = saved === '0' ? 'off' : saved === 'panel' ? 'fixed' : MODE_KEYS[saved] ? saved : 'fixed';
     this.faded = false;
     this.newest = '';
     this.panelOpen = false;
@@ -132,9 +140,18 @@ export class RadarLiveChat {
     });
     this.buildShell({ onPick, onAll, onOpen });
     toggle.onclick = () => {
-      const names = Object.keys(MODES);
+      const names = Object.keys(MODE_KEYS);
       this.setMode(names[(names.indexOf(this.mode) + 1) % names.length]);
     };
+    onLocaleChange(() => {
+      if (this.all) this.all.textContent = t('feed.viewAll');
+      if (this.openBtn) {
+        this.openBtn.title = t('feed.openFullChat');
+        this.openBtn.setAttribute('aria-label', t('feed.openFullChat'));
+      }
+      this.setMode(this.mode);
+      this.draw();
+    });
     this.bindAutoWake();
     const size = new ResizeObserver(() => this.measure());
     if (this.body) size.observe(this.body);
@@ -145,15 +162,16 @@ export class RadarLiveChat {
   buildShell({ onPick, onAll, onOpen }) {
     const head = element('header', 'live-head');
     this.title = element('strong', 'radar-clip');
-    this.all = element('button', 'radar-chip', 'Ver todos');
+    this.all = element('button', 'radar-chip', t('feed.viewAll'));
     this.all.type = 'button';
     this.all.onclick = onAll;
     const open = element('button', 'radar-chip live-open');
     open.type = 'button';
-    open.title = 'Abrir el chat completo (C)';
-    open.setAttribute('aria-label', 'Abrir el chat completo');
+    open.title = t('feed.openFullChat');
+    open.setAttribute('aria-label', t('feed.openFullChat'));
     open.append(icon('external-link'));
     open.onclick = () => onOpen(this.filters.sessionId);
+    this.openBtn = open;
     head.append(this.title, this.all, open);
 
     this.scroller = element('div', 'live-scroll');
@@ -192,15 +210,16 @@ export class RadarLiveChat {
   get on() { return this.mode !== 'off'; }
 
   setMode(mode) {
-    this.mode = MODES[mode] ? mode : 'fixed';
+    this.mode = MODE_KEYS[mode] ? mode : 'fixed';
     safeStorage('set', STORE_KEY, this.mode);
     this.panel.classList.toggle('is-off', !this.on);
-    const names = Object.keys(MODES);
-    const next = MODES[names[(names.indexOf(this.mode) + 1) % names.length]];
+    const names = Object.keys(MODE_KEYS);
+    const cur = modeMeta(this.mode);
+    const next = modeMeta(names[(names.indexOf(this.mode) + 1) % names.length]);
     this.toggle.dataset.mode = this.mode;
-    this.toggle.title = `Panel izquierdo: ${MODES[this.mode].text}. Pulsa para cambiar a: ${next.text}`;
+    this.toggle.title = `${t('header.radarPanel')}: ${cur.text} → ${next.text}`;
     this.toggle.setAttribute('aria-label', this.toggle.title);
-    this.toggle.querySelector('.radar-chat-mode').textContent = MODES[this.mode].label;
+    this.toggle.querySelector('.radar-chat-mode').textContent = cur.label;
     this.onMode?.(this.mode);
     this.sync();
   }
@@ -302,9 +321,11 @@ export class RadarLiveChat {
     this.panel.classList.toggle('is-narrow', narrow);
     const shown = this.on && this.panelOpen && !this.faded;
     if (!width) return;
-    const left = shown && !narrow ? this.panel.offsetLeft + this.panel.offsetWidth + 12 : 0;
+    const side = this.on && this.panelOpen && !narrow ? this.panel.offsetLeft + this.panel.offsetWidth + 12 : 0;
+    const left = shown ? side : 0;
     const bottom = shown && narrow ? this.panel.offsetHeight + 12 : 0;
-    this.onInset?.({ left, bottom });
+    // `reserved` keeps the panel's room while `auto` has it faded, for what must not jump.
+    this.onInset?.({ left, bottom, reserved: side });
     this.settle();
   }
 
@@ -355,7 +376,7 @@ export class RadarLiveChat {
   }
 
   drawHead() {
-    const text = this.agent ? this.agent.label || 'Un agente' : 'Chat en vivo';
+    const text = this.agent ? this.agent.label || t('common.agent') : t('chat.liveTitle');
     if (this.title.textContent !== text) {
       this.title.textContent = text;
       flash(this.title);

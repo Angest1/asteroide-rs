@@ -10,7 +10,7 @@ use asteroide_radar::feed::{FeedRoots, FeedService};
 use asteroide_radar::{ProviderRoots, RadarService};
 use asteroide_server::telemetry_server::start_telemetry_server;
 use asteroide_server::{generate_session_token, start_loopback_server, AppState};
-use asteroide_store::{LaunchMode, PipTriggerMode, PrefsStore, RadarDb};
+use asteroide_store::{sanitize_locale_pref, LaunchMode, PipTriggerMode, PrefsStore, RadarDb};
 use clap::Parser;
 use pip_manager::snapshot::{build_pip_snapshot, PipSnapshot};
 use pip_manager::state_machine::PipEvent;
@@ -19,7 +19,7 @@ use remote_manager::RemoteManager;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Parser, Debug)]
@@ -44,6 +44,7 @@ struct RuntimeBootstrap {
     api_base_url: String,
     session_token: String,
     launch_mode: String,
+    locale: String,
     app_version: String,
 }
 
@@ -73,8 +74,16 @@ fn get_runtime_bootstrap(state: State<'_, DesktopRuntime>) -> RuntimeBootstrap {
 
 /// Narrow IPC Command 2 (`DSK-01.4`): native OS folder picker for selecting a workspace root.
 #[tauri::command]
-async fn pick_workspace_folder(initial_path: Option<String>) -> Option<String> {
-    let mut dialog = rfd::AsyncFileDialog::new().set_title("Seleccionar carpeta del proyecto");
+async fn pick_workspace_folder(
+    initial_path: Option<String>,
+    title: Option<String>,
+) -> Option<String> {
+    let dialog_title = title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 128 && !s.chars().any(|c| c.is_control()))
+        .unwrap_or("Select project folder");
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(dialog_title);
     if let Some(dir) = initial_path
         .as_deref()
         .map(PathBuf::from)
@@ -131,12 +140,77 @@ fn open_external_url(url: String) -> Result<(), String> {
 /// Narrow IPC Command 5 (`DSK-01.4`): read (`value: null`) or change the full screen of the calling window.
 #[tauri::command]
 fn window_fullscreen(window: tauri::WebviewWindow, value: Option<bool>) -> Result<bool, String> {
-    let failed = |_| "No se pudo cambiar la pantalla completa".to_string();
+    let failed = |_| "fullscreen_toggle_failed".to_string();
     if let Some(value) = value {
         window.set_fullscreen(value).map_err(failed)?;
         return Ok(value);
     }
     window.is_fullscreen().map_err(failed)
+}
+
+/// Narrow IPC Command 14 (`DSK-01.4`): update the native window title dynamically when locale changes.
+#[tauri::command]
+fn set_window_title(window: tauri::WebviewWindow, title: String) -> Result<(), String> {
+    let clean: String = title
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(128)
+        .collect();
+    let trimmed = clean.trim();
+    if trimmed.is_empty() {
+        return Err("invalid_window_title".into());
+    }
+    window
+        .set_title(trimmed)
+        .map_err(|_| "set_window_title_failed".to_string())
+}
+
+/// Narrow IPC Command 15 (`DSK-01.4`): persist locale preference (`auto` | BCP-47 code) and broadcast to all windows.
+#[tauri::command]
+fn sync_locale(
+    app: AppHandle,
+    locale: String,
+    state: State<'_, DesktopRuntime>,
+) -> Result<String, String> {
+    let clean = sanitize_locale_pref(&locale);
+    let mut prefs = state.prefs_store.load_or_default();
+    prefs.locale = clean.clone();
+    state
+        .prefs_store
+        .save(&prefs)
+        .map_err(|_| "locale_persist_failed".to_string())?;
+    let _ = app.emit("app://locale", clean.clone());
+    Ok(clean)
+}
+
+/// Narrow IPC Command 16 (`DSK-01.4`): ensure `<appDataDir>/locales` exists and reveal it in OS file manager.
+#[tauri::command]
+fn open_locales_folder() -> Result<String, String> {
+    let dir = PrefsStore::default_app_data_dir().join("locales");
+    std::fs::create_dir_all(&dir).map_err(|_| "locales_dir_create_failed".to_string())?;
+    let path_str = dir.to_string_lossy().into_owned();
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer")
+            .arg(&dir)
+            .spawn()
+            .map_err(|_| "locales_dir_open_failed".to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|_| "locales_dir_open_failed".to_string())?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|_| "locales_dir_open_failed".to_string())?;
+    }
+    Ok(path_str)
 }
 
 /// Narrow IPC Command 6 (`DSK-01.4`, `ADR-0007`): lightweight compact PiP snapshot reading directly
@@ -321,6 +395,7 @@ fn main() {
             api_base_url: format!("http://{}", bound_addr),
             session_token,
             launch_mode,
+            locale: prefs.locale.clone(),
             app_version: env!("CARGO_PKG_VERSION").to_string(),
         },
         prefs_store,
@@ -348,6 +423,9 @@ fn main() {
             set_last_mode,
             open_external_url,
             window_fullscreen,
+            set_window_title,
+            sync_locale,
+            open_locales_folder,
             get_pip_snapshot,
             get_pip_status,
             pip_toggle,

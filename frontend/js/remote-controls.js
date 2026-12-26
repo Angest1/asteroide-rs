@@ -3,6 +3,7 @@
  * Available only inside the Tauri v2 desktop runtime; strictly read-only pairing and session control.
  */
 import { $, element } from './dom.js';
+import { getActiveLocale, onLocaleChange, t } from './i18n.js';
 import {
   initRuntime,
   remoteDetectTailscale,
@@ -32,14 +33,17 @@ const remoteState = {
 
 let onChangeCallback = null;
 
+// Painted before the catalogs load, the header button would keep the key as its name.
+onLocaleChange(() => paintHeaderTriggers());
+
 function paintHeaderTriggers() {
+  const stateText = remoteState.enabled
+    ? t('header.remoteActive', { port: remoteState.port, count: remoteState.sessions.length })
+    : t('header.remoteInactive');
   for (const btn of document.querySelectorAll('[data-remote-open]')) {
     btn.classList.toggle('hidden', !remoteState.available);
     btn.classList.toggle('active', remoteState.enabled);
     btn.setAttribute('aria-pressed', String(remoteState.enabled));
-    const stateText = remoteState.enabled
-      ? `Acceso remoto activo en 127.0.0.1:${remoteState.port} (${remoteState.sessions.length} disp.)`
-      : 'Acceso remoto móvil (desactivado)';
     btn.title = stateText;
     btn.setAttribute('aria-label', stateText);
   }
@@ -47,7 +51,7 @@ function paintHeaderTriggers() {
 
 function formatClock(ms) {
   if (!ms) return '—';
-  try { return new Date(ms).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }); }
+  try { return new Intl.DateTimeFormat(getActiveLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(ms)); }
   catch { return '—'; }
 }
 
@@ -88,7 +92,7 @@ function renderSvgSafely(container, svgMarkup) {
     root.setAttribute('width', '212');
     root.setAttribute('height', '212');
     root.setAttribute('role', 'img');
-    root.setAttribute('aria-label', 'Código QR local de emparejamiento');
+    root.setAttribute('aria-label', t('remote.qrAria'));
     container.replaceChildren(document.importNode(root, true));
   }
 }
@@ -99,11 +103,11 @@ function updateQrCountdown() {
   const remaining = Math.max(0, Math.ceil((remoteState.qr.expiresAtMs - Date.now()) / 1000));
   countNode.dataset.expired = String(remaining <= 0);
   if (remaining <= 0) {
-    countNode.textContent = 'Código expirado · Genera uno nuevo';
+    countNode.textContent = t('remote.qrExpired');
     if (remoteState.countdownTimer) { clearInterval(remoteState.countdownTimer); remoteState.countdownTimer = null; }
     return;
   }
-  countNode.textContent = `Expira en ${remaining} s · Un solo uso`;
+  countNode.textContent = t('remote.qrExpiresIn', { seconds: remaining });
 }
 
 function renderTailscaleBlock() {
@@ -114,8 +118,8 @@ function renderTailscaleBlock() {
   const setBadge = (text, tone) => { if (badge) { badge.textContent = text; badge.dataset.tone = tone; } };
 
   if (remoteState.tailscaleLoading) {
-    setBadge('Detectando…', 'pending');
-    if (detail) detail.textContent = 'Consultando estado local de Tailscale en solo lectura…';
+    setBadge(t('remote.detecting'), 'pending');
+    if (detail) detail.textContent = t('remote.detectingDetail');
     return;
   }
   const ts = remoteState.tailscale;

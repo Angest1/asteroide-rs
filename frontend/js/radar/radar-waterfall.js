@@ -3,7 +3,7 @@
  * Renders real OTLP + hook + transcript spans ordered causally by `parentSpanId` / `parentSessionId`,
  * differentiating model inference, tool execution, subagents, MCP calls, context, and waiting_human pauses.
  */
-import { fmtCostCompact, fmtDurationCompact, fmtTokens } from '../format.js';
+import { fmtCostCompact, fmtDurationCompact, fmtTokens, modelLabel } from '../format.js';
 import { t } from '../i18n.js';
 import { drawLogo } from '../brand-logos.js';
 import {
@@ -94,7 +94,7 @@ export class WaterfallRenderer {
     const parts = [
       t(`waterfall.kind.${sp.kind}`, null, sp.kind),
       sp.endMs ? fmtDurationCompact(dur) : t('waterfall.activeNow'),
-      sp.model || '',
+      modelLabel(sp.model),
       sp.tokens ? `${fmtTokens((sp.tokens.inputTokens || 0) + (sp.tokens.outputTokens || 0))} tok` : '',
       sp.costUsd ? fmtCostCompact(sp.costUsd) : '',
     ].filter(Boolean);

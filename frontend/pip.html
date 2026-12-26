@@ -28,6 +28,7 @@
           title="Cambiar vista: Grafo + Chat, Solo Grafo o Solo Chat"
           aria-label="Cambiar vista del PiP">Grafo + Chat</button>
         <button id="pip-fit-graph" class="pip-icon-btn" type="button"
+          data-i18n-title="pip.reframe" data-i18n-aria-label="pip.reframe"
           title="Reencuadrar grafo" aria-label="Reencuadrar grafo">
           <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
             <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"></path>
@@ -41,6 +42,7 @@
           </svg>
         </button>
         <button id="pip-expand" class="pip-icon-btn" type="button"
+          data-i18n-title="pip.expand" data-i18n-aria-label="pip.expand"
           title="Expandir ventana principal" aria-label="Expandir ventana principal">
           <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
             <polyline points="15 3 21 3 21 9"></polyline>
@@ -50,6 +52,7 @@
           </svg>
         </button>
         <button id="pip-close" class="pip-icon-btn pip-close-btn" type="button"
+          data-i18n-title="pip.close" data-i18n-aria-label="pip.close"
           title="Cerrar modo PiP (Esc)" aria-label="Cerrar modo PiP">
           <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -62,13 +65,13 @@
     <main class="pip-body">
       <section class="pip-graph-stage" aria-label="Lienzo del grafo en vivo">
         <canvas id="pip-graph-canvas" class="pip-graph-canvas" aria-label="Grafo en vivo de agentes y archivos"></canvas>
-        <div id="pip-graph-empty" class="pip-graph-empty hidden">Sin agentes activos en el grafo</div>
+        <div id="pip-graph-empty" class="pip-graph-empty hidden" data-i18n="pip.noActiveGraph">Sin agentes activos en el grafo</div>
         <div id="pip-tooltip" class="pip-tooltip hidden" role="tooltip"></div>
       </section>
 
       <section class="pip-featured" aria-label="Agente destacado">
         <div id="pip-featured" class="pip-featured-inner">
-          <div class="pip-empty-agent">Sin agentes activos</div>
+          <div class="pip-empty-agent" data-i18n="pip.noActiveAgents">Sin agentes activos</div>
         </div>
       </section>
 

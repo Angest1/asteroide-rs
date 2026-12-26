@@ -115,7 +115,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo build --release --workspace
 .\scripts\stage-release.ps1
-node .agents/hooks/audit-rules.mjs --changed
 ```
 
 All unit and end-to-end tests execute hermetically with `MockAdapter` and synthetic trace fixtures without calling live LLM APIs.
