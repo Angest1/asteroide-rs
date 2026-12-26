@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
-use crate::graph::{build_radar_snapshot, is_session_live};
+use crate::causal_graph::build_causal_snapshot;
+use crate::graph::is_session_live;
 use crate::parsers::now_ms;
 use crate::processes::{LiveProcesses, ProcessTracker};
 use crate::scanner::{ProviderRoots, TraceScanner};
+use crate::telemetry_hub::{HubIngestResult, TelemetryHub};
 use crate::usage::UsageCollector;
 
 const LEASE_TTL_MS: i64 = 12_000;
@@ -33,6 +35,7 @@ pub struct RadarDelta {
 
 pub struct RadarService {
     db: RadarDb,
+    hub: Arc<TelemetryHub>,
     config: RwLock<RadarConfig>,
     scanner: Mutex<TraceScanner>,
     tx: broadcast::Sender<RadarDelta>,
@@ -53,6 +56,7 @@ impl RadarService {
         let (tx, _) = broadcast::channel(256);
         let service = Arc::new(Self {
             db,
+            hub: TelemetryHub::new(),
             config: RwLock::new(config),
             tracker: Mutex::new(ProcessTracker::new(
                 roots.claude_sessions.clone(),
@@ -102,6 +106,9 @@ impl RadarService {
             let collector = self.hold_lease();
             if collector {
                 self.poll_once(24);
+            }
+            for res in self.hub.poll_local_otel_files() {
+                self.apply_hub_ingest(&res);
             }
             if self.watch_processes && last_processes.is_none_or(|t| t.elapsed() >= PROCESSES_EVERY)
             {
@@ -199,6 +206,20 @@ impl RadarService {
         &self.db
     }
 
+    pub fn hub(&self) -> &Arc<TelemetryHub> {
+        &self.hub
+    }
+
+    /// Persist and broadcast outputs of a Telemetry Hub ingest (`D-037`).
+    pub fn apply_hub_ingest(&self, res: &HubIngestResult) {
+        if !res.usage_records.is_empty() {
+            let _ = self.db.upsert_usage(&res.usage_records);
+        }
+        if !res.radar_events.is_empty() {
+            self.ingest_events(res.radar_events.clone());
+        }
+    }
+
     pub fn subscribe(&self) -> broadcast::Receiver<RadarDelta> {
         self.tx.subscribe()
     }
@@ -286,7 +307,7 @@ impl RadarService {
         }
         let sources = self.compute_sources(&sessions);
 
-        Ok(build_radar_snapshot(
+        Ok(build_causal_snapshot(
             if live_only { "live" } else { window_label },
             effective_window_ms,
             live_only,
@@ -297,6 +318,7 @@ impl RadarService {
             workspace_filter,
             cfg.collision_window_secs,
             cfg.max_graph_nodes,
+            Some(&self.hub),
         ))
     }
 
@@ -370,6 +392,7 @@ impl RadarService {
 
     pub fn clear_history(&self) -> StoreResult<()> {
         self.db.clear_all()?;
+        self.hub.clear();
         self.scanner.lock().expect("scanner lock").reset();
         Ok(())
     }

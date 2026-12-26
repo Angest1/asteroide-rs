@@ -85,6 +85,7 @@ mod tests {
             process_alive: None,
             current_action: None,
             usage: None,
+            hub: Default::default(),
         }
     }
 

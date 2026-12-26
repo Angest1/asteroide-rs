@@ -78,6 +78,29 @@ export function fmtTokens(value) {
   return String(n);
 }
 export function fmtCost(value) { return value > 0 ? `$${value < 0.01 ? value.toFixed(4) : value.toFixed(3)}` : '—'; }
+export function fmtCostCompact(value) {
+  const n = Number(value) || 0;
+  if (n <= 0) return '—';
+  if (n < 0.01) return `$${n.toFixed(4)}`;
+  if (n < 10) return `$${n.toFixed(3)}`;
+  return `$${n.toFixed(2)}`;
+}
+export function fmtPercent(value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+  const n = Number(value);
+  return `${n >= 10 || n === 0 ? n.toFixed(0) : n.toFixed(1)}%`;
+}
+export function fmtDurationCompact(ms) {
+  const n = Math.max(0, Math.round(Number(ms) || 0));
+  if (n === 0) return '0s';
+  if (n < 1000) return `${n}ms`;
+  const s = Math.floor(n / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${s % 60}s`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${m % 60}m`;
+}
 export function workspaceLabel(value) {
   const parts = String(value || '').replace(/[\\/]+$/, '').split(/[\\/]/);
   return parts.at(-1) || value || 'Elegir proyecto';

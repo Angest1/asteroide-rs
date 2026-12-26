@@ -81,6 +81,78 @@ impl PipPrefs {
 }
 
 pub const DEFAULT_REMOTE_PORT: u16 = 43110;
+pub const DEFAULT_TELEMETRY_PORT: u16 = 4318;
+pub const DEFAULT_TELEMETRY_FALLBACK_PORT: u16 = 4319;
+
+/// Persistent Local Telemetry Hub preferences (`D-032`, `D-033`, `D-038`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TelemetryHubPrefs {
+    #[serde(default = "default_true")]
+    pub auto_start: bool,
+    #[serde(default = "default_telemetry_port")]
+    pub port: u16,
+    #[serde(default = "default_telemetry_fallback_port")]
+    pub fallback_port: u16,
+    #[serde(default)]
+    pub require_token: bool,
+    #[serde(default)]
+    pub local_otel_files: Vec<String>,
+}
+
+fn default_telemetry_port() -> u16 {
+    DEFAULT_TELEMETRY_PORT
+}
+
+fn default_telemetry_fallback_port() -> u16 {
+    DEFAULT_TELEMETRY_FALLBACK_PORT
+}
+
+fn default_locale() -> String {
+    "es".to_string()
+}
+
+impl Default for TelemetryHubPrefs {
+    fn default() -> Self {
+        Self {
+            auto_start: true,
+            port: DEFAULT_TELEMETRY_PORT,
+            fallback_port: DEFAULT_TELEMETRY_FALLBACK_PORT,
+            require_token: false,
+            local_otel_files: Vec::new(),
+        }
+    }
+}
+
+impl TelemetryHubPrefs {
+    pub fn sanitized(mut self) -> Self {
+        if self.port < 1024 {
+            self.port = DEFAULT_TELEMETRY_PORT;
+        }
+        if self.fallback_port < 1024 || self.fallback_port == self.port {
+            self.fallback_port = if self.port == 65535 {
+                DEFAULT_TELEMETRY_FALLBACK_PORT
+            } else {
+                self.port.saturating_add(1)
+            };
+        }
+        self.local_otel_files = self
+            .local_otel_files
+            .into_iter()
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty() && !p.contains('\0') && p.len() <= 1024)
+            .take(16)
+            .collect();
+        self
+    }
+}
+
+fn sanitize_locale(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "en" | "en-us" | "en-gb" => "en".to_string(),
+        _ => "es".to_string(),
+    }
+}
 
 /// Persistent Remote Access preferences (`D-027`).
 /// Runtime enablement is intentionally NOT stored so the server always starts disabled on launch.
@@ -166,6 +238,10 @@ pub struct AppPrefs {
     pub pip: PipPrefs,
     #[serde(default)]
     pub remote: RemotePrefs,
+    #[serde(default)]
+    pub telemetry: TelemetryHubPrefs,
+    #[serde(default = "default_locale")]
+    pub locale: String,
 }
 
 fn default_retention() -> u32 {
@@ -182,6 +258,8 @@ impl Default for AppPrefs {
             disabled_providers: Vec::new(),
             pip: PipPrefs::default(),
             remote: RemotePrefs::default(),
+            telemetry: TelemetryHubPrefs::default(),
+            locale: default_locale(),
         }
     }
 }
@@ -220,6 +298,8 @@ impl PrefsStore {
             Ok(mut prefs) if prefs.version == 1 => {
                 prefs.pip = prefs.pip.sanitized();
                 prefs.remote = prefs.remote.sanitized();
+                prefs.telemetry = prefs.telemetry.sanitized();
+                prefs.locale = sanitize_locale(&prefs.locale);
                 prefs
             }
             _ => AppPrefs::default(),
@@ -230,6 +310,8 @@ impl PrefsStore {
         let mut clean = prefs.clone();
         clean.pip = clean.pip.sanitized();
         clean.remote = clean.remote.sanitized();
+        clean.telemetry = clean.telemetry.sanitized();
+        clean.locale = sanitize_locale(&clean.locale);
         write_json_atomic(&self.path, &clean)
     }
 }

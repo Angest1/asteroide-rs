@@ -16,6 +16,7 @@ asteroide-workspace = { path = "../asteroide-workspace" }
 axum.workspace = true
 chrono.workspace = true
 dirs.workspace = true
+flate2.workspace = true
 futures.workspace = true
 qrcode.workspace = true
 rand.workspace = true

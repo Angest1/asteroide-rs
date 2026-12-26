@@ -4,6 +4,7 @@
 import { RemoteMobileClient } from './mobile-client.js';
 import { MobileChatView } from './mobile-chat.js';
 import { renderRadarSkeleton, renderRadarView } from './mobile-radar.js';
+import { getLocale, initI18n, onLocaleChange, setLocale, t } from '../i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -49,16 +50,42 @@ function init() {
 
   let activeTab = 'radar';
   let radarRefreshTimer = null;
+  let lastSnap = null;
+  let lastConn = 'connecting';
 
   const setConnState = (state) => {
+    lastConn = state;
     const info = CONN_UI[state] || CONN_UI.connecting;
     connBox.dataset.state = state;
-    connLabel.textContent = info.label;
+    const keyMap = { connecting: 'orch.connecting', connected: 'mobile.connected', reconnecting: 'mobile.reconnecting', revoked: 'mobile.revoked' };
+    connLabel.textContent = t(keyMap[state] || 'orch.connecting', null, info.label);
     const parsed = new DOMParser().parseFromString(info.svg, 'image/svg+xml');
     if (parsed.documentElement && parsed.documentElement.tagName.toLowerCase() === 'svg') {
       connIcon.replaceChildren(document.importNode(parsed.documentElement, true));
     }
   };
+
+  const langBtn = $('#m-lang-btn');
+  const syncLangBtn = () => { if (langBtn) langBtn.textContent = getLocale().toUpperCase(); };
+  void initI18n().then(() => {
+    syncLangBtn();
+    setConnState(lastConn);
+    if (lastSnap) {
+      renderRadarView(radarSummary, radarList, lastSnap.radar);
+      chat.setSnapshot(lastSnap.feed);
+    }
+  });
+  langBtn?.addEventListener('click', () => {
+    void setLocale(getLocale() === 'es' ? 'en' : 'es');
+  });
+  onLocaleChange(() => {
+    syncLangBtn();
+    setConnState(lastConn);
+    if (lastSnap) {
+      renderRadarView(radarSummary, radarList, lastSnap.radar);
+      chat.setSnapshot(lastSnap.feed);
+    }
+  });
 
   const setTab = (tab) => {
     activeTab = tab === 'chat' ? 'chat' : 'radar';
@@ -95,6 +122,7 @@ function init() {
       }
     },
     onSnapshot: (snap) => {
+      lastSnap = snap;
       revokedView.classList.add('hidden');
       bottomNav.classList.remove('hidden');
       setTab(activeTab);

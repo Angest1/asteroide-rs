@@ -1,58 +1,145 @@
-/* Top of the radar: one thin bar of figures and one line of filters. The view gets the rest. */
+/* Floating translucent KPI HUD over the live canvas (`D-039`, `D-040`, `D-041`):
+   top-left compact pills (all metrics, zero scroll) + top-right un-squished Tokens/day heatmap & sparkline. */
 .radar-kpi-strip {
-  position: relative;
-  z-index: 20;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.15fr) minmax(0, 1.35fr);
-  gap: 0;
-  padding: 0 var(--space-2);
-  container: radar-summary / inline-size;
+  position: absolute;
+  top: var(--space-2);
+  left: calc(var(--radar-panel-inset, 0px) + var(--space-3));
+  right: var(--space-3);
+  z-index: 12;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), visibility 200ms;
 }
-.radar-kpi-card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: 16px 22px;
-  align-content: center;
+
+.radar-kpi-strip.is-kpi-hidden,
+.radar-workspace[data-view="feed"] .radar-kpi-strip {
+  opacity: 0;
+  transform: translateY(-6px);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.radar-kpi-pills {
+  display: flex;
+  /* Always one row: cards narrow (labels shorten) instead of wrapping. */
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 0 8px;
-  height: 52px;
-  padding: 0 12px;
-  border: 0;
-  border-left: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.radar-kpi-pills .radar-kpi-card { flex: 0 1 auto; min-width: 0; padding-inline: 7px; }
+.radar-kpi-pills .radar-kpi-label { display: block; max-width: 100%; text-overflow: ellipsis; }
+
+.radar-kpi-charts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.radar-kpi-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-1);
   cursor: default;
+  pointer-events: auto;
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
 }
-.radar-kpi-card:first-child { border-left: 0; }
-.radar-kpi-card:hover { background: var(--surface-hover); }
-.radar-kpi-label { grid-column: 1 / -1; gap: 5px; font-size: 11.5px; line-height: 16px; }
-.radar-kpi-label .radar-icon { width: 12px; height: 12px; }
-.radar-kpi-value { font-size: 17px; line-height: 22px; }
-.radar-kpi-strip .radar-kpi-card small { display: block; font-size: 11.5px; line-height: 22px; }
+.radar-kpi-card:hover {
+  background: color-mix(in srgb, var(--surface-hover) 94%, transparent);
+  border-color: var(--border-light);
+}
+.radar-kpi-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.radar-kpi-label .radar-icon { width: 12px; height: 12px; flex-shrink: 0; }
+.radar-kpi-value {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.radar-kpi-strip .radar-kpi-card small { display: none; }
 .radar-kpi-strip .radar-kpi-card > .radar-kpi-extra { display: none; }
-
-/* The two charts sit at the right of their figures. */
-/* The detail says it whole: no second hint from the texts. */
 .radar-kpi-card > :not(.heatmap) { pointer-events: none; }
-.radar-kpi-spark { grid-template-columns: auto minmax(0, 1fr); }
-.radar-kpi-spark .radar-kpi-label,
-.radar-kpi-grid-card .radar-kpi-label { grid-column: 1; }
-.radar-kpi-spark-head { display: flex; gap: 8px; min-width: 0; }
-.radar-sparkline { grid-column: 2; grid-row: 1 / 3; width: 100%; height: 30px; margin: 0; }
-.radar-kpi-grid-card { grid-template-columns: minmax(0, 1fr) minmax(72px, 116px); grid-column: auto; min-width: 0; }
-.radar-kpi-grid-card .heatmap.radar-token-grid { grid-column: 2; grid-row: 1 / 3; grid-template-rows: repeat(7, 4px); gap: 1.5px; margin: 0; }
-.radar-kpi-grid-card small { grid-column: 1; grid-row: 2; }
 
-@container radar-summary (max-width: 1180px) {
-  .radar-kpi-card { padding: 0 9px; }
-  .radar-kpi-label .radar-icon { display: none; }
-  .radar-kpi-strip .radar-kpi-card small { display: none; }
-  .radar-kpi-grid-card .radar-kpi-label { grid-row: 1 / 3; }
-  .radar-kpi-grid-card { grid-template-columns: auto minmax(0, 1fr); }
+/* Top-right floating card: un-squished square-cell Tokens/day heatmap (`D-041`). */
+.radar-kpi-grid-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 8px 10px;
+  min-width: 196px;
 }
-@container radar-summary (max-width: 760px) {
-  .radar-kpi-card { padding: 0 7px; }
-  .radar-kpi-label { font-size: 11px; }
+.radar-kpi-grid-card .heatmap.radar-token-grid {
+  display: grid;
+  grid-template-rows: repeat(7, 7px);
+  grid-auto-columns: 7px;
+  gap: 2px;
+  margin: 0;
+  pointer-events: auto;
+}
+.radar-kpi-grid-card small {
+  display: block;
+  font-size: 10.5px;
+  line-height: 13px;
+}
+
+/* Events/min compact floating sparkline card beneath Tokens/day. */
+.radar-kpi-spark {
+  display: grid;
+  grid-template-columns: auto minmax(64px, 92px);
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 1px 10px;
+  padding: 6px 10px;
+  min-width: 196px;
+}
+.radar-kpi-spark .radar-kpi-label { grid-column: 1; grid-row: 1; }
+.radar-kpi-spark-head { grid-column: 1; grid-row: 2; display: flex; align-items: baseline; gap: 5px; }
+.radar-sparkline { grid-column: 2; grid-row: 1 / 3; width: 100%; height: 26px; margin: 0; }
+
+.radar-kpi-toggle-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* Nothing hides behind what floats: the left panel starts under the filter bar, list views start under
+   the KPI band and end above the canvas buttons, and the legend
+   leaves the bottom left to those buttons. */
+@media (min-width: 721px) {
+  .radar-inspector:not(.is-narrow) { top: calc(46px + var(--space-2)); }
+  .radar-body:has(.radar-collision-banner:not(.hidden)) .radar-inspector:not(.is-narrow) { top: 122px; }
+  .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"])
+    .radar-view-panel { bottom: 68px; height: auto; padding-bottom: var(--space-2); }
+  .radar-legend {
+    max-width: calc(100% - var(--radar-panel-inset, 0px) - 320px);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 /* What does not fit in the bar, for the figure under the pointer or the focus. */
@@ -90,14 +177,39 @@
   .radar-window-btn { min-width: 40px; min-height: 34px; padding-inline: 9px; }
 }
 
-/* On phones the bar scrolls and shows the detail instead of the context. */
+/* On narrow viewports, stack the floating HUD cleanly at the top of the stage. */
 @media (max-width: 720px) {
-  .radar-kpi-strip { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(148px, 1fr); container-type: normal; }
-  .radar-kpi-strip .radar-kpi-card small { display: none; }
-  .radar-kpi-strip .radar-kpi-card > .radar-kpi-extra { display: flex; align-items: center; min-height: 0; margin: 0; }
-  .radar-kpi-grid-card { min-width: 210px; }
+  .radar-kpi-strip { left: var(--space-2); right: var(--space-2); flex-direction: column; }
+  .radar-kpi-pills { max-width: 100%; }
+  .radar-kpi-charts { align-items: flex-start; }
+}
+
+/* Two rows as tall as the Tokens/day card: the figures on top, at full size, and Events/min under them. */
+@media (min-width: 721px) {
+  .radar-kpi-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 47px 47px;
+    gap: 4px var(--space-2);
+  }
+  .radar-kpi-charts { display: contents; }
+  .radar-kpi-pills { grid-area: 1 / 1; align-items: stretch; }
+  .radar-kpi-pills .radar-kpi-card { flex-grow: 1; }
+  .radar-kpi-spark { grid-area: 2 / 1; grid-template-columns: auto minmax(0, 1fr); }
+  .radar-kpi-spark .radar-sparkline { height: 34px; }
+  .radar-kpi-grid-card { grid-area: 1 / 2 / 3 / 3; width: 196px; }
+  .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"])
+    .radar-kpi-strip:not(.is-kpi-hidden) ~ .radar-view-panel { padding-top: calc(var(--space-2) * 2 + 98px); }
+}
+
+/* Smaller text before any label has to shorten. */
+@media (min-width: 721px) and (max-width: 1180px) {
+  .radar-kpi-pills .radar-kpi-card { padding-inline: 4px; min-width: 40px; }
+  .radar-kpi-pills .radar-kpi-label { font-size: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .radar-kpi-pop { animation: none; }
+  .radar-kpi-strip,
+  .radar-kpi-card,
+  .radar-kpi-pop { animation: none; transition: none; }
 }

@@ -1,6 +1,12 @@
 //! Loopback-only (`127.0.0.1`) Axum HTTP + SSE server for AsteroIDE Orchestrator and Live Radar.
 
 pub mod feed_routes;
+mod hooks_classify;
+pub mod hooks_receiver;
+mod otlp_attrs;
+pub mod otlp_proto;
+mod otlp_proto_wire;
+pub mod otlp_receiver;
 pub mod remote_assets;
 pub mod remote_auth;
 mod remote_auth_helpers;
@@ -10,6 +16,8 @@ mod remote_ws;
 pub mod routes;
 pub mod static_assets;
 pub mod tailscale_bridge;
+pub mod telemetry_routes;
+pub mod telemetry_server;
 
 use asteroide_orchestrator::Orchestrator;
 use asteroide_radar::feed::FeedService;
@@ -163,6 +171,19 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/feed/snapshot", get(feed_routes::snapshot))
         .route("/api/feed/stream", get(feed_routes::stream))
         .route("/api/feed/event", get(feed_routes::full_event))
+        // Local Telemetry Hub status, config & Waterfall spans
+        .route(
+            "/api/telemetry/status",
+            get(telemetry_routes::get_telemetry_status),
+        )
+        .route(
+            "/api/telemetry/config",
+            post(telemetry_routes::post_telemetry_config),
+        )
+        .route(
+            "/api/telemetry/spans",
+            get(telemetry_routes::get_telemetry_spans),
+        )
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_session_token,

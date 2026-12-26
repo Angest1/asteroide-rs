@@ -54,12 +54,14 @@ export function hexToRgba(hex, alpha) {
 }
 
 export function edgeColor(kind, pal) {
-  if (kind === 'collision') return pal.del;
+  if (kind === 'collision' || kind === 'tool_error') return pal.del;
   if (kind === 'edit' || kind === 'write') return pal.write;
-  if (kind === 'exec') return pal.exec;
+  if (kind === 'exec' || kind === 'waiting_human') return pal.exec;
   if (kind === 'delete') return pal.del;
-  if (kind === 'delegates') return pal.accent;
-  if (kind === 'read' || kind === 'search') return pal.read;
+  if (kind === 'delegates' || kind === 'worktree_of') return pal.accent;
+  if (kind === 'mcp_call' || kind === 'read' || kind === 'search') return pal.read;
+  if (kind === 'batch_of') return pal.plan;
+  if (kind === 'context_load') return pal.muted;
   return pal.borderLight;
 }
 
@@ -70,6 +72,8 @@ export function phaseColor(phase, pal) {
     case 'exploring': return pal.read;
     case 'editing': return pal.write;
     case 'running_command': return pal.exec;
+    case 'waiting_human': return pal.exec;
+    case 'waiting_input': return pal.exec;
     case 'reviewing': return pal.review;
     case 'error': return pal.del;
     default: return pal.muted;

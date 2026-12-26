@@ -1,9 +1,14 @@
+mod hook_bridge;
+
 use asteroide_domain::radar::RadarConfig;
 use asteroide_orchestrator::Orchestrator;
 use asteroide_radar::feed::{FeedRoots, FeedService};
 use asteroide_radar::{ProviderRoots, RadarService};
+use asteroide_server::telemetry_server::start_telemetry_server;
 use asteroide_server::{generate_session_token, start_loopback_server, AppState};
-use asteroide_store::{PrefsStore, RadarDb};
+use asteroide_store::{
+    PrefsStore, RadarDb, DEFAULT_TELEMETRY_FALLBACK_PORT, DEFAULT_TELEMETRY_PORT,
+};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use tokio_util::sync::CancellationToken;
@@ -39,6 +44,21 @@ enum Commands {
     Mcp,
     /// Internal: stdio permission-prompt bridge for Claude Code
     PermissionBridge,
+    /// Non-blocking stdin-to-loopback hook forwarder (always exits 0 silently if AsteroIDE is closed)
+    HookBridge {
+        /// Provider identifier (claude, codex, antigravity, gemini_cli, copilot, cursor, opencode)
+        #[arg(long, default_value = "auto")]
+        provider: String,
+        /// Primary loopback Telemetry Hub port (127.0.0.1)
+        #[arg(long, default_value_t = DEFAULT_TELEMETRY_PORT)]
+        port: u16,
+        /// Optional fallback loopback port if primary refuses connection
+        #[arg(long, default_value_t = DEFAULT_TELEMETRY_FALLBACK_PORT)]
+        fallback_port: u16,
+        /// Optional local shared hook token (falls back to env ASTEROIDE_HOOK_TOKEN)
+        #[arg(long)]
+        token: Option<String>,
+    },
     /// Print detected native harnesses, pipeline config, and Radar sources as JSON
     Status,
     /// Alias for status
@@ -64,6 +84,16 @@ async fn main() {
         Commands::PermissionBridge => asteroide_mcp::serve_permission_bridge_stdio()
             .await
             .map_err(|e| e.to_string()),
+        Commands::HookBridge {
+            provider,
+            port,
+            fallback_port,
+            token,
+        } => {
+            let tok = token.or_else(|| std::env::var("ASTEROIDE_HOOK_TOKEN").ok());
+            hook_bridge::run_hook_bridge(&provider, port, Some(fallback_port), tok.as_deref());
+            Ok(())
+        }
         Commands::Status | Commands::Detect => run_status(&app_root).await,
         Commands::RadarSnapshot { window } => run_radar_snapshot(&window),
     };
@@ -89,6 +119,34 @@ async fn run_server(app_root: &PathBuf, port: u16, default_mode: &str) -> Result
     let token = generate_session_token();
 
     let cancel = CancellationToken::new();
+    let telemetry_handle = if prefs.telemetry.auto_start {
+        let opt_token = prefs.telemetry.require_token.then(generate_session_token);
+        match start_telemetry_server(
+            radar.clone(),
+            feed.clone(),
+            &prefs.telemetry,
+            &prefs.locale,
+            opt_token,
+            cancel.clone(),
+        )
+        .await
+        {
+            Ok(h) => {
+                println!(
+                    "Local Telemetry Hub (read-only OTLP + Hooks) on http://{}",
+                    h.bound_addr
+                );
+                Some(h)
+            }
+            Err(err) => {
+                eprintln!("Telemetry Hub listener unavailable: {err}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+
     let state = AppState {
         orchestrator,
         radar: radar.clone(),
@@ -116,6 +174,9 @@ async fn run_server(app_root: &PathBuf, port: u16, default_mode: &str) -> Result
 
     let _ = tokio::signal::ctrl_c().await;
     cancel.cancel();
+    if let Some(th) = telemetry_handle {
+        th.shutdown();
+    }
     feed.shutdown();
     radar.shutdown();
     let _ = handle.await;

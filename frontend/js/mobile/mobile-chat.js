@@ -3,6 +3,7 @@
  * & ToolEvent disclosures, sanitized expansion for truncated entries, and smart auto-scroll).
  */
 import { formatRelativeTime, providerLogoPath } from './mobile-radar.js';
+import { t } from '../i18n.js';
 
 const PROVIDER_NAMES = {
   claude: 'Claude',
@@ -88,7 +89,7 @@ export class MobileChatView {
 
     this.renderChipRow(
       this.providersNode,
-      [{ id: '', label: 'Todos los proveedores' }, ...providers.map((p) => ({
+      [{ id: '', label: t('mobile.allProviders') }, ...providers.map((p) => ({
         id: p,
         label: PROVIDER_NAMES[p] || p,
         logo: providerLogoPath(p),
@@ -104,7 +105,7 @@ export class MobileChatView {
 
     this.renderChipRow(
       this.projectsNode,
-      [{ id: '', label: 'Todos los proyectos' }, ...projects.map((p) => ({ id: p, label: p }))],
+      [{ id: '', label: t('mobile.allProjects') }, ...projects.map((p) => ({ id: p, label: p }))],
       this.selectedProject,
       (val) => {
         this.selectedProject = val;
@@ -165,6 +166,13 @@ export class MobileChatView {
   }
 
   buildEventNode(ev) {
+    if (ev.role === 'system' && ev.metadata?.milestone) {
+      const code = ev.metadata.milestone;
+      const sep = el('div', 'm-milestone', `${t(`feed.milestone.${code}`, null, code)}${ev.content && ev.content !== code ? ` · ${ev.content}` : ''}`);
+      sep.setAttribute('role', 'separator');
+      return sep;
+    }
+
     const wrap = el('article', 'm-msg');
     wrap.dataset.role = ev.role;
 
@@ -236,9 +244,12 @@ export class MobileChatView {
 
   buildToolBlock(ev) {
     const tool = ev.metadata?.tool;
+    const prog = ev.metadata?.mcpProgress;
     const label = tool?.name || 'Herramienta';
     const target = tool?.target || tool?.command || '';
-    const status = tool?.status ? ` (${tool.status})` : '';
+    const status = prog
+      ? `${Math.round(prog.progress)}${prog.total ? `/${Math.round(prog.total)}` : ''}`
+      : (tool?.status ? ` (${tool.status})` : '');
     const details = el('details', 'm-disclosure');
     const summary = el('summary');
     summary.append(

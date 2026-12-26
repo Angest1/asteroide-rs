@@ -8,6 +8,7 @@ use asteroide_domain::radar::RadarConfig;
 use asteroide_orchestrator::Orchestrator;
 use asteroide_radar::feed::{FeedRoots, FeedService};
 use asteroide_radar::{ProviderRoots, RadarService};
+use asteroide_server::telemetry_server::start_telemetry_server;
 use asteroide_server::{generate_session_token, start_loopback_server, AppState};
 use asteroide_store::{LaunchMode, PipTriggerMode, PrefsStore, RadarDb};
 use clap::Parser;
@@ -261,7 +262,7 @@ fn main() {
     let session_token = generate_session_token();
     let cancel = CancellationToken::new();
 
-    let (bound_addr, radar, feed, server_handle) = rt
+    let (bound_addr, radar, feed, server_handle, telemetry_handle) = rt
         .block_on(async {
             let orchestrator = Orchestrator::native_default(&app_root)
                 .map_err(|e| format!("orchestrator init: {e}"))?;
@@ -274,6 +275,22 @@ fn main() {
 
             let feed = FeedService::new(radar.clone(), FeedRoots::detect(&app_root));
 
+            let telemetry_handle = if prefs.telemetry.auto_start {
+                let opt_token = prefs.telemetry.require_token.then(generate_session_token);
+                start_telemetry_server(
+                    radar.clone(),
+                    feed.clone(),
+                    &prefs.telemetry,
+                    &prefs.locale,
+                    opt_token,
+                    cancel.clone(),
+                )
+                .await
+                .ok()
+            } else {
+                None
+            };
+
             let state = AppState {
                 orchestrator,
                 radar: radar.clone(),
@@ -284,7 +301,7 @@ fn main() {
             let (addr, handle) = start_loopback_server(state, 0, cancel.clone())
                 .await
                 .map_err(|e| format!("loopback server bind: {e}"))?;
-            Ok::<_, String>((addr, radar, feed, handle))
+            Ok::<_, String>((addr, radar, feed, handle, telemetry_handle))
         })
         .unwrap_or_else(|e| {
             eprintln!("AsteroIDE startup failed: {e}");
@@ -364,9 +381,12 @@ fn main() {
         eprintln!("AsteroIDE desktop runtime error: {err}");
     }
 
-    // Clean shutdown (`D-009`): stop remote server, background server, and Radar watchers before exiting.
+    // Clean shutdown (`D-009`): stop remote server, telemetry hub, background server, and Radar watchers before exiting.
     remote.shutdown();
     cancel.cancel();
+    if let Some(th) = telemetry_handle {
+        th.shutdown();
+    }
     feed.shutdown();
     radar.shutdown();
     rt.block_on(async {

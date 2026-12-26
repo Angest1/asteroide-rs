@@ -6,7 +6,8 @@ import { api, post } from '../api.js';
 import { confirmDialog } from '../confirm.js';
 import { $, element } from '../dom.js';
 import { initRuntime, openAuthenticatedSse, persistLastMode } from '../runtime-bridge.js';
-import { fmtTokens } from '../format.js';
+import { fmtCostCompact, fmtDurationCompact, fmtPercent, fmtTokens } from '../format.js';
+import { onLocaleChange, t } from '../i18n.js';
 import { providerLogo } from '../brand-logos.js';
 import { animateNumber } from '../metrics-view.js';
 import { paintTokenGrid, dayKey } from '../token-grid.js';
@@ -214,6 +215,23 @@ export function initRadarMode() {
     }
   });
 
+  // KPI floating HUD toggle (`D-039`, persisted in localStorage)
+  const kpiStrip = $('#radar-kpi-strip');
+  const kpiToggle = $('#radar-kpi-toggle');
+  if (kpiStrip && kpiToggle) {
+    const applyKpiHud = (visible) => {
+      kpiStrip.classList.toggle('is-kpi-hidden', !visible);
+      kpiToggle.setAttribute('aria-pressed', String(visible));
+    };
+    const saved = localStorage.getItem('asteroide.radar.kpiHudVisible');
+    applyKpiHud(saved !== '0');
+    kpiToggle.addEventListener('click', () => {
+      const next = kpiStrip.classList.contains('is-kpi-hidden');
+      applyKpiHud(next);
+      try { localStorage.setItem('asteroide.radar.kpiHudVisible', next ? '1' : '0'); } catch {}
+    });
+  }
+
   // Empty state quick CTA to view 24h history
   $('#radar-empty-show-history')?.addEventListener('click', () => {
     R.liveOnly = false;
@@ -274,6 +292,14 @@ export function initRadarMode() {
 
   syncFilterControls();
   setRadarViewMode(R.viewMode);
+  onLocaleChange(() => {
+    if (R.snapshot) {
+      renderKpiStrip(R.snapshot);
+      renderCollisionBanner(R.snapshot);
+      renderActiveVisualizer(false);
+      renderInspector();
+    }
+  });
 
   // Initial runtime check: honor launchMode (`radar` from CLI / last mode preference `D-009`)
   void initRuntime().then(async (rt) => {
@@ -723,8 +749,51 @@ function renderKpiStrip(snap) {
   setKpi('#kpi-events-min', Math.round((s.eventsPerMinute || 0) * 10), (v) => (v / 10).toFixed(1));
   const buckets = s.activityBuckets || [];
   const peak = buckets.length ? Math.max(...buckets) : 0;
-  setText('#kpi-events-peak', peak ? `pico de ${peak} eventos` : 'sin actividad');
+  setText('#kpi-events-peak', peak ? `${peak} max` : '—');
   drawSparkline(buckets);
+
+  // Telemetry Hub KPIs (`ADR-0009`): cache hit rate, accumulated cost, waiting_human, execution health.
+  setText('#kpi-cache-hit', fmtPercent(s.cacheHitRatePct));
+  setText(
+    '#kpi-cache-detail',
+    s.promptInputTokensWindow > 0
+      ? t('kpi.cacheHitDetail', { read: fmtTokens(s.cacheReadTokensWindow || 0), total: fmtTokens(s.promptInputTokensWindow) })
+      : t('kpi.cacheHitNone'),
+  );
+
+  setText('#kpi-cost', fmtCostCompact(s.totalCostUsd));
+  setText(
+    '#kpi-cost-detail',
+    (s.totalCostUsd || 0) > 0
+      ? t('kpi.costBreakdown', { root: fmtCostCompact(s.rootCostUsd), sub: fmtCostCompact(s.subagentCostUsd) })
+      : t('kpi.costNone'),
+  );
+
+  const waitCount = s.waitingHumanSessions || 0;
+  setText('#kpi-waiting-human', fmtDurationCompact(s.waitingHumanTotalMs || 0));
+  $('#kpi-waiting-human')?.classList.toggle('tone-exec', waitCount > 0);
+  setText(
+    '#kpi-waiting-human-detail',
+    waitCount > 0 ? t('kpi.waitingHumanActive', { count: waitCount }) : t('kpi.waitingHumanNone'),
+  );
+
+  const waitBanner = $('#radar-waiting-banner');
+  if (waitBanner) {
+    waitBanner.classList.toggle('hidden', waitCount === 0);
+    if (waitCount > 0) waitBanner.textContent = t('graph.waitingBanner', { count: waitCount });
+  }
+
+  const failPct = fmtPercent(s.toolFailureRatePct ?? 0);
+  setText('#kpi-health', failPct);
+  $('#kpi-health')?.classList.toggle('tone-del', (s.toolFailuresTotal || 0) > 0 || (s.permissionDenials || 0) > 0);
+  setText(
+    '#kpi-health-sub',
+    t('kpi.healthSummary', { denials: s.permissionDenials || 0, compactions: s.compactions || 0 }),
+  );
+  setText(
+    '#kpi-health-detail',
+    t('kpi.healthFailures', { failed: s.toolFailuresTotal || 0, total: s.toolCallsTotal || 0, pct: failPct }),
+  );
 }
 
 /** Bars that grow to their new height; they are only drawn while they move. */

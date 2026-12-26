@@ -11,6 +11,7 @@ import { phaseLabel, providerMeta } from './radar-graph.js';
 import { actionIcon, drawIcon, eventAction, nodeAction, nodeOps, phaseIcon } from './radar-icons.js';
 import { morph } from './radar-morph.js';
 import { ago, commandText, fileNodeId, nodeName } from './radar-model.js';
+import { WaterfallRenderer } from './radar-waterfall.js';
 
 function eventColor(phase, fileAction, pal) {
   if (fileAction === 'delete' || phase === 'error') return pal.del;
@@ -47,6 +48,7 @@ export class RadarMatrixView {
     this.visible = false;
     this.still = prefersReducedMotion();
     this.born = new Map();
+    this.waterfall = new WaterfallRenderer(canvas, { onSelectNode, onHoverNode });
     this.loop = createLoop(() => this.drawSwimlanes(), () => this.visible);
     onLogoReady(() => this.loop.start());
 
@@ -57,6 +59,12 @@ export class RadarMatrixView {
       const rect = this.canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
+      const wfBar = this.waterfall.hitTest(sx, sy);
+      if (wfBar) {
+        this.canvas.style.cursor = 'pointer';
+        this.onHoverNode?.(this.waterfall.describeBar(wfBar), sx, sy);
+        return;
+      }
       const pip = this.hitTestPip(sx, sy);
       this.canvas.style.cursor = pip ? 'pointer' : 'default';
       if (pip) {
@@ -77,7 +85,18 @@ export class RadarMatrixView {
 
     this.canvas.addEventListener('click', (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      const pip = this.hitTestPip(e.clientX - rect.left, e.clientY - rect.top);
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const wfBar = this.waterfall.hitTest(sx, sy);
+      if (wfBar && this.snapshot) {
+        const node = (this.snapshot.nodes || []).find((n) => n.id === `sess:${wfBar.span.sessionId}`);
+        if (node) {
+          this.selectedId = node.id;
+          this.onSelectNode?.(node);
+        }
+        return;
+      }
+      const pip = this.hitTestPip(sx, sy);
       if (!pip || !this.snapshot) return;
       const node = (this.snapshot.nodes || []).find((n) => n.id === pip.targetNodeId)
         || (this.snapshot.nodes || []).find((n) => n.id === `sess:${pip.ev.sessionId}`);
@@ -123,6 +142,11 @@ export class RadarMatrixView {
   }
 
   drawSwimlanes() {
+    if (Array.isArray(this.snapshot?.spans) && this.snapshot.spans.length > 0) {
+      this.pips = [];
+      const active = this.waterfall.draw(this.snapshot);
+      return active ? 2 : 0;
+    }
     const ctx = this.ctx;
     const rect = canvasSize(this.canvas);
     if (!rect.width || !rect.height) return;

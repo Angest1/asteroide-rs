@@ -14,6 +14,7 @@ pub use error::{StoreError, StoreResult};
 pub use orchestrator_store::OrchestratorStore;
 pub use prefs::{
     AppPrefs, LaunchMode, PipGeometry, PipPrefs, PipTriggerMode, PrefsStore, RemotePrefs,
-    DEFAULT_REMOTE_PORT,
+    TelemetryHubPrefs, DEFAULT_REMOTE_PORT, DEFAULT_TELEMETRY_FALLBACK_PORT,
+    DEFAULT_TELEMETRY_PORT,
 };
 pub use radar_db::{RadarDb, RadarHistoryQuery, SessionDetail};

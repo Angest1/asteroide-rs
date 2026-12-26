@@ -162,6 +162,15 @@ impl FeedService {
         lock(&self.store).full_text(id).map(ToString::to_string)
     }
 
+    /// Inject live updates directly from the Telemetry Hub (milestones, MCP progress, hooks, OTLP).
+    pub fn ingest_hub_updates(&self, updates: Vec<super::FeedUpdate>) {
+        if updates.is_empty() {
+            return;
+        }
+        let changes = lock(&self.store).apply(updates);
+        self.send(changes);
+    }
+
     pub(super) fn send(&self, changes: Changes) {
         if self.tx.receiver_count() == 0 || !self.ready.load(Ordering::Relaxed) {
             return;

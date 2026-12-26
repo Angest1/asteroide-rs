@@ -1,7 +1,10 @@
 /** Pure DOM rendering helpers for the PiP Mini-HUD (untrusted text written via textContent only). */
 import { providerLogo } from '../brand-logos.js';
+import { initI18n, t, tPhase } from '../i18n.js';
 import { phaseLabel } from '../radar/radar-graph.js';
 import { nodeName } from '../radar/radar-model.js';
+
+void initI18n();
 
 const ROLE_LABELS = {
   user: 'Tú',
@@ -35,7 +38,7 @@ export function statusSvg(status) {
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
     svg.append(node);
   };
-  if (status === 'error') {
+  if (status === 'error' || status === 'waiting_human') {
     add('path', { d: 'M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z' });
     add('line', { x1: '12', y1: '9', x2: '12', y2: '13' });
     add('line', { x1: '12', y1: '17', x2: '12.01', y2: '17' });
@@ -71,15 +74,15 @@ export function renderTooltip(tip, node, sx, sy) {
 export function renderFeaturedAgent(host, agent) {
   if (!host) return;
   if (!agent) {
-    host.replaceChildren(el('div', 'pip-empty-agent', 'Sin agentes activos'));
+    host.replaceChildren(el('div', 'pip-empty-agent', t('pip.noActiveAgents')));
     return;
   }
   const top = el('div', 'pip-featured-top');
-  const project = el('strong', 'pip-featured-project', agent.project || 'Sin proyecto');
+  const project = el('strong', 'pip-featured-project', agent.project || t('common.noProject'));
   project.title = agent.project || '';
   const provider = el('span', 'pip-featured-provider', agent.providerLabel || agent.provider);
-  const phase = el('span', 'pip-featured-phase', agent.phaseLabel || '');
-  phase.dataset.tone = agent.statusTone || 'idle';
+  const phase = el('span', 'pip-featured-phase', tPhase(agent.phaseLabel || agent.phase, agent.phaseLabel || ''));
+  phase.dataset.tone = agent.waitingHuman ? 'waiting_human' : (agent.statusTone || 'idle');
   top.append(providerLogo(agent.provider), project, provider, phase);
 
   const taskText = agent.currentAction || agent.title || 'Sin tarea reportada';

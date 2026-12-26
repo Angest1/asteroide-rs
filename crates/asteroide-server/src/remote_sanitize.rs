@@ -30,6 +30,11 @@ pub struct RemoteRadarSummary {
     pub active_sessions: usize,
     pub total_sessions: usize,
     pub collision_count: usize,
+    pub waiting_human_count: usize,
+    pub waiting_human_total_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_hit_rate_pct: Option<f64>,
+    pub total_cost_usd: f64,
     pub projects: Vec<RemoteProjectGroup>,
     pub providers: Vec<String>,
 }
@@ -51,6 +56,11 @@ pub struct RemoteAgentCard {
     pub title: String,
     pub phase: AgentPhase,
     pub active: bool,
+    pub waiting_human: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_tool: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -260,6 +270,10 @@ pub fn build_remote_snapshot_json(
             active_sessions: radar.stats.active_sessions,
             total_sessions: radar.stats.total_sessions,
             collision_count: radar.stats.collision_count,
+            waiting_human_count: radar.stats.waiting_human_sessions,
+            waiting_human_total_ms: radar.stats.waiting_human_total_ms,
+            cache_hit_rate_pct: radar.stats.cache_hit_rate_pct,
+            total_cost_usd: radar.stats.total_cost_usd,
             projects,
             providers: providers_set.into_keys().collect(),
         },
@@ -291,6 +305,14 @@ fn project_agent_card(
         title: sanitize_chat_text(&s.title),
         phase: s.current_phase,
         active: s.active,
+        waiting_human: s.hub.waiting_human || s.current_phase == AgentPhase::WaitingHuman,
+        worktree: s
+            .hub
+            .branch
+            .as_deref()
+            .or(s.hub.worktree_path.as_deref())
+            .map(project_name_from_workspace),
+        parent_session_id: s.parent_session_id.clone(),
         active_tool: s.active_tool.as_deref().map(sanitize_chat_text),
         current_task,
         current_file,

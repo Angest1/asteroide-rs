@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="/styles/radar-inspector.css">
   <link rel="stylesheet" href="/styles/radar-summary.css">
   <link rel="stylesheet" href="/styles/remote-panel.css">
+  <link rel="stylesheet" href="/styles/telemetry-panel.css">
   <script src="/js/dagre.min.js"></script>
   <script src="/vendor/highlight.min.js"></script>
   <script src="/vendor/hljs-dockerfile.min.js"></script>
@@ -78,20 +79,20 @@
           <line x1="12" y1="15" x2="12" y2="3"></line>
         </svg><span>Instalar app</span></button>
       <div id="sidebar-conversations" class="sidebar-conversations">
-        <div class="search-box"><input id="search" type="search" placeholder="Buscar conversaciones…" autocomplete="off"
+        <div class="search-box"><input id="search" type="search" placeholder="Buscar conversaciones…" data-i18n-placeholder="orch.searchConversations" autocomplete="off"
             aria-label="Buscar conversaciones"></div>
         <div id="status-summary" class="status-summary" aria-label="Estado de las conversaciones"></div>
         <nav id="history" class="history-list" aria-label="Conversaciones"></nav>
-        <label class="archived-toggle"><input id="show-archived" type="checkbox"> Mostrar archivadas</label>
+        <label class="archived-toggle"><input id="show-archived" type="checkbox"> <span data-i18n="orch.showArchived">Mostrar archivadas</span></label>
         <button id="new-chat" class="new-chat" type="button"><svg class="ui-icon" viewBox="0 0 24 24" width="16"
             height="16">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg><span>Nuevo chat</span><kbd>Ctrl+Shift+O</kbd></button>
+          </svg><span data-i18n="orch.newChat">Nuevo chat</span><kbd>Ctrl+Shift+O</kbd></button>
       </div>
       <div id="sidebar-tree" class="sidebar-tree hidden" aria-label="Árbol de archivos del proyecto">
         <div class="sidebar-tree-head">
-          <span class="sidebar-tree-title">Explorador</span>
+          <span class="sidebar-tree-title" data-i18n="orch.explorer">Explorador</span>
           <button id="sidebar-tree-new-file" class="sidebar-tree-add" type="button" title="Nuevo archivo"
             aria-label="Nuevo archivo"><svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -124,7 +125,7 @@
         <div class="sidebar-tree-project">
           <button id="sidebar-tree-toggle" class="sidebar-tree-root-toggle" type="button" aria-expanded="true"
             aria-controls="sidebar-tree-body" title="Colapsar proyecto">
-            <span id="sidebar-tree-title" class="sidebar-tree-project-name">Proyecto</span>
+            <span id="sidebar-tree-title" class="sidebar-tree-project-name" data-i18n="orch.project">Proyecto</span>
             <span id="sidebar-tree-count" class="sidebar-tree-count hidden">0</span>
           </button>
         </div>
@@ -132,7 +133,7 @@
       </div>
       <div id="sidebar-git" class="sidebar-git hidden" aria-label="Control de versiones">
         <div class="sidebar-tree-head">
-          <span class="sidebar-tree-title">Control de versiones</span>
+          <span class="sidebar-tree-title" data-i18n="orch.gitTitle">Control de versiones</span>
           <button id="git-refresh" class="sidebar-tree-add" type="button" title="Actualizar estado del repositorio"
             aria-label="Actualizar estado del repositorio"><svg class="ui-icon" viewBox="0 0 24 24" width="14"
               height="14">
@@ -148,7 +149,7 @@
               <polyline points="23 4 23 10 17 10"></polyline>
               <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
             </svg>
-            <span>Sincronizar</span>
+            <span data-i18n="orch.gitSync">Sincronizar</span>
           </button>
           <button id="git-publish" class="git-action-button hidden" type="button" title="Publicar rama"
             aria-label="Publicar rama">
@@ -156,7 +157,7 @@
               <line x1="12" y1="19" x2="12" y2="5"></line>
               <polyline points="5 12 12 5 19 12"></polyline>
             </svg>
-            <span>Publicar</span>
+            <span data-i18n="orch.gitPublish">Publicar</span>
           </button>
           <button id="git-branch-actions" class="git-action-button" type="button" title="Acciones de rama"
             aria-label="Acciones de rama">
@@ -166,7 +167,7 @@
               <circle cx="18" cy="5" r="2"></circle>
               <path d="M6 7c0 4 12 0 12 6"></path>
             </svg>
-            <span>Rama</span>
+            <span data-i18n="orch.gitBranch">Rama</span>
           </button>
           <button id="git-graph-toggle" class="git-action-button" type="button" title="Mostrar gráfico de commits"
             aria-label="Mostrar gráfico de commits" aria-pressed="false">
@@ -176,15 +177,15 @@
               <circle cx="18" cy="6" r="2"></circle>
               <path d="M8 6h8M6 8v8a2 2 0 0 0 2 2h8"></path>
             </svg>
-            <span>Graph</span>
+            <span data-i18n="orch.gitGraph">Graph</span>
           </button>
           <button id="git-more" class="git-action-button git-action-icon" type="button" title="Más acciones"
             aria-label="Más acciones">⋯</button>
         </div>
         <div class="git-commit-box">
-          <textarea id="git-commit-message" rows="2" placeholder="Mensaje de commit…" maxlength="8000"></textarea>
+          <textarea id="git-commit-message" rows="2" data-i18n-placeholder="orch.gitCommitPlaceholder" placeholder="Mensaje de commit…" maxlength="8000"></textarea>
           <div class="git-commit-row">
-            <button id="git-commit" class="primary-button git-commit-button" type="button">Commit</button>
+            <button id="git-commit" class="primary-button git-commit-button" type="button" data-i18n="orch.gitCommit">Commit</button>
             <button id="git-commit-options" class="secondary-button git-commit-options" type="button"
               title="Opciones de commit" aria-label="Opciones de commit">
               <svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
@@ -198,7 +199,7 @@
           <div id="git-graph-resize" class="git-graph-resize" role="separator" aria-orientation="horizontal"
             aria-label="Redimensionar gráfico"></div>
           <div class="git-graph-toolbar">
-            <strong>Historial</strong>
+            <strong data-i18n="orch.gitHistory">Historial</strong>
             <span id="git-graph-count" class="git-badge"></span>
             <button id="git-graph-refresh" class="git-action" type="button" title="Actualizar gráfico"
               aria-label="Actualizar gráfico">
@@ -207,14 +208,14 @@
                 <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
               </svg>
             </button>
-            <button id="git-graph-more" class="git-graph-more" type="button">Cargar más</button>
+            <button id="git-graph-more" class="git-graph-more" type="button" data-i18n="orch.gitLoadMore">Cargar más</button>
           </div>
           <div id="git-graph-list" class="git-graph-list"></div>
         </section>
       </div>
       <div id="sidebar-search" class="sidebar-search hidden" aria-label="Buscar en el proyecto">
         <div class="sidebar-tree-head">
-          <span class="sidebar-tree-title">Buscar</span>
+          <span class="sidebar-tree-title" data-i18n="common.search">Buscar</span>
           <button id="search-refresh" class="sidebar-tree-add" type="button" title="Volver a buscar"
             aria-label="Volver a buscar"><svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
               <polyline points="23 4 23 10 17 10"></polyline>
@@ -235,7 +236,7 @@
                 <polyline points="11 12 8 15 11 18"></polyline>
               </svg></button>
             <div class="search-input-wrap">
-              <input id="search-query" type="search" placeholder="Buscar" autocomplete="off" spellcheck="false"
+              <input id="search-query" type="search" data-i18n-placeholder="orch.searchPlaceholder" placeholder="Buscar" autocomplete="off" spellcheck="false"
                 aria-label="Buscar en el proyecto">
             </div>
             <div class="search-options">
@@ -253,7 +254,7 @@
           <div id="search-replace-row" class="search-input-row hidden">
             <span class="search-side-spacer" aria-hidden="true"></span>
             <div class="search-input-wrap">
-              <input id="search-replacement" type="text" placeholder="Reemplazar" autocomplete="off" spellcheck="false"
+              <input id="search-replacement" type="text" data-i18n-placeholder="orch.replacePlaceholder" placeholder="Reemplazar" autocomplete="off" spellcheck="false"
                 aria-label="Texto de reemplazo">
             </div>
             <div class="search-options">
@@ -284,7 +285,7 @@
             <div class="search-detail-toggles">
               <button id="search-changed" class="search-option search-option-wide" type="button"
                 title="Buscar solo en los archivos modificados de esta tarea"
-                aria-label="Buscar solo en archivos modificados" aria-pressed="false">Solo modificados</button>
+                aria-label="Buscar solo en archivos modificados" aria-pressed="false" data-i18n="orch.onlyChanged">Solo modificados</button>
             </div>
           </div>
           <div id="search-summary" class="search-summary" aria-live="polite"></div>
@@ -296,7 +297,7 @@
         <span class="folder-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16">
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
           </svg></span>
-        <span class="workspace-copy"><small>PROYECTO ACTIVO</small><strong id="workspace-name">Cargando…</strong></span>
+        <span class="workspace-copy"><small data-i18n="orch.activeProject">PROYECTO ACTIVO</small><strong id="workspace-name" data-i18n="common.loading">Cargando…</strong></span>
         <span class="switcher-chevron" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" width="13"
             height="13">
             <polyline points="6 15 12 9 18 15"></polyline>
@@ -308,14 +309,14 @@
     <main class="chat">
       <header class="chat-header">
         <div class="chat-title">
-          <h1 id="chat-title">Nuevo chat</h1>
-          <p id="chat-subtitle" class="muted">Cargando…</p>
+          <h1 id="chat-title" data-i18n="orch.newChat">Nuevo chat</h1>
+          <p id="chat-subtitle" class="muted" data-i18n="common.loading">Cargando…</p>
         </div>
         <div class="chat-header-right">
           <button id="mode-toggle-radar" class="mode-switch-pill" type="button"
             title="Abrir Radar en Vivo multi-proveedor (Ctrl+Shift+G)">
             <span id="mode-radar-dot" class="mode-radar-dot" aria-hidden="true"></span>
-            <span>Radar<span class="mode-label-extra"> en vivo</span></span>
+            <span><span data-i18n="orch.radarButton">Radar</span><span class="mode-label-extra" data-i18n="orch.radarButtonExtra"> en vivo</span></span>
             <span id="mode-radar-count" class="mode-radar-count">0</span>
           </button>
           <span id="connection" class="conn-pill" title="Conexión de eventos en vivo"><span
@@ -399,6 +400,7 @@
           <div class="composer-message">
             <div id="assist-menu" class="assist-menu hidden" role="listbox"></div>
             <textarea id="message" rows="1" maxlength="100000"
+              data-i18n-placeholder="orch.composerPlaceholder"
               placeholder="Escribe un mensaje… (Enter envía · Shift+Enter nueva línea · / comandos · @ archivos)"></textarea>
           </div>
           <div class="composer-footer">
@@ -408,11 +410,11 @@
               </svg></button>
             <input id="attach-input" type="file" multiple hidden>
             <div id="mode-picker" class="mode-picker" role="radiogroup" aria-label="Modo de trabajo">
-              <button type="button" class="mode-option" data-mode="pipeline" role="radio"
+              <button type="button" class="mode-option" data-mode="pipeline" role="radio" data-i18n="orch.modePipeline"
                 title="Pipeline completo: planificar, criticar, implementar y revisar con los agentes configurados">Pipeline</button>
-              <button type="button" class="mode-option" data-mode="chat" role="radio"
+              <button type="button" class="mode-option" data-mode="chat" role="radio" data-i18n="orch.modeChat"
                 title="Chat de solo lectura con un agente">Chat</button>
-              <button type="button" class="mode-option" data-mode="agent" role="radio"
+              <button type="button" class="mode-option" data-mode="agent" role="radio" data-i18n="orch.modeAgent"
                 title="Agente con permiso de escritura en el proyecto">Agente</button>
             </div>
             <div id="composer-tools" class="composer-tools">
@@ -425,14 +427,14 @@
               <input id="effort-input" class="effort-input hidden" type="text" maxlength="32"
                 placeholder="Effort: variante" autocomplete="off" aria-label="Variante de effort del agente"
                 title="Variante del modelo OpenCode (provider/model#variant). Vacío = valor por defecto.">
-              <label class="worktree-option" title="Trabaja en una copia aislada del proyecto (git worktree)"><input id="use-worktree" type="checkbox"><span>Copia aislada</span></label>
+              <label class="worktree-option" title="Trabaja en una copia aislada del proyecto (git worktree)"><input id="use-worktree" type="checkbox"><span data-i18n="orch.isolatedCopy">Copia aislada</span></label>
             </div>
             <div class="composer-actions">
               <span id="composer-hint" class="composer-hint"></span>
             <button id="stop" class="stop-button hidden" type="button" aria-label="Detener"><svg class="ui-icon"
                 viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
                 <rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect>
-              </svg><span>Detener</span></button>
+              </svg><span data-i18n="orch.stop">Detener</span></button>
             <button id="send" class="send-button" type="submit" aria-label="Enviar"><svg class="ui-icon"
                 viewBox="0 0 24 24" width="17" height="17">
                 <line x1="12" y1="19" x2="12" y2="5"></line>
@@ -441,7 +443,7 @@
             </div>
           </div>
         </form>
-        <p class="privacy-note">El proyecto y sus archivos permanecen en tu equipo · Los agentes pueden equivocarse,
+        <p class="privacy-note" data-i18n="orch.privacyNote">El proyecto y sus archivos permanecen en tu equipo · Los agentes pueden equivocarse,
           revisa los cambios.</p>
       </div>
     </main>
@@ -801,8 +803,8 @@
   <dialog id="workspace-dialog" class="workspace-dialog">
     <div class="dialog-heading">
       <div>
-        <p class="eyebrow">CARPETA DEL PROYECTO</p>
-        <h2>Elige un workspace</h2>
+        <p class="eyebrow" data-i18n="orch.activeProject">CARPETA DEL PROYECTO</p>
+        <h2 data-i18n="orch.chooseWorkspaceTitle">Elige un workspace</h2>
       </div>
       <button id="close-workspace" class="icon-button" type="button" aria-label="Cerrar"><svg class="ui-icon"
           viewBox="0 0 24 24" width="16" height="16">
@@ -810,19 +812,19 @@
           <line x1="6" y1="6" x2="18" y2="18"></line>
         </svg></button>
     </div>
-    <p class="dialog-description">El orquestador trabajará dentro de esta carpeta. Puedes elegirla desde el explorador o
+    <p class="dialog-description" data-i18n="orch.chooseWorkspaceDesc">El orquestador trabajará dentro de esta carpeta. Puedes elegirla desde el explorador o
       pegar su ruta.</p>
     <form id="workspace-form">
-      <label for="workspace-input">Ruta de la carpeta</label>
+      <label for="workspace-input" data-i18n="orch.folderPathLabel">Ruta de la carpeta</label>
       <div class="workspace-input-row">
         <input id="workspace-input" name="workspacePath" type="text" maxlength="1000" placeholder="C:\Proyectos\mi-app"
           autocomplete="off" required>
-        <button id="browse-workspace" class="secondary-button" type="button">Elegir carpeta…</button>
+        <button id="browse-workspace" class="secondary-button" type="button" data-i18n="orch.browseFolder">Elegir carpeta…</button>
       </div>
       <p id="workspace-error" class="field-error hidden" role="alert"></p>
       <div class="dialog-actions">
-        <button id="cancel-workspace" class="secondary-button" type="button">Cancelar</button>
-        <button id="apply-workspace" class="primary-button" type="submit"><span>Usar este proyecto</span> <svg
+        <button id="cancel-workspace" class="secondary-button" type="button" data-i18n="common.cancel">Cancelar</button>
+        <button id="apply-workspace" class="primary-button" type="submit"><span data-i18n="orch.useProject">Usar este proyecto</span> <svg
             class="ui-icon" viewBox="0 0 24 24" width="14" height="14">
             <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
             <polyline points="15 3 21 3 21 9"></polyline>
@@ -851,12 +853,12 @@
       ignorados por git no se tocan. La memoria del agente no cambia: se le avisa de lo ocurrido.</p>
     <p id="rewind-error" class="field-error hidden" role="alert"></p>
     <div class="dialog-actions">
-      <button id="cancel-rewind" class="secondary-button" type="button">Cancelar</button>
+      <button id="cancel-rewind" class="secondary-button" type="button" data-i18n="common.cancel">Cancelar</button>
       <button id="apply-rewind" class="primary-button" type="button"><svg class="ui-icon" viewBox="0 0 24 24" width="14"
           height="14">
           <polyline points="1 4 1 10 7 10"></polyline>
           <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
-        </svg><span>Rebobinar</span></button>
+        </svg><span data-i18n="orch.rewindAction">Rebobinar</span></button>
     </div>
   </dialog>
 
@@ -875,8 +877,8 @@
     <textarea id="stage-dialog-text" class="stage-textarea" rows="14" maxlength="250000"></textarea>
     <p id="stage-dialog-error" class="field-error hidden" role="alert"></p>
     <div class="dialog-actions">
-      <button id="cancel-stage-dialog" class="secondary-button" type="button">Cancelar</button>
-      <button id="submit-stage-dialog" class="primary-button" type="button">Enviar</button>
+      <button id="cancel-stage-dialog" class="secondary-button" type="button" data-i18n="common.cancel">Cancelar</button>
+      <button id="submit-stage-dialog" class="primary-button" type="button" data-i18n="orch.send">Enviar</button>
     </div>
   </dialog>
 
@@ -932,9 +934,9 @@
     <p id="confirm-message" class="dialog-description confirm-modal-message"></p>
     <div id="confirm-detail" class="confirm-detail-box hidden"></div>
     <div class="dialog-actions confirm-modal-actions">
-      <button id="cancel-confirm" class="secondary-button" type="button">Cancelar</button>
+      <button id="cancel-confirm" class="secondary-button" type="button" data-i18n="common.cancel">Cancelar</button>
       <button id="accept-confirm" class="primary-button btn-warning" type="button"><span
-          id="confirm-accept-text">Confirmar</span></button>
+          id="confirm-accept-text" data-i18n="common.confirm">Confirmar</span></button>
     </div>
   </dialog>
 
@@ -1010,12 +1012,12 @@
           ejecución de este rol en el IDE.</p>
         <textarea id="role-prompt-textarea" class="stage-textarea" rows="8" maxlength="10000"
           placeholder="Escribe aquí las directivas personalizadas para este rol..."></textarea>
-        <button id="reset-role-prompt" class="secondary-button hidden" type="button">Restablecer prompt por defecto</button>
+        <button id="reset-role-prompt" class="secondary-button hidden" type="button" data-i18n="orch.resetPrompt">Restablecer prompt por defecto</button>
       </div>
       <p id="role-dialog-error" class="field-error hidden" role="alert"></p>
       <div class="dialog-actions">
-        <button id="cancel-role-dialog" class="secondary-button" type="button">Cancelar</button>
-        <button id="submit-role-dialog" class="primary-button" type="submit">Guardar Rol</button>
+        <button id="cancel-role-dialog" class="secondary-button" type="button" data-i18n="common.cancel">Cancelar</button>
+        <button id="submit-role-dialog" class="primary-button" type="submit" data-i18n="orch.saveRole">Guardar Rol</button>
       </div>
     </form>
   </dialog>
@@ -1025,123 +1027,154 @@
       <div class="radar-brand-group">
         <div class="radar-title-block">
           <img src="/galaxy-transparent.png" alt="AsteroIDE" width="26" height="26">
-          <strong>Radar de agentes</strong>
+          <strong data-i18n="radar.title">Radar de agentes</strong>
         </div>
-        <span id="radar-live-badge" class="radar-live-badge" role="status">Conectado</span>
+        <span id="radar-live-badge" class="radar-live-badge" role="status" data-i18n="radar.connected">Conectado</span>
       </div>
 
       <div class="radar-view-switcher">
         <div class="radar-view-tabs" role="tablist" aria-label="Vistas del radar">
-          <button id="radar-tab-graph" class="radar-view-btn" type="button" role="tab" data-radar-view="graph" aria-controls="radar-view-graph" title="Quién trabaja en qué: proyecto, agente, archivos y comandos (tecla 1)">Grafo</button>
-          <button id="radar-tab-opsfloor" class="radar-view-btn" type="button" role="tab" data-radar-view="opsfloor" aria-controls="radar-view-opsfloor" title="Agentes agrupados por lo que hacen ahora (tecla 2)">Estaciones</button>
-          <button id="radar-tab-matrix" class="radar-view-btn" type="button" role="tab" data-radar-view="matrix" aria-controls="radar-view-matrix" title="Actividad de cada agente en el tiempo (tecla 3)">Cronología</button>
-          <button id="radar-tab-coupling" class="radar-view-btn" type="button" role="tab" data-radar-view="coupling" aria-controls="radar-view-coupling" title="Qué agente toca cada archivo (tecla 4)">Colisiones</button>
-          <button id="radar-tab-telemetry" class="radar-view-btn" type="button" role="tab" data-radar-view="telemetry" aria-controls="radar-view-telemetry" title="Tabla de eventos con búsqueda y exportación (tecla 5)">Registro</button>
-          <button id="radar-tab-feed" class="radar-view-btn" type="button" role="tab" data-radar-view="feed" aria-controls="radar-view-feed" title="Conversaciones de todos los agentes, solo lectura (tecla C)">Chat</button>
+          <button id="radar-tab-graph" class="radar-view-btn" type="button" role="tab" data-radar-view="graph" aria-controls="radar-view-graph" data-i18n="radar.tabs.graph" title="Quién trabaja en qué: proyecto, agente, archivos y comandos (tecla 1)">Grafo</button>
+          <button id="radar-tab-opsfloor" class="radar-view-btn" type="button" role="tab" data-radar-view="opsfloor" aria-controls="radar-view-opsfloor" data-i18n="radar.tabs.opsfloor" title="Agentes agrupados por lo que hacen ahora (tecla 2)">Estaciones</button>
+          <button id="radar-tab-matrix" class="radar-view-btn" type="button" role="tab" data-radar-view="matrix" aria-controls="radar-view-matrix" data-i18n="radar.tabs.matrix" title="Actividad de cada agente en el tiempo (tecla 3)">Cronología</button>
+          <button id="radar-tab-coupling" class="radar-view-btn" type="button" role="tab" data-radar-view="coupling" aria-controls="radar-view-coupling" data-i18n="radar.tabs.coupling" title="Qué agente toca cada archivo (tecla 4)">Colisiones</button>
+          <button id="radar-tab-telemetry" class="radar-view-btn" type="button" role="tab" data-radar-view="telemetry" aria-controls="radar-view-telemetry" data-i18n="radar.tabs.telemetry" title="Tabla de eventos con búsqueda y exportación (tecla 5)">Registro</button>
+          <button id="radar-tab-feed" class="radar-view-btn" type="button" role="tab" data-radar-view="feed" aria-controls="radar-view-feed" data-i18n="radar.tabs.feed" title="Conversaciones de todos los agentes, solo lectura (tecla C)">Chat</button>
         </div>
         <div class="radar-more">
           <button id="radar-more-btn" class="radar-view-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="radar-more-menu">
-            <span id="radar-more-label">Más vistas</span><span aria-hidden="true">▾</span>
+            <span id="radar-more-label" data-i18n="radar.tabs.more">Más vistas</span><span aria-hidden="true">▾</span>
           </button>
           <div id="radar-more-menu" class="radar-more-menu hidden" role="menu" aria-label="Más vistas">
             <button class="radar-more-item" type="button" role="menuitemradio" aria-checked="false" data-radar-view="mindmap">
-              <strong>Mapa mental</strong><small>Proyecto y agentes en forma radial · tecla 6</small>
+              <strong data-i18n="radar.tabs.mindmap">Mapa mental</strong><small>6</small>
             </button>
             <button class="radar-more-item" type="button" role="menuitemradio" aria-checked="false" data-radar-view="treemap">
-              <strong>Mapa de código</strong><small>Carpetas con más actividad · tecla 7</small>
+              <strong data-i18n="radar.tabs.treemap">Mapa de código</strong><small>7</small>
             </button>
             <button class="radar-more-item" type="button" role="menuitemradio" aria-checked="false" data-radar-view="sankey">
-              <strong>Flujo</strong><small>Del proveedor al archivo · tecla 8</small>
+              <strong data-i18n="radar.tabs.sankey">Flujo</strong><small>8</small>
             </button>
             <button class="radar-more-item" type="button" role="menuitemradio" aria-checked="false" data-radar-view="pulse">
-              <strong>Pulso</strong><small>Actividad y cambios de fase · tecla 9</small>
+              <strong data-i18n="radar.tabs.pulse">Pulso</strong><small>9</small>
             </button>
             <button class="radar-more-item" type="button" role="menuitemradio" aria-checked="false" data-radar-view="cortex3d">
-              <strong>Red 3D</strong><small>El grafo en tres dimensiones · tecla 0</small>
+              <strong data-i18n="radar.tabs.cortex3d">Red 3D</strong><small>0</small>
             </button>
           </div>
         </div>
       </div>
 
       <div class="radar-controls-group">
-        <button id="radar-refresh-btn" class="radar-chip" type="button" title="Actualizar telemetría ahora">Actualizar</button>
-        <button id="radar-theme-btn" class="radar-chip" type="button" title="Cambiar tema">Tema</button>
-        <button class="radar-chip radar-chip-remote hidden" type="button" data-remote-open aria-pressed="false"
+        <button id="radar-refresh-btn" class="radar-chip" type="button" data-i18n="common.refresh" title="Actualizar telemetría ahora">Actualizar</button>
+        <button id="radar-theme-btn" class="radar-chip" type="button" data-i18n="common.theme" title="Cambiar tema">Tema</button>
+        <button class="radar-chip" type="button" data-telemetry-open data-i18n="telemetry.topbarChip" title="Hub Local de Telemetría y Hooks">Hub OTel</button>
+        <button class="radar-chip radar-chip-remote hidden" type="button" data-remote-open aria-pressed="false" data-i18n="orch.remoteChip"
           aria-label="Acceso remoto móvil" title="Acceso remoto móvil (desactivado)">Remoto</button>
         <button class="radar-chip radar-chip-icon hidden" type="button" data-pip-toggle aria-pressed="false"
           aria-label="Modo Picture in Picture" title="Mostrar ventana flotante PiP (Ctrl+Shift+P)"><svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect><rect x="11" y="11" width="9" height="6" rx="1"></rect></svg></button>
         <button class="radar-chip radar-chip-icon" type="button" data-app-fullscreen aria-pressed="false"
           aria-label="Pantalla completa" title="Pantalla completa (F11)"><svg class="ui-icon fs-in" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"></path></svg><svg class="ui-icon fs-out" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"></path></svg></button>
-        <button id="radar-back-orchestrator" class="mode-switch-pill" type="button"
+        <button id="radar-back-orchestrator" class="mode-switch-pill" type="button" data-i18n="radar.backOrchestrator"
           title="Volver al modo Orquestador (Ctrl+Shift+G)">← Orquestador</button>
       </div>
     </header>
 
-    <div id="radar-kpi-strip" class="radar-kpi-strip" role="group" aria-label="Resumen">
-      <div class="radar-kpi-card">
-        <span class="radar-kpi-label" data-icon="bot" data-name="Agentes en vivo">Agentes</span>
-        <strong id="kpi-active-agents" class="radar-kpi-value">0</strong>
-        <small id="kpi-total-sessions" class="muted">de 0 en pantalla</small>
-        <div id="kpi-agent-providers" class="radar-kpi-extra radar-kpi-logos"></div>
-      </div>
-      <div class="radar-kpi-card">
-        <span class="radar-kpi-label" data-icon="terminal" data-name="Comandos en curso">Comandos</span>
-        <strong id="kpi-running" class="radar-kpi-value">0</strong>
-        <small id="kpi-commands" class="muted">0 en el periodo</small>
-        <div id="kpi-running-command" class="radar-kpi-extra radar-mono">Nada ejecutándose</div>
-      </div>
-      <div class="radar-kpi-card">
-        <span class="radar-kpi-label" data-icon="pencil" data-name="Archivos editados">Editados</span>
-        <strong id="kpi-files-edited" class="radar-kpi-value">0</strong>
-        <small id="kpi-files-read" class="muted">0 lecturas</small>
-        <div id="kpi-last-file" class="radar-kpi-extra">Sin ediciones</div>
-      </div>
-      <div class="radar-kpi-card">
-        <span class="radar-kpi-label" data-icon="alert">Colisiones</span>
-        <strong id="kpi-collisions" class="radar-kpi-value">0</strong>
-        <small class="muted">archivos con varios agentes</small>
-        <div id="kpi-collision-file" class="radar-kpi-extra">Sin choques</div>
-      </div>
-      <div class="radar-kpi-card">
-        <span class="radar-kpi-label" data-icon="layers" data-name="Tokens de hoy">Tokens hoy</span>
-        <strong id="kpi-tokens-today" class="radar-kpi-value">—</strong>
-        <small id="kpi-tokens-week" class="muted">todos los proveedores</small>
-        <div id="kpi-tokens-total" class="radar-kpi-extra"></div>
-      </div>
-      <div class="radar-kpi-card radar-kpi-spark">
-        <span class="radar-kpi-label" data-icon="activity" data-name="Eventos por minuto">Eventos/min</span>
-        <div class="radar-kpi-spark-head">
-          <strong id="kpi-events-min" class="radar-kpi-value">0.0</strong>
-          <small id="kpi-events-peak" class="muted"></small>
-        </div>
-        <canvas id="radar-sparkline" class="radar-sparkline" aria-hidden="true"></canvas>
-      </div>
-      <div class="radar-kpi-card radar-kpi-grid-card">
-        <span class="radar-kpi-label" data-icon="clock" data-name="Tokens por día">Tokens/día</span>
-        <div id="kpi-token-grid" class="heatmap radar-token-grid" role="img" aria-label="Tokens usados por día en las últimas 18 semanas"></div>
-        <small id="kpi-token-grid-total" class="muted">leyendo historial…</small>
-      </div>
-    </div>
-
-    <div class="radar-filter-bar">
-      <div id="radar-provider-chips" class="radar-provider-chips" role="group" aria-label="Filtrar por proveedor"></div>
-      <div class="radar-filter-inputs">
-        <input id="radar-workspace-filter" class="radar-search-input" type="search"
-          placeholder="Filtrar proyecto" autocomplete="off" aria-label="Filtrar por proyecto o ruta">
-        <div class="radar-window-group" role="group" aria-label="Periodo">
-          <button class="radar-window-btn active" type="button" data-window="live" title="Solo lo que está en marcha (tecla L)"><span class="radar-live-toggle-dot" aria-hidden="true"></span>En vivo</button>
-          <button class="radar-window-btn" type="button" data-window="1h">1 h</button>
-          <button class="radar-window-btn" type="button" data-window="6h">6 h</button>
-          <button class="radar-window-btn" type="button" data-window="24h">24 h</button>
-          <button class="radar-window-btn" type="button" data-window="7d">7 d</button>
-          <button class="radar-window-btn" type="button" data-window="30d">30 d</button>
-        </div>
-      </div>
-    </div>
-
     <div class="radar-body">
-      <div class="radar-stage">
-        <div id="radar-collision-banner" class="radar-collision-banner hidden" role="alert"></div>
+      <div class="radar-main-col">
+        <div class="radar-filter-bar">
+          <div id="radar-provider-chips" class="radar-provider-chips" role="group" aria-label="Filtrar por proveedor"></div>
+          <div class="radar-filter-inputs">
+            <input id="radar-workspace-filter" class="radar-search-input" type="search"
+              data-i18n-placeholder="radar.filterWorkspace"
+              placeholder="Filtrar proyecto" autocomplete="off" aria-label="Filtrar por proyecto o ruta">
+            <div class="radar-window-group" role="group" aria-label="Periodo">
+              <button class="radar-window-btn active" type="button" data-window="live" title="Solo lo que está en marcha (tecla L)"><span class="radar-live-toggle-dot" aria-hidden="true"></span><span data-i18n="radar.windows.live">En vivo</span></button>
+              <button class="radar-window-btn" type="button" data-window="1h" data-i18n="radar.windows.1h">1 h</button>
+              <button class="radar-window-btn" type="button" data-window="6h" data-i18n="radar.windows.6h">6 h</button>
+              <button class="radar-window-btn" type="button" data-window="24h" data-i18n="radar.windows.24h">24 h</button>
+              <button class="radar-window-btn" type="button" data-window="7d" data-i18n="radar.windows.7d">7 d</button>
+              <button class="radar-window-btn" type="button" data-window="30d" data-i18n="radar.windows.30d">30 d</button>
+            </div>
+            <button id="radar-kpi-toggle" class="radar-chip radar-kpi-toggle-btn" type="button" aria-pressed="true" data-i18n="kpi.hudToggle" title="Mostrar u ocultar HUD de KPIs">KPIs</button>
+          </div>
+        </div>
+
+        <div class="radar-stage">
+          <div id="radar-kpi-strip" class="radar-kpi-strip" role="group" aria-label="Resumen">
+            <div class="radar-kpi-pills">
+              <div class="radar-kpi-card">
+                <span class="radar-kpi-label" data-icon="bot" data-i18n="kpi.agents" data-i18n-name="kpi.agentsFull" data-name="Agentes en vivo">Agentes</span>
+                <strong id="kpi-active-agents" class="radar-kpi-value">0</strong>
+                <small id="kpi-total-sessions" class="muted">de 0 en pantalla</small>
+                <div id="kpi-agent-providers" class="radar-kpi-extra radar-kpi-logos"></div>
+              </div>
+              <div class="radar-kpi-card">
+                <span class="radar-kpi-label" data-icon="terminal" data-i18n="kpi.commands" data-i18n-name="kpi.commandsFull" data-name="Comandos en curso">Comandos</span>
+                <strong id="kpi-running" class="radar-kpi-value">0</strong>
+                <small id="kpi-commands" class="muted">0 en el periodo</small>
+                <div id="kpi-running-command" class="radar-kpi-extra radar-mono">Nada ejecutándose</div>
+              </div>
+              <div class="radar-kpi-card">
+                <span class="radar-kpi-label" data-icon="pencil" data-i18n="kpi.edited" data-i18n-name="kpi.editedFull" data-name="Archivos editados">Editados</span>
+                <strong id="kpi-files-edited" class="radar-kpi-value">0</strong>
+                <small id="kpi-files-read" class="muted">0 lecturas</small>
+                <div id="kpi-last-file" class="radar-kpi-extra">Sin ediciones</div>
+              </div>
+              <div class="radar-kpi-card">
+                <span class="radar-kpi-label" data-icon="alert" data-i18n="kpi.collisions">Colisiones</span>
+                <strong id="kpi-collisions" class="radar-kpi-value">0</strong>
+                <small class="muted" data-i18n="kpi.collisionsSub">archivos con varios agentes</small>
+                <div id="kpi-collision-file" class="radar-kpi-extra" data-i18n="kpi.noCollisions">Sin choques</div>
+              </div>
+              <div class="radar-kpi-card">
+                <span class="radar-kpi-label" data-icon="layers" data-i18n="kpi.cacheHit" data-i18n-name="kpi.cacheHitFull" data-name="Tasa de acierto de caché">Acierto caché</span>
+                <strong id="kpi-cache-hit" class="radar-kpi-value">—</strong>
+                <small class="muted" data-i18n="kpi.cacheHitSub">sobre entrada total</small>
+                <div id="kpi-cache-detail" class="radar-kpi-extra" data-i18n="kpi.cacheHitNone">Sin datos de caché</div>
+              </div>
+              <div class="radar-kpi-card">
+                <span class="radar-kpi-label" data-icon="sparkles" data-i18n="kpi.cost" data-i18n-name="kpi.costFull" data-name="Costo acumulado">Costo</span>
+                <strong id="kpi-cost" class="radar-kpi-value">—</strong>
+                <small id="kpi-cost-detail" class="muted" data-i18n="kpi.costNone">Sin métricas de costo</small>
+              </div>
+              <div class="radar-kpi-card">
+                <span class="radar-kpi-label" data-icon="clock" data-i18n="kpi.waitingHuman" data-i18n-name="kpi.waitingHumanFull" data-name="Tiempo esperando intervención humana">Espera humano</span>
+                <strong id="kpi-waiting-human" class="radar-kpi-value">0s</strong>
+                <small id="kpi-waiting-human-detail" class="muted" data-i18n="kpi.waitingHumanNone">Sin pausas activas</small>
+              </div>
+              <div class="radar-kpi-card">
+                <span class="radar-kpi-label" data-icon="activity" data-i18n="kpi.health" data-i18n-name="kpi.healthFull" data-name="Salud de ejecución">Salud</span>
+                <strong id="kpi-health" class="radar-kpi-value">0%</strong>
+                <small id="kpi-health-sub" class="muted">0 denegados · 0 compactaciones</small>
+                <div id="kpi-health-detail" class="radar-kpi-extra">0/0</div>
+              </div>
+              <div class="radar-kpi-card">
+                <span class="radar-kpi-label" data-icon="layers" data-i18n="kpi.tokensToday" data-i18n-name="kpi.tokensTodayFull" data-name="Tokens de hoy">Tokens hoy</span>
+                <strong id="kpi-tokens-today" class="radar-kpi-value">—</strong>
+                <small id="kpi-tokens-week" class="muted" data-i18n="kpi.allProviders">todos los proveedores</small>
+                <div id="kpi-tokens-total" class="radar-kpi-extra"></div>
+              </div>
+            </div>
+            <div class="radar-kpi-charts">
+              <div class="radar-kpi-card radar-kpi-grid-card">
+                <span class="radar-kpi-label" data-icon="clock" data-i18n="kpi.tokensDay" data-i18n-name="kpi.tokensDayFull" data-name="Tokens por día">Tokens/día</span>
+                <div id="kpi-token-grid" class="heatmap radar-token-grid" role="img" aria-label="Tokens usados por día en las últimas 18 semanas"></div>
+                <small id="kpi-token-grid-total" class="muted" data-i18n="kpi.readingHistory">leyendo historial…</small>
+              </div>
+              <div class="radar-kpi-card radar-kpi-spark">
+                <span class="radar-kpi-label" data-icon="activity" data-i18n="kpi.eventsMin" data-i18n-name="kpi.eventsMinFull" data-name="Eventos por minuto">Eventos/min</span>
+                <div class="radar-kpi-spark-head">
+                  <strong id="kpi-events-min" class="radar-kpi-value">0.0</strong>
+                  <small id="kpi-events-peak" class="muted"></small>
+                </div>
+                <canvas id="radar-sparkline" class="radar-sparkline" aria-hidden="true"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div id="radar-waiting-banner" class="radar-waiting-banner hidden" role="status" aria-live="polite"></div>
+          <div id="radar-collision-banner" class="radar-collision-banner hidden" role="alert"></div>
 
         <div id="radar-view-graph" class="radar-view-panel" role="tabpanel" aria-labelledby="radar-tab-graph">
           <canvas id="radar-canvas" class="radar-canvas" aria-label="Grafo neural interactivo de agentes y archivos"></canvas>
@@ -1164,8 +1197,8 @@
         <div id="radar-view-matrix" class="radar-view-panel radar-matrix-panel hidden" role="tabpanel" aria-labelledby="radar-tab-matrix">
           <div class="matrix-timeline-section">
             <div class="matrix-section-head">
-              <strong>Actividad por agente</strong>
-              <span class="muted">Cada fila es un agente</span>
+              <strong data-i18n="waterfall.title">Cronología Waterfall</strong>
+              <span class="muted" data-i18n="waterfall.subtitle">Spans paralelos: modelo, herramientas, subagentes y pausas humanas</span>
             </div>
             <div class="matrix-canvas-wrap">
               <canvas id="radar-matrix-canvas" class="radar-canvas"></canvas>
@@ -1173,7 +1206,7 @@
           </div>
           <div class="matrix-heatmap-section">
             <div class="matrix-section-head">
-              <strong>Archivos y comandos con más actividad</strong>
+              <strong data-i18n="waterfall.heatmapTitle">Archivos y comandos con más actividad</strong>
             </div>
             <div id="radar-heatmap-grid" class="heatmap-grid"></div>
           </div>
@@ -1198,10 +1231,10 @@
         <div id="radar-tooltip" class="radar-tooltip hidden" role="tooltip"></div>
 
         <div id="radar-empty-overlay" class="radar-empty-overlay hidden">
-          <strong id="radar-empty-title">Ningún agente está trabajando ahora</strong>
-          <p id="radar-empty-desc">Cuando un agente empiece una tarea, aparecerá aquí.</p>
+          <strong id="radar-empty-title" data-i18n="graph.emptyTitle">Ningún agente está trabajando ahora</strong>
+          <p id="radar-empty-desc" data-i18n="graph.emptyDesc">Cuando un agente empiece una tarea, aparecerá aquí.</p>
           <div class="radar-empty-actions">
-            <button id="radar-empty-show-history" class="mode-switch-pill" type="button">Ver las últimas 24 h</button>
+            <button id="radar-empty-show-history" class="mode-switch-pill" type="button" data-i18n="graph.emptyShowHistory">Ver las últimas 24 h</button>
           </div>
         </div>
 
@@ -1216,20 +1249,23 @@
           </div>
         </div>
         <div id="radar-legend" class="radar-legend" aria-hidden="true">
-          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-read"></span>Lectura</span>
-          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-write"></span>Edición</span>
-          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-exec"></span>Comando</span>
-          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-collision"></span>Colisión</span>
-          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-delegate"></span>Delegación</span>
+          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-read"></span><span data-i18n="graph.legend.read">Lectura</span></span>
+          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-write"></span><span data-i18n="graph.legend.write">Edición</span></span>
+          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-exec"></span><span data-i18n="graph.legend.exec">Comando</span></span>
+          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-delegate"></span><span data-i18n="graph.legend.delegate">Delegación</span></span>
+          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-read"></span><span data-i18n="graph.legend.mcp">MCP</span></span>
+          <span class="radar-legend-item"><span class="radar-legend-line radar-legend-collision"></span><span data-i18n="graph.legend.collision">Colisión</span></span>
         </div>
+      </div>
+
       </div>
 
       <aside id="radar-inspector" class="radar-inspector" aria-label="Panel lateral del Radar">
         <div class="radar-inspector-tabs" role="tablist" aria-label="Panel lateral">
-          <button class="radar-ins-tab active" type="button" role="tab" aria-selected="true" data-ins-tab="chat">Chat</button>
-          <button class="radar-ins-tab" type="button" role="tab" aria-selected="false" data-ins-tab="detail">Actividad</button>
-          <button class="radar-ins-tab" type="button" role="tab" aria-selected="false" data-ins-tab="nodes">Lista</button>
-          <button class="radar-ins-tab" type="button" role="tab" aria-selected="false" data-ins-tab="sources">Fuentes</button>
+          <button class="radar-ins-tab active" type="button" role="tab" aria-selected="true" data-ins-tab="chat" data-i18n="radar.inspector.chat">Chat</button>
+          <button class="radar-ins-tab" type="button" role="tab" aria-selected="false" data-ins-tab="detail" data-i18n="radar.inspector.detail">Actividad</button>
+          <button class="radar-ins-tab" type="button" role="tab" aria-selected="false" data-ins-tab="nodes" data-i18n="radar.inspector.nodes">Lista</button>
+          <button class="radar-ins-tab" type="button" role="tab" aria-selected="false" data-ins-tab="sources" data-i18n="radar.inspector.sources">Fuentes</button>
         </div>
         <div class="radar-inspector-head">
           <strong id="radar-inspector-title">Actividad</strong>
@@ -1243,16 +1279,16 @@
     </div>
 
     <footer class="radar-footer">
-      <span id="radar-footer-stats">Cargando…</span>
-      <span class="radar-shortcuts">Teclas: 1–0 vistas · C chat · L en vivo · F lienzo completo · F11 pantalla completa · Ctrl+Shift+G orquestador</span>
+      <span id="radar-footer-stats" data-i18n="common.loading">Cargando…</span>
+      <span class="radar-shortcuts" data-i18n="radar.shortcuts">Teclas: 1–0 vistas · C chat · L en vivo · F lienzo completo · F11 pantalla completa · Ctrl+Shift+G orquestador</span>
     </footer>
   </section>
 
   <dialog id="remote-access-dialog" class="remote-dialog" aria-labelledby="remote-dialog-title">
     <div class="remote-dialog-head">
       <div>
-        <h2 id="remote-dialog-title" class="remote-dialog-title">Acceso remoto personal (solo lectura)</h2>
-        <p class="remote-dialog-sub">Enlazado exclusivamente en 127.0.0.1 · Sin comandos ni edición de archivos</p>
+        <h2 id="remote-dialog-title" class="remote-dialog-title" data-i18n="orch.remoteTitle">Acceso remoto personal (solo lectura)</h2>
+        <p class="remote-dialog-sub" data-i18n="orch.remoteSub">Enlazado exclusivamente en 127.0.0.1 · Sin comandos ni edición de archivos</p>
       </div>
       <button id="remote-close-btn" class="remote-close-btn" type="button" aria-label="Cerrar panel de acceso remoto">
         <svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -1267,7 +1303,7 @@
         <div class="remote-row-between">
           <label class="remote-switch" for="remote-enabled-toggle">
             <input id="remote-enabled-toggle" type="checkbox">
-            <strong>Activar servidor remoto</strong>
+            <strong data-i18n="orch.remoteToggle">Activar servidor remoto</strong>
           </label>
           <span id="remote-server-pill" class="remote-pill" data-active="false">Desactivado</span>
         </div>
@@ -1326,6 +1362,90 @@
           <button id="remote-revoke-all" class="remote-btn-danger" type="button" disabled>Revocar todas las sesiones</button>
         </div>
         <div id="remote-sessions-list" class="remote-sessions-list"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="telemetry-hub-dialog" class="telemetry-dialog" aria-labelledby="telemetry-dialog-title">
+    <div class="remote-dialog-head">
+      <div>
+        <h2 id="telemetry-dialog-title" class="remote-dialog-title" data-i18n="telemetry.title">Hub Local de Telemetría y Hooks</h2>
+        <p class="remote-dialog-sub" data-i18n="telemetry.subtitle">Solo lectura en 127.0.0.1 · Nunca modifica configuraciones de terceros automáticamente</p>
+      </div>
+      <button id="telemetry-close-btn" class="remote-close-btn" type="button" data-i18n-aria-label="common.close" aria-label="Cerrar">
+        <svg class="ui-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    <div class="telemetry-dialog-body">
+      <section class="telemetry-section">
+        <div class="telemetry-section-head">
+          <h3 data-i18n="telemetry.languageCard">Idioma de la interfaz</h3>
+          <div class="telemetry-lang-group" role="group" aria-label="Idioma">
+            <button class="telemetry-lang-btn active" type="button" data-locale-pick="es" aria-pressed="true">Español</button>
+            <button class="telemetry-lang-btn" type="button" data-locale-pick="en" aria-pressed="false">English</button>
+          </div>
+        </div>
+        <small class="muted" data-i18n="telemetry.languageHint">Se aplica al instante en Orquestador, Radar, PiP y PWA móvil.</small>
+      </section>
+
+      <section class="telemetry-section">
+        <div class="telemetry-section-head">
+          <h3 data-i18n="telemetry.listenerCard">Receptores locales (127.0.0.1)</h3>
+          <span id="telemetry-listener-pill" class="remote-pill" data-tone="muted">Cargando…</span>
+        </div>
+        <div id="telemetry-counters-grid" class="telemetry-counters-grid"></div>
+        <small id="telemetry-detected-files" class="muted"></small>
+      </section>
+
+      <section class="telemetry-section">
+        <div class="telemetry-section-head">
+          <h3 data-i18n="telemetry.configTitle">Configuración del Hub</h3>
+        </div>
+        <form id="telemetry-config-form" class="telemetry-form">
+          <div class="telemetry-form-row">
+            <label for="telemetry-port-input" data-i18n="telemetry.portLabel">Puerto local (127.0.0.1)</label>
+            <input id="telemetry-port-input" class="remote-input" type="number" min="1024" max="65535" value="4318" style="max-width: 120px;">
+            <label class="checkbox-label">
+              <input id="telemetry-require-token" type="checkbox">
+              <span data-i18n="telemetry.requireTokenLabel">Exigir token local en cabecera</span>
+            </label>
+          </div>
+          <div id="telemetry-token-box" class="remote-cmd-box hidden">
+            <code id="telemetry-token-value"></code>
+            <button id="telemetry-copy-token" class="remote-btn-subtle" type="button" data-i18n="common.copy">Copiar</button>
+            <button id="telemetry-rotate-token" class="remote-btn-subtle" type="button" data-i18n="telemetry.rotateToken">Rotar token</button>
+          </div>
+          <label for="telemetry-local-files" data-i18n="telemetry.localFilesLabel">Archivos JSONL locales de telemetría (uno por línea, solo lectura)</label>
+          <textarea id="telemetry-local-files" class="telemetry-textarea" rows="2" placeholder="C:\Users\...\telemetry.jsonl"></textarea>
+          <div>
+            <button id="telemetry-save-btn" class="remote-btn-primary" type="submit" data-i18n="telemetry.saveConfig">Guardar cambios</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="telemetry-section">
+        <div class="telemetry-section-head">
+          <h3 data-i18n="telemetry.snippetsTitle">Asistente de configuración (copiar y pegar, opt-in)</h3>
+        </div>
+        <small class="muted" data-i18n="telemetry.snippetsNote">AsteroIDE nunca sobrescribe archivos de configuración externos. Copia el bloque que desees en tu herramienta.</small>
+        <div id="telemetry-provider-tabs" class="telemetry-provider-tabs" role="tablist"></div>
+        <div class="telemetry-snippet-block">
+          <div class="telemetry-snippet-head">
+            <strong data-i18n="telemetry.envBlock">Variables de entorno OpenTelemetry (OTLP)</strong>
+            <button id="telemetry-copy-env" class="remote-btn-subtle" type="button" data-i18n="common.copy">Copiar</button>
+          </div>
+          <pre id="telemetry-snippet-env" class="telemetry-snippet-pre"></pre>
+        </div>
+        <div class="telemetry-snippet-block">
+          <div class="telemetry-snippet-head">
+            <strong data-i18n="telemetry.hooksBlock">Fragmento de configuración de Hooks</strong>
+            <button id="telemetry-copy-hooks" class="remote-btn-subtle" type="button" data-i18n="common.copy">Copiar</button>
+          </div>
+          <pre id="telemetry-snippet-hooks" class="telemetry-snippet-pre"></pre>
+        </div>
       </section>
     </div>
   </dialog>

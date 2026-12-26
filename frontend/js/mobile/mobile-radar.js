@@ -1,6 +1,7 @@
 /**
- * Mobile Radar tab renderer (SRP: KPI strip, project groups, active agent cards, skeleton & empty states).
+ * Mobile Radar tab renderer (SRP: KPI strip, project groups, active agent cards, waiting_human alert, skeleton & empty states).
  */
+import { t, tPhase } from '../i18n.js';
 
 const PROVIDER_LOGOS = {
   claude: '/vendor/lobe/claudecode-color.svg',
@@ -73,12 +74,13 @@ export function renderRadarView(summaryNode, listNode, radar) {
   }
 
   const kpis = [
-    { value: String(radar.activeSessions ?? 0), label: 'Agentes activos' },
-    { value: String((radar.projects || []).length), label: 'Proyectos' },
-    { value: String(radar.collisionCount ?? 0), label: 'Colisiones' },
+    { value: String(radar.activeSessions ?? 0), label: t('mobile.kpiActive') },
+    { value: String((radar.projects || []).length), label: t('mobile.kpiProjects') },
+    { value: String(radar.waitingHumanCount ?? 0), label: t('mobile.kpiWaitingHuman'), warn: (radar.waitingHumanCount ?? 0) > 0 },
+    { value: String(radar.collisionCount ?? 0), label: t('mobile.kpiCollisions'), warn: (radar.collisionCount ?? 0) > 0 },
   ];
   summaryNode.replaceChildren(...kpis.map((item) => {
-    const box = el('div', 'm-kpi');
+    const box = el('div', `m-kpi${item.warn ? ' is-warn' : ''}`);
     box.append(el('span', 'm-kpi-value', item.value), el('span', 'm-kpi-label', item.label));
     return box;
   }));
@@ -87,8 +89,8 @@ export function renderRadarView(summaryNode, listNode, radar) {
   if (!projects.length) {
     const empty = el('div', 'm-empty');
     empty.append(
-      el('strong', '', 'Sin agentes activos en la última hora'),
-      el('span', '', 'Cuando un agente inicie una tarea en tu escritorio aparecerá aquí en tiempo real.'),
+      el('strong', '', t('mobile.emptyTitle')),
+      el('span', '', t('mobile.emptyDesc')),
     );
     listNode.replaceChildren(empty);
     return;
@@ -124,8 +126,11 @@ export function renderRadarView(summaryNode, listNode, radar) {
       logo.height = 18;
       identity.append(logo, el('span', 'm-agent-provider', agent.providerName || agent.provider));
 
-      const phaseLabel = PHASE_LABELS[agent.phase] || 'Activo';
-      top.append(identity, el('span', 'm-agent-phase', phaseLabel));
+      const phaseLabel = agent.waitingHuman
+        ? t('mobile.waitingHumanTag')
+        : tPhase(agent.phase, PHASE_LABELS[agent.phase] || 'Activo');
+      const phaseBadge = el('span', `m-agent-phase${agent.waitingHuman ? ' is-waiting-human' : ''}`, phaseLabel);
+      top.append(identity, phaseBadge);
       card.append(top);
 
       if (agent.title) {

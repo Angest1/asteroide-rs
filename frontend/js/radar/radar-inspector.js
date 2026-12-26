@@ -4,6 +4,7 @@
  */
 import { element } from '../dom.js';
 import { fmtTokens } from '../format.js';
+import { t } from '../i18n.js';
 import { providerLogo } from '../brand-logos.js';
 import { elapsed, originLabel, phaseLabel, providerMeta } from './radar-graph.js';
 import { actionIcon, eventAction, nodeAction, nodeOps, phaseIcon } from './radar-icons.js';
@@ -13,8 +14,8 @@ import { actionTarget, commandPurpose, commandText, fileKey, isRunning, nodeName
 
 const eventKey = (ev) => `ev:${ev.sessionId}:${ev.timestampMs}:${ev.callId || ev.targetPath || ev.commandSummary || ev.toolName || ev.kind}`;
 
-const KIND_LABEL = { workspace: 'Proyecto', session: 'Agente', file: 'Archivo', command: 'Comando' };
-const EDGE_LABEL = { belongs_to: 'pertenece', delegates: 'delega', read: 'lee', edit: 'edita', write: 'escribe', delete: 'borra', search: 'busca', exec: 'ejecuta', collision: 'colisión' };
+const kindLabel = (kind) => t(`graph.kind.${kind}`, {}, kind || '');
+const edgeLabel = (kind) => t(`graph.edge.${kind}`, {}, kind || '');
 
 function relTime(ms) {
   const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000));
@@ -58,7 +59,7 @@ function draw(out, ctx) {
   if (!snapshot) out.append(element('p', 'muted', 'Cargando actividad…'));
   else if (tab === 'sources') drawSources(out, ctx);
   else if (tab === 'nodes') drawNodeList(out, ctx);
-  else if (selectedNode?.kind === 'session') drawSession(out, ctx);
+  else if (selectedNode?.kind === 'session' || selectedNode?.kind === 'subagent') drawSession(out, ctx);
   else if (selectedNode) drawNode(out, ctx);
   else drawOverview(out, ctx);
 }
@@ -207,7 +208,7 @@ function drawSession(out, { selectedNode, snapshot, sessionDetail, sessionError,
       const action = nodeAction({ kind: 'file', label: ft.filePath, fullPath: ft.filePath }, new Set([ft.action]));
       const path = element('div', 'radar-event-verb');
       path.append(actionIcon(action.icon, `tone-${action.tone}`), element('span', 'radar-mono', ft.filePath));
-      row.append(path, element('small', 'muted', `${EDGE_LABEL[ft.action] || ft.action} ×${ft.touchCount} · ${relTime(ft.lastSeenMs)}`));
+      row.append(path, element('small', 'muted', `${edgeLabel(ft.action)} ×${ft.touchCount} · ${relTime(ft.lastSeenMs)}`));
       return row;
     });
     listSection(out, { iconName: 'file', title: 'Archivos', items, max: 8, redraw });
@@ -246,7 +247,7 @@ function usageBlock(u) {
 
 function drawNode(out, { selectedNode: node, snapshot, onFocusNode }) {
   const current = snapshot.nodes.find((n) => n.id === node.id);
-  out.append(element('small', 'muted', KIND_LABEL[node.kind] || node.kind));
+  out.append(element('small', 'muted', kindLabel(node.kind)));
   const action = nodeAction(current || node, nodeOps(snapshot.edges).get(node.id));
   const heading = element('h3', 'radar-detail-title radar-event-verb');
   heading.append(actionIcon(action.icon, `tone-${action.tone}`), node.kind === 'command' ? node.detail || 'Comando' : node.label);
@@ -269,13 +270,13 @@ function drawNode(out, { selectedNode: node, snapshot, onFocusNode }) {
   for (const edge of related.slice(0, 30)) {
     const otherId = edge.source === node.id ? edge.target : edge.source;
     const other = snapshot.nodes.find((n) => n.id === otherId);
-    if (other) out.append(kindButton(other, `${KIND_LABEL[other.kind]} · ${EDGE_LABEL[edge.kind] || edge.kind}${edge.weight > 1 ? ` ×${edge.weight}` : ''}`, snapshot, onFocusNode));
+    if (other) out.append(kindButton(other, `${kindLabel(other.kind)} · ${edgeLabel(edge.kind)}${edge.weight > 1 ? ` ×${edge.weight}` : ''}`, snapshot, onFocusNode));
   }
 }
 
 /** List entry of a graph node, with the icon of what it is or what was done to it. */
 function kindButton(node, note, snapshot, onFocusNode, selected = false) {
-  if (node.kind === 'session') {
+  if (node.kind === 'session' || node.kind === 'subagent') {
     const btn = listButton(node.id, node.label, note, onFocusNode, selected);
     btn.querySelector('.radar-list-title').prepend(providerLogo(node.provider));
     return btn;
@@ -284,7 +285,18 @@ function kindButton(node, note, snapshot, onFocusNode, selected = false) {
   return listButton(node.id, nodeName(node), note, onFocusNode, selected, action.icon, action.tone);
 }
 
-const NODE_TYPES = [['workspace', 'folder', 'Proyectos'], ['session', 'bot', 'Agentes'], ['command', 'terminal', 'Comandos'], ['file', 'file', 'Archivos']];
+const NODE_TYPES = [
+  ['workspace', 'folder'],
+  ['worktree', 'folder'],
+  ['session', 'bot'],
+  ['subagent', 'bot'],
+  ['task_batch', 'layers'],
+  ['mcp_server', 'layers'],
+  ['context_rule', 'file'],
+  ['browser', 'activity'],
+  ['command', 'terminal'],
+  ['file', 'file'],
+];
 
 function drawNodeList(out, { snapshot, selectedNode, onFocusNode, redraw }) {
   const nodes = snapshot.nodes || [];
@@ -293,12 +305,12 @@ function drawNodeList(out, { snapshot, selectedNode, onFocusNode, redraw }) {
     return;
   }
   const button = (node) => {
-    const note = [node.running && node.kind !== 'workspace' ? 'en curso' : '', node.collision ? 'colisión' : '', node.subtitle].filter(Boolean).join(' · ');
+    const note = [node.waitingHuman ? t('phase.waiting_human') : '', node.running && node.kind !== 'workspace' ? t('waterfall.activeNow') : '', node.collision ? t('graph.edge.collision') : '', node.subtitle].filter(Boolean).join(' · ');
     return kindButton(node, note, snapshot, onFocusNode, selectedNode?.id === node.id);
   };
-  for (const [kind, iconName, title] of NODE_TYPES) {
+  for (const [kind, iconName] of NODE_TYPES) {
     const items = nodes.filter((n) => n.kind === kind).map((n) => () => button(n));
-    listSection(out, { iconName, title, items, max: 12, redraw });
+    listSection(out, { iconName, title: kindLabel(kind), items, max: 12, redraw });
   }
 }
 

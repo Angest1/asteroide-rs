@@ -5,6 +5,7 @@
  */
 import { RadarGraphCanvas } from '../radar/radar-graph.js';
 import { normalizeSnapshot } from '../radar/radar-model.js';
+import { initI18n, onLocaleChange, t } from '../i18n.js';
 import {
   getPipSnapshot,
   getPipStatus,
@@ -25,11 +26,12 @@ const LAYOUTS = [
   { id: 'graph', label: 'Solo Grafo', feedLines: 0 },
   { id: 'chat', label: 'Solo Chat', feedLines: 4 },
 ];
-const STATUS_LABELS = {
-  working: 'Trabajando',
-  waiting: 'En espera',
-  error: 'Requiere atención',
-  idle: 'En reposo',
+const STATUS_KEYS = {
+  waiting_human: 'pip.waiting_human',
+  working: 'pip.working',
+  waiting: 'pip.waiting',
+  error: 'pip.error',
+  idle: 'pip.idle',
 };
 
 const savedLayout = (() => {
@@ -115,12 +117,15 @@ function renderSnapshot(snap) {
 
   const activeCount = Number(snap.activeCount || 0);
   const summaryEl = $('#pip-agent-summary');
-  if (summaryEl) summaryEl.textContent = activeCount === 1 ? '1 activo' : `${activeCount} activos`;
+  if (summaryEl) summaryEl.textContent = activeCount === 1 ? t('pip.activeOne') : t('pip.activeMany', { count: activeCount });
 
   const statusEl = $('#pip-status-text');
   if (statusEl) {
-    const extra = snap.collisionCount > 0 ? ` · ${snap.collisionCount} colisión` : '';
-    statusEl.textContent = `${STATUS_LABELS[overall] || 'En reposo'}${extra}`;
+    const waitExtra = snap.waitingHumanCount > 0 && overall !== 'waiting_human'
+      ? ` · ${t('pip.waiting_human')} (${snap.waitingHumanCount})`
+      : '';
+    const extra = snap.collisionCount > 0 ? ` · ${t('pip.collision', { count: snap.collisionCount })}` : '';
+    statusEl.textContent = `${t(STATUS_KEYS[overall] || 'pip.idle')}${waitExtra}${extra}`;
   }
 
   renderGraph(snap.radarSnapshot || null);
@@ -293,6 +298,10 @@ async function boot() {
     });
   }
   bindControls();
+  await initI18n();
+  onLocaleChange(() => {
+    if (state.lastSnap) renderSnapshot(state.lastSnap);
+  });
   applyLayout(state.layout, false);
   await initRuntime();
 

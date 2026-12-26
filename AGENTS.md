@@ -56,5 +56,6 @@ Verify manually: `node .agents/hooks/audit-rules.mjs --changed`
 
 ## Validation
 - Native Rust pipeline: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo build --release --workspace`.
+- **Mandatory release rebuild before ending a turn**: Because `frontend/` is embedded via `rust-embed`, always recompile the release executable (`cargo build --release -p asteroide-desktop`, or `cargo build --release --workspace` when CLI/shared crates change) before concluding any turn that modifies Rust or `frontend/` files.
 - Static rules audit: `node .agents/hooks/audit-rules.mjs --all`.
 - Unit and E2E tests use `MockAdapter` and synthetic trace fixtures; never call live LLMs in tests.

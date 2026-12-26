@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 
 use crate::radar::{FileAction, ProviderKind};
 use crate::sanitize::sanitize_chat_text;
+use crate::telemetry_hub::McpProgressInfo;
 
 /// Longest text sent to the interface; the rest is asked for on demand.
 pub const MAX_CONTENT_BYTES: usize = 8 * 1024;
@@ -65,7 +66,21 @@ pub struct ToolInfo {
     pub source: ToolSource,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+/// Optional Telemetry Hub metadata boxed to keep `FeedDraft` and `FeedUpdate` compact.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedHubMeta {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub milestone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mcp_progress: Option<McpProgressInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subagent_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -78,11 +93,13 @@ pub struct FeedMetadata {
     pub approximate_time: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<ToolInfo>,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub hub: Option<Box<FeedHubMeta>>,
 }
 
 /// One entry of the feed. `ChatFeedEvent::build` is the only way to make one, so no text reaches
 /// the interface without passing through the sanitizer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ChatFeedEvent {
@@ -124,6 +141,19 @@ impl ChatFeedEvent {
         let mut metadata = draft.metadata;
         for label in [&mut metadata.model, &mut metadata.api_provider] {
             clean_label(label);
+        }
+        if let Some(hub) = &mut metadata.hub {
+            for label in [&mut hub.milestone, &mut hub.subagent_name] {
+                clean_label(label);
+            }
+            if let Some(progress) = &mut hub.mcp_progress {
+                progress.progress_token = clip(
+                    &sanitize_chat_text(&progress.progress_token),
+                    MAX_LABEL_BYTES,
+                )
+                .to_string();
+                clean_label(&mut progress.message);
+            }
         }
         if let Some(tool) = &mut metadata.tool {
             tool.name = clip(&sanitize_chat_text(&tool.name), MAX_LABEL_BYTES).to_string();

@@ -217,3 +217,13 @@ body.pip-page {
   .pip-actions,
   .pip-feed-row { animation: none; transition: none; }
 }
+
+.pip-shell[data-status="waiting_human"] {
+  border-color: var(--warning);
+}
+
+.pip-shell[data-status="waiting_human"] .pip-status-icon,
+.pip-shell[data-status="waiting_human"] .pip-status-text,
+.pip-featured-phase[data-tone="waiting_human"] {
+  color: var(--warning);
+}

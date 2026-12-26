@@ -1,5 +1,6 @@
 /** Rows of the live chat. Every text of an agent is untrusted, so it is only written as text nodes. */
 import { element, icon } from '../dom.js';
+import { t } from '../i18n.js';
 import { renderMarkdown } from '../markdown.js';
 import { providerLogo } from '../brand-logos.js';
 import { elapsed, providerMeta } from './radar-graph.js';
@@ -25,21 +26,41 @@ export function clock(ev) {
 export function blockVersion(block, session, view) {
   const parts = block.events.map((e) => {
     const tool = e.metadata?.tool;
-    return `${e.id}:${e.content.length}:${tool?.status || ''}:${tool?.endedAtMs || ''}:${view.open.has(e.id)}:${view.notes.get(e.id) || ''}`;
+    const prog = e.metadata?.mcpProgress;
+    return `${e.id}:${e.content.length}:${tool?.status || ''}:${tool?.endedAtMs || ''}:${prog?.progress ?? ''}:${e.metadata?.milestone || ''}:${view.open.has(e.id)}:${view.notes.get(e.id) || ''}`;
   });
   return [sessionTitle(session), session?.workspace, ...parts].join('|');
 }
 
 export function buildBlock(block, session, view) {
+  const ev = block.events[0];
+  if (block.role === 'system' && ev?.metadata?.milestone) {
+    return buildMilestoneDivider(ev);
+  }
   const row = element('article', `feed-block feed-${block.role}`);
   row.dataset.key = block.key;
-  // Every block says who speaks and where, so none depends on the one above.
-  row.append(buildHead(block.events[0], session, view));
-  const ev = block.events[0];
+  if (session?.parentSessionId || ev?.metadata?.parentSessionId) {
+    row.dataset.subagent = 'true';
+  }
+  row.append(buildHead(ev, session, view));
   if (block.role === 'tool_event') row.append(buildTools(block.events));
   else if (block.role === 'thinking_summary') row.append(buildThought(ev, view));
   else row.append(buildMessage(ev, view));
   return row;
+}
+
+function buildMilestoneDivider(ev) {
+  const code = ev.metadata.milestone;
+  const wrap = element('div', 'feed-milestone');
+  wrap.dataset.key = ev.id;
+  wrap.dataset.milestone = code;
+  wrap.setAttribute('role', 'separator');
+  const label = t(`feed.milestone.${code}`, null, code);
+  const detail = ev.content && ev.content !== code ? ` · ${preview(ev.content, 80)}` : '';
+  const pill = element('span', 'feed-milestone-label', `${label}${detail}`);
+  pill.append(' ', clock(ev));
+  wrap.append(pill);
+  return wrap;
 }
 
 function buildHead(ev, session, view) {
@@ -125,11 +146,52 @@ function buildThought(ev, view) {
   });
 }
 
-/** One line about a call: what a command is for, or else the command, the file or the tool. */
+/** Split a path into muted parent prefix + file/element name, matching the graph cards. */
+export function pathDisplayParts(rawPath) {
+  const raw = String(rawPath || '').replaceAll('\\', '/').replace(/\/+$/, '');
+  const parts = raw.split('/').filter(Boolean);
+  if (parts.length >= 2) {
+    const parent = parts[parts.length - 2];
+    const file = parts[parts.length - 1];
+    if (parent && !/^[a-zA-Z]:$/.test(parent)) return { prefix: `${parent}/`, name: file };
+  }
+  return { prefix: '', name: parts[parts.length - 1] || raw };
+}
+
+/** One line about a call: what a command is for, or else the command, the file (with parent/) or the MCP tool. */
 export function actionLine(action) {
   const connector = /^mcp__(.+?)__(.+)$/.exec(action.toolName || '');
-  if (connector && !action.commandSummary && !action.targetPath) return `${connector[2]} (${connector[1]})`.replaceAll('_', ' ');
-  return commandPurpose(action) || (action.commandSummary ? shortCommand(action.commandSummary) : projectName(actionTarget(action)));
+  if (connector && !action.commandSummary && !action.targetPath) {
+    return `${connector[1]}/${connector[2].replaceAll('_', ' ')}`;
+  }
+  const purpose = commandPurpose(action);
+  if (purpose) return purpose;
+  if (action.commandSummary) return shortCommand(action.commandSummary);
+  const { prefix, name } = pathDisplayParts(actionTarget(action));
+  return `${prefix}${name}`;
+}
+
+/** Render an action target with a muted prefix span (parent/, server/, or $), matching the graph. */
+function buildActionTargetSpan(action, className) {
+  const span = element('span', className);
+  const connector = /^mcp__(.+?)__(.+)$/.exec(action.toolName || '');
+  if (connector && !action.commandSummary && !action.targetPath) {
+    span.append(element('span', 'feed-path-prefix', `${connector[1]}/`), connector[2].replaceAll('_', ' '));
+    return span;
+  }
+  const purpose = commandPurpose(action);
+  if (purpose) {
+    span.textContent = purpose;
+    return span;
+  }
+  if (action.commandSummary) {
+    span.append(element('span', 'feed-path-prefix', '$ '), shortCommand(action.commandSummary));
+    return span;
+  }
+  const { prefix, name } = pathDisplayParts(actionTarget(action));
+  if (prefix) span.append(element('span', 'feed-path-prefix', prefix));
+  span.append(name);
+  return span;
 }
 
 /** The names the rest of the radar uses for an action, so icons and verbs are the same everywhere. */
@@ -166,7 +228,11 @@ function buildTools(events) {
   const failed = actions.filter((a) => a.status === 'error').length;
   const label = events.length === 1 ? eventAction(last).label : `${events.length} acciones`;
   const state = [failed && events.length > 1 ? `${failed} con error` : '', toolState(last)].filter(Boolean).join(' · ');
-  const summary = [badge(last), element('strong', '', label), element('span', `feed-summary-text${commandPurpose(last) ? '' : ' radar-mono'}`, actionLine(last))];
+  const summary = [
+    badge(last),
+    element('strong', '', label),
+    buildActionTargetSpan(last, `feed-summary-text${commandPurpose(last) ? '' : ' radar-mono'}`),
+  ];
   if (state) summary.push(element('span', `feed-state${failed ? ' tone-del' : ''}`, state));
   const box = disclosure('feed-tools', summary, (body) => {
     const list = element('ul', 'feed-tool-list');
@@ -174,6 +240,22 @@ function buildTools(events) {
     body.append(list);
   });
   box.classList.toggle('is-running', isRunning(last));
+  const prog = [...events].reverse().find((e) => e.metadata?.mcpProgress)?.metadata?.mcpProgress;
+  if (prog) {
+    const wrap = element('div', 'feed-mcp-progress');
+    const ratio = prog.total && prog.total > 0 ? Math.max(0.04, Math.min(1, prog.progress / prog.total)) : 0.35;
+    const track = element('div', 'feed-mcp-track');
+    const fill = element('div', 'feed-mcp-fill');
+    fill.style.transform = `scaleX(${ratio.toFixed(3)})`;
+    track.append(fill);
+    const caption = [
+      t('feed.mcpProgress'),
+      prog.total ? t('feed.mcpProgressPct', { progress: Math.round(prog.progress), total: Math.round(prog.total) }) : String(Math.round(prog.progress)),
+      prog.message || '',
+    ].filter(Boolean).join(' · ');
+    wrap.append(track, element('small', 'muted', caption));
+    box.append(wrap);
+  }
   return box;
 }
 
@@ -185,7 +267,18 @@ function toolLine(ev, action) {
   line.append(head);
   if (action.detailRedacted) line.append(element('div', 'feed-tool-purpose', action.detailRedacted));
   const target = action.commandSummary || action.targetPath;
-  if (target) line.append(element('div', 'radar-mono feed-tool-target', target));
+  if (target) {
+    const row = element('div', 'radar-mono feed-tool-target');
+    if (action.commandSummary) {
+      row.append(element('span', 'feed-path-prefix', '$ '), action.commandSummary);
+    } else {
+      const { prefix, name } = pathDisplayParts(target);
+      if (prefix) row.append(element('span', 'feed-path-prefix', prefix));
+      row.append(name);
+      row.title = target;
+    }
+    line.append(row);
+  }
   return line;
 }
 

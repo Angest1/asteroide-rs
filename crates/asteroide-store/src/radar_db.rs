@@ -765,6 +765,7 @@ fn session_from_row(row: &Row<'_>) -> rusqlite::Result<RadarSession> {
         process_alive: None,
         current_action: None,
         usage: None,
+        hub: Default::default(),
     })
 }
 

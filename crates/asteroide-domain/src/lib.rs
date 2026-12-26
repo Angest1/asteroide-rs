@@ -10,6 +10,7 @@ pub mod radar;
 pub mod sanitize;
 pub mod security;
 pub mod task;
+pub mod telemetry_hub;
 pub mod terminals;
 
 pub use config::{

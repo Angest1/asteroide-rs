@@ -254,6 +254,7 @@ pub fn build_radar_snapshot(
                 collision: false,
                 last_activity_ms: s.last_activity_ms,
                 event_count: s.total_events,
+                meta: Default::default(),
             });
 
         let sess_node_id = format!("sess:{}", s.id);
@@ -278,6 +279,7 @@ pub fn build_radar_snapshot(
                 collision: false,
                 last_activity_ms: s.last_activity_ms,
                 event_count: s.total_events,
+                meta: Default::default(),
             },
         );
         if let Some(parent) = s
@@ -368,6 +370,7 @@ pub fn build_radar_snapshot(
                     collision: is_collided,
                     last_activity_ms: ev.timestamp_ms,
                     event_count: 1,
+                    meta: Default::default(),
                 });
 
             let edge_kind =
@@ -427,6 +430,7 @@ pub fn build_radar_snapshot(
                     collision: false,
                     last_activity_ms: ev.timestamp_ms,
                     event_count: 1,
+                    meta: Default::default(),
                 });
 
             let edge_id = format!("{}->{}", sess_node_id, cmd_node_id);
@@ -455,10 +459,16 @@ pub fn build_radar_snapshot(
         let prio = |n: &GraphNode| -> u8 {
             match n.kind {
                 GraphNodeKind::Workspace => 0,
-                GraphNodeKind::Session => 1,
-                GraphNodeKind::File if n.collision => 2,
-                GraphNodeKind::File => 3,
-                GraphNodeKind::Command => 4,
+                GraphNodeKind::Worktree => 1,
+                GraphNodeKind::Session => 2,
+                GraphNodeKind::Subagent => 3,
+                GraphNodeKind::TaskBatch => 4,
+                GraphNodeKind::File if n.collision => 5,
+                GraphNodeKind::File => 6,
+                GraphNodeKind::Command
+                | GraphNodeKind::McpServer
+                | GraphNodeKind::ContextRule
+                | GraphNodeKind::Browser => 7,
             }
         };
         prio(a)
@@ -498,6 +508,8 @@ pub fn build_radar_snapshot(
         recent_events,
         total_events_in_window,
         truncated_nodes,
+        spans: Vec::new(),
+        worktrees: Vec::new(),
     }
 }
 
@@ -574,6 +586,7 @@ fn compute_stats(
         phase_counts,
         provider_counts,
         activity_buckets,
+        ..Default::default()
     }
 }
 
@@ -621,6 +634,7 @@ mod tests {
             process_alive: None,
             current_action: None,
             usage: None,
+            hub: Default::default(),
         }
     }
 

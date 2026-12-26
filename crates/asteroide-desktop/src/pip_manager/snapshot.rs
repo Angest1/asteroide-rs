@@ -22,8 +22,10 @@ pub struct PipFeaturedAgent {
     pub provider_label: String,
     pub project: String,
     pub phase: AgentPhase,
+    /// Stable semantic phase code for frontend i18n (`D-035`).
     pub phase_label: &'static str,
     pub status_tone: &'static str,
+    pub waiting_human: bool,
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub current_action: Option<String>,
@@ -52,7 +54,8 @@ pub struct PipSnapshot {
     pub active_count: usize,
     pub total_live_count: usize,
     pub collision_count: usize,
-    /// Aggregate state: `"error"`, `"working"`, `"waiting"`, or `"idle"`.
+    pub waiting_human_count: usize,
+    /// Aggregate semantic state: `"waiting_human"`, `"error"`, `"working"`, `"waiting"`, or `"idle"`.
     pub overall_status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub featured_agent: Option<PipFeaturedAgent>,
@@ -73,12 +76,14 @@ pub fn build_pip_snapshot(radar: &Arc<RadarService>, feed: &Arc<FeedService>) ->
         active_count,
         total_live_count,
         collision_count,
+        waiting_human_count,
         overall_status,
         featured_agent,
     ) = match radar_snap.as_ref() {
         Some(snap) => {
             let active_sessions: Vec<&RadarSession> =
                 snap.sessions.iter().filter(|s| s.active).collect();
+            let waiting_human_count = snap.stats.waiting_human_sessions;
             let status = compute_overall_status(&active_sessions, snap.stats.collision_count);
             let featured = select_featured_agent(snap);
             (
@@ -86,11 +91,12 @@ pub fn build_pip_snapshot(radar: &Arc<RadarService>, feed: &Arc<FeedService>) ->
                 active_sessions.len(),
                 snap.sessions.len(),
                 snap.stats.collision_count,
+                waiting_human_count,
                 status,
                 featured,
             )
         }
-        None => (0, 0, 0, 0, "idle", None),
+        None => (0, 0, 0, 0, 0, "idle", None),
     };
 
     let session_projects: HashMap<&str, String> = feed_snap
@@ -113,6 +119,7 @@ pub fn build_pip_snapshot(radar: &Arc<RadarService>, feed: &Arc<FeedService>) ->
         active_count,
         total_live_count,
         collision_count,
+        waiting_human_count,
         overall_status,
         featured_agent,
         recent_feed,
@@ -121,6 +128,12 @@ pub fn build_pip_snapshot(radar: &Arc<RadarService>, feed: &Arc<FeedService>) ->
 }
 
 fn compute_overall_status(active: &[&RadarSession], collisions: usize) -> &'static str {
+    if active
+        .iter()
+        .any(|s| s.hub.waiting_human || matches!(s.current_phase, AgentPhase::WaitingHuman))
+    {
+        return "waiting_human";
+    }
     if collisions > 0
         || active
             .iter()
@@ -151,6 +164,7 @@ fn is_working_phase(phase: AgentPhase) -> bool {
 
 fn phase_priority(phase: AgentPhase) -> u8 {
     match phase {
+        AgentPhase::WaitingHuman => 6,
         AgentPhase::Error => 5,
         AgentPhase::RunningCommand | AgentPhase::Editing => 4,
         AgentPhase::Thinking
@@ -162,22 +176,14 @@ fn phase_priority(phase: AgentPhase) -> u8 {
     }
 }
 
-pub fn phase_label_es(phase: AgentPhase) -> &'static str {
-    match phase {
-        AgentPhase::Thinking => "Pensando",
-        AgentPhase::Exploring => "Explorando",
-        AgentPhase::Planning => "Planificando",
-        AgentPhase::Editing => "Editando",
-        AgentPhase::RunningCommand => "Ejecutando",
-        AgentPhase::Reviewing => "Revisando",
-        AgentPhase::WaitingInput => "En espera",
-        AgentPhase::Idle => "En reposo",
-        AgentPhase::Error => "Error",
-    }
+/// Stable semantic phase code (`D-035`); localized by the frontend via `i18n.js`.
+pub fn phase_code(phase: AgentPhase) -> &'static str {
+    phase.as_str()
 }
 
 fn phase_tone(phase: AgentPhase) -> &'static str {
     match phase {
+        AgentPhase::WaitingHuman => "waiting_human",
         AgentPhase::Error => "error",
         AgentPhase::WaitingInput => "waiting",
         AgentPhase::Idle => "idle",
@@ -225,8 +231,10 @@ fn select_featured_agent(snap: &RadarSnapshot) -> Option<PipFeaturedAgent> {
         provider_label: best.provider.display_name().to_string(),
         project,
         phase: best.current_phase,
-        phase_label: phase_label_es(best.current_phase),
+        phase_label: phase_code(best.current_phase),
         status_tone: phase_tone(best.current_phase),
+        waiting_human: best.hub.waiting_human
+            || matches!(best.current_phase, AgentPhase::WaitingHuman),
         title,
         current_action,
         active: best.active,
@@ -326,6 +334,7 @@ mod tests {
             process_alive: Some(true),
             current_action: Some("cargo test --workspace".into()),
             usage: None,
+            hub: Default::default(),
         }
     }
 
@@ -361,11 +370,13 @@ mod tests {
             recent_events: Vec::new(),
             total_events_in_window: 0,
             truncated_nodes: 0,
+            spans: Vec::new(),
+            worktrees: Vec::new(),
         };
         let featured = select_featured_agent(&snap).expect("featured");
         assert_eq!(featured.session_id, "editing");
         assert_eq!(featured.project, "asteroide-rs");
-        assert_eq!(featured.phase_label, "Editando");
+        assert_eq!(featured.phase_label, "editing");
         assert_eq!(featured.status_tone, "working");
     }
 

@@ -35,6 +35,8 @@ import { initRadarMode } from './js/radar/radar-view.js';
 import { initFullscreen } from './js/fullscreen.js';
 import { buildPipMenuItems, initPipControls, syncPipTheme } from './js/pip-controls.js';
 import { buildRemoteMenuItems, initRemoteControls } from './js/remote-controls.js';
+import { buildTelemetryMenuItems, initTelemetryControls } from './js/telemetry-controls.js';
+import { initI18n, onLocaleChange, t } from './js/i18n.js';
 
 const viewParam = new URLSearchParams(window.location.search).get('view');
 if (viewParam === 'pip') {
@@ -242,8 +244,8 @@ $('#copy-artifact-path')?.addEventListener('click', () => {
 });
 
 S.APP_MENU_ITEMS = [
-  { id: 'open-panel', label: 'Abrir panel de control', icon: 'panel', run: () => setDrawer(true) },
-  { id: 'refresh-config', label: 'Recargar configuración', icon: 'refresh', run: async () => { await refresh(); showNotice('Configuración y datos recargados.'); } },
+  { id: 'open-panel', label: () => t('orch.openControlPanel'), icon: 'panel', run: () => setDrawer(true) },
+  { id: 'refresh-config', label: () => t('orch.reloadConfig'), icon: 'refresh', run: async () => { await refresh(); showNotice('Configuración y datos recargados.'); } },
   { separator: true },
   // Opt-in behaviours of the pipeline. Each one is off unless switched on here, and applies to the next stage that runs.
   { heading: 'Pipeline (opcional)' },
@@ -267,6 +269,7 @@ S.APP_MENU_ITEMS = [
   },
   ...buildPipMenuItems(),
   ...buildRemoteMenuItems(),
+  ...buildTelemetryMenuItems(),
   { separator: true },
   {
     id: 'reset-prefs', label: 'Restablecer preferencias', icon: 'undo',
@@ -1385,10 +1388,13 @@ setInterval(tickElapsed, 1000);
 if (S.composerZone && typeof ResizeObserver === 'function') new ResizeObserver(() => updateScrollButton()).observe(S.composerZone);
 
 initTooltips();
+void initI18n();
+onLocaleChange(() => { if (!S.appMenu.classList.contains('hidden')) buildAppMenu(); });
 initRadarMode();
 initFullscreen();
 initPipControls({ onChange: () => { if (!S.appMenu.classList.contains('hidden')) buildAppMenu(); } });
 initRemoteControls({ onChange: () => { if (!S.appMenu.classList.contains('hidden')) buildAppMenu(); } });
+initTelemetryControls();
 
 S.restoredSession = readReloadSession();
 

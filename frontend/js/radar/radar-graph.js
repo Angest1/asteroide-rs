@@ -26,6 +26,7 @@ import {
   sortNodesStable,
 } from './radar-anim.js';
 import { drawLogo, onLogoReady } from '../brand-logos.js';
+import { onLocaleChange, t, tPhase } from '../i18n.js';
 import { drawIcon, eventAction, isImagePath, nodeAction, nodeOps, phaseIcon, toneColor } from './radar-icons.js';
 import { ago, nodeName, shortCommand } from './radar-model.js';
 
@@ -62,10 +63,11 @@ export function providerMeta(provider) {
 }
 
 export function phaseLabel(phase) {
-  return PHASE_LABEL[phase] || PHASE_LABEL.idle;
+  return tPhase(phase, PHASE_LABEL[phase] || PHASE_LABEL.idle);
 }
 
 export function originLabel(origin) {
+  if (origin === 'subagent') return t('graph.kind.subagent', null, 'Subagente');
   return ORIGIN_LABEL[origin] || '';
 }
 
@@ -146,6 +148,10 @@ export class RadarGraphCanvas {
     this.bindEvents();
     this.resize();
     onLogoReady(() => {
+      this.version += 1;
+      this.loop.start();
+    });
+    onLocaleChange(() => {
       this.version += 1;
       this.loop.start();
     });
@@ -245,7 +251,8 @@ export class RadarGraphCanvas {
   boundsOf(targets) {
     const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
     for (const { x, y, data } of targets.values()) {
-      const [w, h] = data.kind === 'workspace' ? [WS_W, WS_H] : data.kind === 'session' ? [SESSION_W + 16, SESSION_H + 16] : [LEAF_W, LEAF_H];
+      const isSess = data.kind === 'session' || data.kind === 'subagent';
+      const [w, h] = data.kind === 'workspace' || data.kind === 'worktree' ? [WS_W, WS_H] : isSess ? [SESSION_W + 16, SESSION_H + 16] : [LEAF_W, LEAF_H];
       box.minX = Math.min(box.minX, x - w / 2);
       box.maxX = Math.max(box.maxX, x + w / 2);
       box.minY = Math.min(box.minY, y - Math.max(h / 2, 78));
@@ -389,27 +396,40 @@ export class RadarGraphCanvas {
   }
 
   /**
-   * Deterministic layered topology (stable sort prevents nodes from jumping on poll):
-   * Col 0: Workspaces | Col 1: Agent Sessions | Col 2: Touched Files & Commands
+   * 6-level causal layout with intelligent collapse when Worktree/Subagent/Batch levels are unused:
+   * Col 0: Projects | [Optional Col 0.5: Worktrees] | Col 1: Root Sessions & Subagents | Col 2: Batches, Files, Commands, MCP, Context, Browser
    */
   computeLayout({ rows, columns }) {
     const workspaces = sortNodesStable(this.nodes.filter((n) => n.kind === 'workspace'));
-    const sessions = sortNodesStable(this.nodes.filter((n) => n.kind === 'session'));
-    const leaves = sortNodesStable(this.nodes.filter((n) => n.kind === 'file' || n.kind === 'command'));
+    const worktrees = sortNodesStable(this.nodes.filter((n) => n.kind === 'worktree'));
+    const sessions = sortNodesStable(this.nodes.filter((n) => n.kind === 'session' || n.kind === 'subagent'));
+    const leaves = sortNodesStable(this.nodes.filter((n) => !['workspace', 'worktree', 'session', 'subagent'].includes(n.kind)));
+    const hasWorktrees = worktrees.length > 0;
+    const wtShift = hasWorktrees ? 235 : 0;
 
     const targets = new Map();
     const sessionsByWs = new Map();
+    const wtByWs = new Map();
+    for (const wt of worktrees) {
+      const e = this.edges.find((ed) => ed.target === wt.id && ed.kind === 'worktree_of');
+      const wsId = e?.source || workspaces[0]?.id;
+      if (wsId) {
+        if (!wtByWs.has(wsId)) wtByWs.set(wsId, []);
+        wtByWs.get(wsId).push(wt);
+      }
+    }
+    const wsIdByNorm = new Map(workspaces.map((w) => [String(w.workspacePath || '').replaceAll('\\', '/').toLowerCase(), w.id]));
     for (const s of sessions) {
-      const wsKey = `ws:${s.workspacePath || 'Unassigned Workspace'}`;
+      const normWs = String(s.workspacePath || '').replaceAll('\\', '/').toLowerCase();
+      const wsKey = wsIdByNorm.get(normWs) || workspaces.find((w) => this.edges.some((e) => e.source === w.id && e.target === s.id))?.id || workspaces[0]?.id || `ws:${normWs}`;
       if (!sessionsByWs.has(wsKey)) sessionsByWs.set(wsKey, []);
       sessionsByWs.get(wsKey).push(s);
     }
 
-    // A shared file goes with the first agent that touched it; its other lines cross to it.
     const leafIds = new Map(leaves.map((leaf) => [leaf.id, leaf]));
     const owner = new Map();
     for (const e of this.edges) {
-      if (e.kind === 'belongs_to' || !leafIds.has(e.target)) continue;
+      if (e.kind === 'belongs_to' || e.kind === 'worktree_of' || !leafIds.has(e.target)) continue;
       const known = owner.get(e.target);
       if (!known || e.source < known) owner.set(e.target, e.source);
     }
@@ -430,9 +450,9 @@ export class RadarGraphCanvas {
     let offsetX = 0;
     let right = 0;
     this.columnX = [0];
+    this.wtShift = wtShift;
     for (const ws of workspaces) {
       const wsSessions = this.childrenAfterParents(sessionsByWs.get(ws.id) || []);
-      // With many projects, several columns side by side instead of one very long one.
       if (this.columnX.length < columns && cursorY >= total / columns) {
         offsetX = right + 93 + 90;
         right = offsetX;
@@ -444,18 +464,24 @@ export class RadarGraphCanvas {
       for (const sess of wsSessions) {
         const sessStartY = cursorY;
         const height = rowHeight(sess);
-        right = Math.max(right, offsetX + COL_SESS + SESSION_W / 2);
+        const subIndent = sess.kind === 'subagent' ? 28 : 0;
+        right = Math.max(right, offsetX + COL_SESS + wtShift + subIndent + SESSION_W / 2);
         (leavesBySess.get(sess.id) || []).forEach((leaf, idx) => {
-          const x = offsetX + COL_LEAF + Math.floor(idx / rows) * (LEAF_W + 24);
+          const x = offsetX + COL_LEAF + wtShift + Math.floor(idx / rows) * (LEAF_W + 24);
           right = Math.max(right, x + LEAF_W / 2);
           targets.set(leaf.id, { x, y: sessStartY + (idx % rows) * LEAF_STEP, data: leaf });
         });
-        targets.set(sess.id, { x: offsetX + COL_SESS, y: sessStartY + (height - LEAF_STEP) / 2, data: sess });
+        targets.set(sess.id, { x: offsetX + COL_SESS + wtShift + subIndent, y: sessStartY + (height - LEAF_STEP) / 2, data: sess });
         cursorY += height + ROW_GAP;
       }
 
       const wsEndY = Math.max(wsStartY + 80, cursorY - ROW_GAP);
       targets.set(ws.id, { x: offsetX, y: (wsStartY + wsEndY) / 2 - 24, data: ws });
+      const wts = wtByWs.get(ws.id) || [];
+      wts.forEach((wt, idx) => {
+        const wy = wsStartY + idx * (WS_H + 18) + 20;
+        targets.set(wt.id, { x: offsetX + 235, y: wy, data: wt });
+      });
       cursorY = wsEndY + ROW_GAP + LEAF_STEP;
     }
 
@@ -490,9 +516,9 @@ export class RadarGraphCanvas {
       const item = items[i];
       if (item.exiting || item.opacity < 0.2) continue;
       const n = item.data;
-      if (n.kind === 'workspace') {
+      if (n.kind === 'workspace' || n.kind === 'worktree') {
         if (Math.abs(x - item.x) <= WS_W / 2 && Math.abs(y - item.y) <= WS_H / 2) return n;
-      } else if (n.kind === 'session') {
+      } else if (n.kind === 'session' || n.kind === 'subagent') {
         if (Math.abs(x - item.x) <= SESSION_W / 2 && Math.abs(y - item.y) <= SESSION_H / 2) return n;
       } else if (Math.abs(x - item.x) <= LEAF_W / 2 && Math.abs(y - item.y) <= LEAF_H / 2) {
         return n;
@@ -559,10 +585,14 @@ export class RadarGraphCanvas {
     const alpha = Math.min(a.opacity, b.opacity);
     if (alpha <= 0.02) return null;
     const isDelegate = edge.kind === 'delegates';
+    const isSrcWs = a.data.kind === 'workspace' || a.data.kind === 'worktree';
+    const isSrcSess = a.data.kind === 'session' || a.data.kind === 'subagent';
+    const isDstWs = b.data.kind === 'workspace' || b.data.kind === 'worktree';
+    const isDstSess = b.data.kind === 'session' || b.data.kind === 'subagent';
     const ax = isDelegate
       ? a.x - SESSION_W / 2
-      : a.x + (a.data.kind === 'workspace' ? WS_W / 2 : a.data.kind === 'session' ? SESSION_W / 2 : 0);
-    const bx = b.x - (b.data.kind === 'session' ? SESSION_W / 2 : b.data.kind === 'file' || b.data.kind === 'command' ? LEAF_W / 2 : 0);
+      : a.x + (isSrcWs ? WS_W / 2 : isSrcSess ? SESSION_W / 2 : 0);
+    const bx = b.x - (isDstWs ? WS_W / 2 : isDstSess ? SESSION_W / 2 : LEAF_W / 2);
     const midX = isDelegate ? Math.min(ax, bx) - 46 : (ax + bx) / 2;
     return { ax, ay: a.y, bx, by: b.y, midX, alpha };
   }
@@ -603,7 +633,13 @@ export class RadarGraphCanvas {
         ctx.fillStyle = pal.muted;
         ctx.font = `600 13px ${UI_FONT}`;
         ctx.textAlign = 'center';
-        const headers = [['folder', 'Proyectos', 0], ['bot', 'Agentes', COL_SESS], ['layers', 'Archivos y comandos', COL_LEAF]];
+        const wtShift = this.wtShift || 0;
+        const headers = [
+          ['folder', t('graph.kind.workspace', null, 'Proyectos'), 0],
+          ...(wtShift ? [['layers', t('graph.kind.worktree', null, 'Worktrees'), 235]] : []),
+          ['bot', t('kpi.agents', null, 'Agentes'), COL_SESS + wtShift],
+          ['layers', `${t('graph.kind.file', null, 'Archivos')} · ${t('graph.kind.mcp_server', null, 'MCP')}`, COL_LEAF + wtShift],
+        ];
         for (const x of this.columnX) {
           for (const [name, title, dx] of headers) {
             const half = ctx.measureText(title).width / 2;
@@ -639,7 +675,9 @@ export class RadarGraphCanvas {
           ? 2.6 + weightRatio * 1.4
           : 1.15 + Math.log2((edge.weight || 1) + 1) * 0.65;
       if (edge.kind === 'read' || edge.kind === 'search') ctx.setLineDash([5, 5]);
-      else if (edge.kind === 'delete') ctx.setLineDash([2, 4]);
+      else if (edge.kind === 'delete' || edge.kind === 'context_load') ctx.setLineDash([2, 4]);
+      else if (edge.kind === 'mcp_call') ctx.setLineDash([8, 3, 2, 3]);
+      else if (edge.kind === 'tool_error') ctx.setLineDash([6, 3]);
       ctx.stroke();
 
       // Weight pill on heavy synapses (weight >= 2)
@@ -691,8 +729,8 @@ export class RadarGraphCanvas {
       ctx.scale(item.scale, item.scale);
       ctx.globalAlpha = item.opacity * (dimmed ? 0.3 : 1);
 
-      if (node.kind === 'workspace') this.drawWorkspaceNode(ctx, node, pal, isSelected, isHovered);
-      else if (node.kind === 'session') this.drawSessionNode(ctx, node, pal, isSelected, isHovered);
+      if (node.kind === 'workspace' || node.kind === 'worktree') this.drawWorkspaceNode(ctx, node, pal, isSelected, isHovered);
+      else if (node.kind === 'session' || node.kind === 'subagent') this.drawSessionNode(ctx, node, pal, isSelected, isHovered);
       else this.drawLeafNode(ctx, node, pal, isSelected, isHovered);
       ctx.restore();
     }
@@ -728,10 +766,9 @@ export class RadarGraphCanvas {
     ctx.restore();
   }
 
-  /** Directional comet trails along active edges, rendered strictly beneath cards. */
+  /** Subtle luminous shimmer gliding cleanly along active edges, rendered strictly beneath cards. */
   paintEdgeMotion(ctx, now, pal) {
     const focusId = this.hoveredId || this.selectedId;
-    const maxWeight = Math.max(1, ...this.edges.map((e) => e.weight || 1));
 
     ctx.save();
     ctx.translate(this.cam.x, this.cam.y);
@@ -743,53 +780,38 @@ export class RadarGraphCanvas {
       if (focusId && edge.source !== focusId && edge.target !== focusId) continue;
       const c = this.edgeCurve(edge);
       if (!c) continue;
-      const weightRatio = Math.min(1, (edge.weight || 1) / maxWeight);
-      const count = Math.min(3, Math.max(1, Math.ceil(weightRatio * 2.5)));
-      const speedMs = edge.kind === 'collision' ? 950 : Math.max(950, 1750 - weightRatio * 600);
       const color = edgeColor(edge.kind, pal);
-      const headR = edge.kind === 'collision' ? 3.2 : 2.1 + weightRatio * 0.9;
-      const tailSpan = 0.075;
+      const speedMs = edge.kind === 'collision' ? 1400 : 2100;
+      const phase = ((now / speedMs) + (edge.id.length * 0.17)) % 1;
+      // Smooth shimmer band travelling from source (0) to target (1) with soft fade at both ends.
+      const span = 0.24;
+      const center = -span + phase * (1 + span * 2);
+      const s0 = Math.max(0, Math.min(1, center - span));
+      const s1 = Math.max(0, Math.min(1, center));
+      const s2 = Math.max(0, Math.min(1, center + span));
+      if (s2 <= 0.001 || s0 >= 0.999) continue;
 
-      ctx.strokeStyle = color;
-      ctx.fillStyle = color;
+      const grad = ctx.createLinearGradient(c.ax, c.ay, c.bx, c.by);
+      grad.addColorStop(0, hexToRgba(color, 0));
+      if (s0 > 0) grad.addColorStop(s0, hexToRgba(color, 0));
+      grad.addColorStop(s1, hexToRgba(color, edge.kind === 'collision' ? 0.85 : 0.72));
+      if (s2 < 1) grad.addColorStop(s2, hexToRgba(color, 0));
+      grad.addColorStop(1, hexToRgba(color, 0));
 
-      for (let k = 0; k < count; k += 1) {
-        const t = ((now / speedMs) + (k / count) + (edge.id.length * 0.13)) % 1;
-        const edgeFade = Math.min(1, t / 0.12) * Math.min(1, (1 - t) / 0.12);
-        if (edgeFade <= 0.02) continue;
+      ctx.beginPath();
+      ctx.moveTo(c.ax, c.ay);
+      ctx.bezierCurveTo(c.midX, c.ay, c.midX, c.by, c.bx, c.by);
 
-        const p0 = evalBezier(c.ax, c.ay, c.midX, c.ay, c.midX, c.by, c.bx, c.by, t);
-        const p1 = evalBezier(c.ax, c.ay, c.midX, c.ay, c.midX, c.by, c.bx, c.by, Math.max(0, t - tailSpan * 0.45));
-        const p2 = evalBezier(c.ax, c.ay, c.midX, c.ay, c.midX, c.by, c.bx, c.by, Math.max(0, t - tailSpan));
+      // Soft outer sheen
+      ctx.globalAlpha = c.alpha * 0.32;
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = edge.kind === 'collision' ? 6 : 4.5;
+      ctx.stroke();
 
-        // Soft outer tail
-        ctx.globalAlpha = c.alpha * edgeFade * 0.28;
-        ctx.lineWidth = headR * 0.85;
-        ctx.beginPath();
-        ctx.moveTo(p2.x, p2.y);
-        ctx.lineTo(p1.x, p1.y);
-        ctx.stroke();
-
-        // Brighter inner tail
-        ctx.globalAlpha = c.alpha * edgeFade * 0.65;
-        ctx.lineWidth = headR * 1.45;
-        ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p0.x, p0.y);
-        ctx.stroke();
-
-        // Subtle halo around head (no shadowBlur)
-        ctx.globalAlpha = c.alpha * edgeFade * 0.22;
-        ctx.beginPath();
-        ctx.arc(p0.x, p0.y, headR * 1.9, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Crisp comet head
-        ctx.globalAlpha = c.alpha * edgeFade * 0.96;
-        ctx.beginPath();
-        ctx.arc(p0.x, p0.y, headR, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      // Crisp inner shimmer highlight
+      ctx.globalAlpha = c.alpha * 0.92;
+      ctx.lineWidth = edge.kind === 'collision' ? 2.4 : 2;
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -863,10 +885,19 @@ export class RadarGraphCanvas {
     const x = -w / 2;
     const y = -h / 2;
 
+    const isWaitingHuman = Boolean(node.waitingHuman || node.phase === 'waiting_human');
     paintCard(ctx, x, y, w, h, 14, pal, {
-      accent: meta.color,
-      border: isSelected ? pal.text : isHovered ? meta.color : node.active ? hexToRgba(meta.color, 0.5) : pal.borderLight,
-      lineWidth: isSelected ? 2.2 : 1.1,
+      accent: isWaitingHuman ? pal.exec : meta.color,
+      border: isWaitingHuman
+        ? pal.exec
+        : isSelected
+          ? pal.text
+          : isHovered
+            ? meta.color
+            : node.active
+              ? hexToRgba(meta.color, 0.5)
+              : pal.borderLight,
+      lineWidth: isWaitingHuman || isSelected ? 2.2 : 1.1,
     });
 
     if (!drawLogo(ctx, node.provider, x + 27, y + 29, 26, pal.text)) {
@@ -894,7 +925,7 @@ export class RadarGraphCanvas {
     ctx.fillText(phase, x + 68, y + 45);
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${UI_FONT}`;
-    const tags = [meta.label, originLabel(sess?.origin)].filter(Boolean).join(' · ');
+    const tags = [meta.label, node.model || sess?.model, node.kind === 'subagent' ? t('graph.kind.subagent') : originLabel(sess?.origin)].filter(Boolean).join(' · ');
     ctx.fillText(fitText(ctx, tags, w - 72 - pill), x + 57 + pill, y + 45);
 
     // What it is doing right now, with the icon of that action.

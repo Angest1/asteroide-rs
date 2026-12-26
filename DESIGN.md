@@ -35,8 +35,14 @@ AsteroIDE ships three full themes defined in `frontend/styles/tokens.css`:
   - `Edit` / `Write`: `--radar-edge-write` (`--diff-add`, solid line + active packet)
   - `Delete`: `--radar-edge-delete` (`--diff-del`, dotted line)
   - `Exec` / `Command`: `--radar-edge-exec` (`--warning`, solid pulse)
-  - `Collision` (>=2 sessions editing same file within conflict window): `--radar-collision` (`#f87171` + `#fbbf24` dual pulsing halo + warning glyph)
-  - `Delegates` (an agent launched another): `--accent` arc on the left of the agent column
+  - `McpCall`: `--gemini` (cyan dash-dot line)
+  - `ContextLoad`: `--muted` (subtle dotted line)
+  - `ToolError`: `--diff-del` (dashed red error line)
+  - `Collision` (>=2 sessions editing same canonical file in the same worktree within conflict window): `--radar-collision` (`#f87171` + `#fbbf24` dual pulsing halo + warning glyph)
+  - `Delegates` (an agent launched another): `--accent` arc connecting parent session/span to subagent
+  - `WaitingHuman` (`PermissionRequest`, `Elicitation`, `ask_question`): high-contrast amber border + icon + localized label (zero blinking dots), propagated consistently to Desktop Graph/KPIs, Native PiP, and Mobile PWA
+- **6-Level Causal Graph & Waterfall Timeline**: intelligent column collapsing across Project -> Worktree -> Root Session (live active model pill) -> Subagents -> Tasks/Batches -> Resources & MCP Servers. Cronología renders a true parallel Waterfall timeline differentiating model time, tool execution, subagents, and `waiting_human` pauses.
+- **Internationalization (`frontend/locales/es.json`, `frontend/locales/en.json`, `frontend/js/i18n.js`)**: Spanish default with instant ES/EN switcher in Settings & Mobile PWA; Rust emits only stable semantic codes (`running`, `thinking`, `waiting_human`, `background`, `completed`, `failed`, `compacted`, `model_switched`, `permission_denied`, `truncated`, `turn_failed`, `idle`).
 - **Live chat (`frontend/styles/radar-feed.css`)**: list of conversations on the left, messages on the right. User text in a bubble, answers as plain markdown, thoughts and actions as one-line disclosures; consecutive actions share one line. It follows the end until the reader scrolls up, and never shows a control that writes to a project.
 - **Unified floating left panel (`frontend/styles/radar-inspector.css`, `frontend/styles/radar-live-chat.css`)**: single card-only panel anchored on the left over the canvas (transparent backdrop, zero solid strip, never a right-side column) with tabs `Chat`, `Actividad`, `Lista`, `Fuentes` (`Chat` active by default). The graph frames its cards beside it (`inset.left`), and its toggle cycles 3 modes: `Fijo` (always visible), `Auto` (fades after 12 s idle and wakes on new activity or left-edge hover), and `Oculto`. Scrollbars stay hidden at rest and appear temporarily only while actively scrolling.
 - **Beat of the cards**: a project, agent or file card beats twice only for a new action, a call that starts or a new collision. No card beats on a clock; a live agent is told by its border and its phase.

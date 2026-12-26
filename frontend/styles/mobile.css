@@ -357,3 +357,22 @@
   .m-skeleton-card::after { animation: none; display: none; }
   .m-icon-btn, .m-nav-btn { transition: none; }
 }
+
+.m-kpi.is-warn .m-kpi-value {
+  color: var(--warning);
+}
+
+.m-agent-phase.is-waiting-human {
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--warning);
+}
+
+.m-milestone {
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--muted);
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  margin: 6px auto;
+}

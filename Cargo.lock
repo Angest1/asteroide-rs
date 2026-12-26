@@ -249,6 +249,7 @@ dependencies = [
  "axum",
  "chrono",
  "dirs 6.0.0",
+ "flate2",
  "futures",
  "qrcode",
  "rand",

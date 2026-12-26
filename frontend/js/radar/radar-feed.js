@@ -4,6 +4,7 @@
  */
 import { api } from '../api.js';
 import { element, icon, safeStorage } from '../dom.js';
+import { t } from '../i18n.js';
 import { eventMatches, FeedModel, FIRST_LOAD, MAX_EVENTS, sessionMatches, SHOWN_STEP, toBlocks } from './radar-feed-model.js';
 import { FeedSource } from './radar-feed-source.js';
 import { FeedRowList } from './radar-feed-list.js';
@@ -29,6 +30,7 @@ export class RadarFeedView {
       sessionId: '',
       thoughts: safeStorage('get', 'asteroide.feed.thoughts') !== '0',
       tools: safeStorage('get', 'asteroide.feed.tools') !== '0',
+      treeMode: safeStorage('get', 'asteroide.feed.tree') === '1',
     };
     this.view = {
       open: new Set(),
@@ -73,8 +75,12 @@ export class RadarFeedView {
     const types = element('div', 'feed-toggles');
     types.setAttribute('role', 'group');
     types.setAttribute('aria-label', 'Qué mostrar');
-    types.append(this.typeToggle('thoughts', 'brain', 'Pensamientos'), this.typeToggle('tools', 'terminal', 'Acciones'));
-    bar.append(this.sideToggle, this.apiChips, types, element('span', 'feed-range', 'Últimas 24 h, solo lectura'));
+    types.append(
+      this.typeToggle('thoughts', 'brain', t('feed.thoughts')),
+      this.typeToggle('tools', 'terminal', t('feed.actions')),
+      this.viewModeToggle(),
+    );
+    bar.append(this.sideToggle, this.apiChips, types, element('span', 'feed-range', t('feed.rangeReadOnly')));
 
     this.scroller = element('div', 'feed-scroll');
     this.scroller.tabIndex = 0;
@@ -127,6 +133,25 @@ export class RadarFeedView {
       safeStorage('set', `asteroide.feed.${name}`, this.filters[name] ? '1' : '0');
       paint();
       void this.reload();
+    };
+    paint();
+    return btn;
+  }
+
+  viewModeToggle() {
+    const btn = element('button', 'radar-chip');
+    btn.type = 'button';
+    const paint = () => {
+      btn.classList.toggle('selected', this.filters.treeMode);
+      btn.setAttribute('aria-pressed', String(this.filters.treeMode));
+      btn.textContent = this.filters.treeMode ? t('feed.modeTree') : t('feed.modeFlat');
+      btn.title = t('feed.modeGroupLabel');
+    };
+    btn.onclick = () => {
+      this.filters.treeMode = !this.filters.treeMode;
+      safeStorage('set', 'asteroide.feed.tree', this.filters.treeMode ? '1' : '0');
+      paint();
+      this.draw();
     };
     paint();
     return btn;
@@ -284,13 +309,44 @@ export class RadarFeedView {
     if (!this.visible) return;
     const events = this.model.events.filter((ev) => eventMatches(ev, this.model.sessions.get(ev.sessionId), this.filters));
     const shown = events.slice(-this.shown);
-    this.rows.draw(toBlocks(shown), this.model.sessions, this.following);
+    const ordered = this.filters.treeMode ? this.orderAsTree(shown) : shown;
+    this.list.classList.toggle('is-tree-mode', this.filters.treeMode);
+    this.rows.draw(toBlocks(ordered), this.model.sessions, this.following);
+    if (this.filters.treeMode) {
+      for (const el of this.list.children) {
+        if (el.dataset.subagent === 'true') el.classList.add('feed-tree-branch');
+      }
+    }
     const more = events.length > shown.length || (events.length >= this.limit && this.limit < MAX_EVENTS);
     this.earlier.classList.toggle('hidden', !more);
     this.drawStatus(shown.length);
     this.drawSessions();
     this.drawJump();
     this.onChange?.();
+  }
+
+  orderAsTree(events) {
+    const byRoot = new Map();
+    const rootOf = (ev) => {
+      const s = this.model.sessions.get(ev.sessionId);
+      return s?.parentSessionId || ev.metadata?.parentSessionId || ev.sessionId;
+    };
+    for (const ev of events) {
+      const root = rootOf(ev);
+      if (!byRoot.has(root)) byRoot.set(root, []);
+      byRoot.get(root).push(ev);
+    }
+    const out = [];
+    for (const group of byRoot.values()) {
+      group.sort((a, b) => {
+        const aSub = Boolean(this.model.sessions.get(a.sessionId)?.parentSessionId || a.metadata?.parentSessionId);
+        const bSub = Boolean(this.model.sessions.get(b.sessionId)?.parentSessionId || b.metadata?.parentSessionId);
+        if (aSub !== bSub) return aSub ? 1 : -1;
+        return (a.timestamp - b.timestamp) || (a.seq - b.seq);
+      });
+      out.push(...group);
+    }
+    return out;
   }
 
   drawStatus(count) {

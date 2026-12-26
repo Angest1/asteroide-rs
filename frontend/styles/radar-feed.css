@@ -217,6 +217,12 @@ details[open] > .feed-summary .feed-chevron { transform: rotate(90deg); }
   .radar-workspace[data-view="feed"] .radar-body { grid-template-rows: clamp(420px, 74dvh, 760px) auto; }
 }
 
+.feed-path-prefix {
+  color: var(--muted);
+  font-size: 0.9em;
+  font-weight: 500;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .feed-chevron { transition: none; }
   .feed-details { animation: none; }

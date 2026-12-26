@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+use crate::telemetry_hub::{SemanticState, WaterfallSpan, WorktreeInfo};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderKind {
@@ -77,6 +79,7 @@ pub enum AgentPhase {
     RunningCommand,
     Reviewing,
     WaitingInput,
+    WaitingHuman,
     Idle,
     Error,
 }
@@ -91,6 +94,7 @@ impl AgentPhase {
             Self::RunningCommand => "running_command",
             Self::Reviewing => "reviewing",
             Self::WaitingInput => "waiting_input",
+            Self::WaitingHuman => "waiting_human",
             Self::Idle => "idle",
             Self::Error => "error",
         }
@@ -105,6 +109,7 @@ impl AgentPhase {
             "running_command" => Self::RunningCommand,
             "reviewing" => Self::Reviewing,
             "waiting_input" => Self::WaitingInput,
+            "waiting_human" => Self::WaitingHuman,
             "error" => Self::Error,
             _ => Self::Idle,
         }
@@ -292,7 +297,37 @@ impl SessionOrigin {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Live Telemetry Hub enrichments flattened onto `RadarSession` (`ADR-0009`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionHubMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub waiting_human: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_human_since_ms: Option<i64>,
+    #[serde(default)]
+    pub waiting_human_total_ms: u64,
+    #[serde(default)]
+    pub model_switches: u32,
+    #[serde(default)]
+    pub compactions: u32,
+    #[serde(default)]
+    pub permission_denials: u32,
+    #[serde(default)]
+    pub tool_failures: u32,
+    #[serde(default)]
+    pub tool_calls: u32,
+    #[serde(default)]
+    pub cost_usd: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub semantic_state: Option<SemanticState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RadarSession {
     pub id: String,
@@ -322,6 +357,8 @@ pub struct RadarSession {
     pub current_action: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<SessionUsage>,
+    #[serde(flatten, default)]
+    pub hub: SessionHubMeta,
 }
 
 /// Token counters exactly as reported by the provider, normalized so that `input` never includes cache.
@@ -416,12 +453,34 @@ pub struct UsageReport {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum GraphNodeKind {
     Workspace,
+    Worktree,
     Session,
+    Subagent,
+    TaskBatch,
     File,
     Command,
+    McpServer,
+    ContextRule,
+    Browser,
+}
+
+/// Optional causal-graph metadata flattened onto `GraphNode`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphNodeMeta {
+    #[serde(default)]
+    pub level: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub semantic_state: Option<SemanticState>,
+    #[serde(default)]
+    pub waiting_human: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -452,20 +511,28 @@ pub struct GraphNode {
     pub collision: bool,
     pub last_activity_ms: i64,
     pub event_count: u64,
+    #[serde(flatten, default)]
+    pub meta: GraphNodeMeta,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GraphEdgeKind {
     BelongsTo,
+    WorktreeOf,
     /// A session launched another one (subagent or delegated CLI).
     Delegates,
+    BatchOf,
     Read,
     Write,
     Edit,
     Delete,
     Search,
     Exec,
+    McpCall,
+    ContextLoad,
+    ToolError,
+    WaitingHuman,
     Collision,
 }
 
@@ -518,6 +585,33 @@ pub struct RadarStats {
     pub provider_counts: BTreeMap<String, u64>,
     /// 24 chronological buckets across the window for live sparkline rendering.
     pub activity_buckets: Vec<u32>,
+    /// Telemetry Hub KPIs (`ADR-0009`).
+    #[serde(default)]
+    pub waiting_human_sessions: usize,
+    #[serde(default)]
+    pub waiting_human_total_ms: u64,
+    #[serde(default)]
+    pub cache_hit_rate_pct: Option<f64>,
+    #[serde(default)]
+    pub cache_read_tokens_window: u64,
+    #[serde(default)]
+    pub prompt_input_tokens_window: u64,
+    #[serde(default)]
+    pub total_cost_usd: f64,
+    #[serde(default)]
+    pub root_cost_usd: f64,
+    #[serde(default)]
+    pub subagent_cost_usd: f64,
+    #[serde(default)]
+    pub tool_calls_total: u64,
+    #[serde(default)]
+    pub tool_failures_total: u64,
+    #[serde(default)]
+    pub tool_failure_rate_pct: f64,
+    #[serde(default)]
+    pub permission_denials: u64,
+    #[serde(default)]
+    pub compactions: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -535,6 +629,10 @@ pub struct RadarSnapshot {
     pub recent_events: Vec<TelemetryEvent>,
     pub total_events_in_window: u64,
     pub truncated_nodes: usize,
+    #[serde(default)]
+    pub spans: Vec<WaterfallSpan>,
+    #[serde(default)]
+    pub worktrees: Vec<WorktreeInfo>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

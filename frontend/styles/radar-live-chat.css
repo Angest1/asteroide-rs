@@ -103,10 +103,6 @@
 .live-tool .radar-event-icon { transition: background-color var(--dur-3), color var(--dur-3); }
 .live-state.is-entering { display: inline-block; }
 
-/* The buttons of a canvas sit at its top right. */
-.radar-workspace:is([data-view="graph"], [data-view="mindmap"], [data-view="cortex3d"]) .radar-hud-dock { inset: var(--space-3) var(--space-3) auto auto; }
-.radar-workspace .radar-collision-banner:not(.hidden) ~ .radar-hud-dock { margin-top: 64px; }
-
 /* Unified left-panel mode toggle visible on every Radar view except full Chat. */
 .radar-chat-btn { display: none; padding-inline: 12px; }
 .radar-workspace:not([data-view="feed"]) .radar-chat-btn { display: inline-flex; }
