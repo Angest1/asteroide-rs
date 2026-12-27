@@ -17,8 +17,8 @@ use crate::parsers::{
 };
 
 /// Folders are listed again at this pace; known files are checked on every tick.
-const DISCOVERY_EVERY: Duration = Duration::from_secs(4);
-const OPENCODE_EVERY: Duration = Duration::from_millis(1500);
+const DISCOVERY_EVERY: Duration = Duration::from_secs(12);
+const OPENCODE_EVERY: Duration = Duration::from_secs(2);
 const TAIL_BYTES: u64 = 256 * 1024;
 const HEAD_BYTES: u64 = 64 * 1024;
 
@@ -95,22 +95,42 @@ pub(crate) fn sqlite_stamp(db: &Path) -> (u64, i64) {
         .fold((0, 0), |acc, m| (acc.0 + m.0, acc.1.max(m.1)))
 }
 
-/// Transcripts of one Antigravity root, with their conversation id.
-pub(crate) fn antigravity_transcripts(root: &Path) -> Vec<(String, PathBuf)> {
+/// Size and mtime of a file from a single `metadata` syscall.
+pub(crate) fn file_meta_len_mtime(path: &Path) -> Option<(u64, i64)> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_else(now_ms);
+    Some((meta.len(), mtime))
+}
+
+/// Transcripts of one Antigravity root modified at or after `cutoff_ms` (single `stat` per folder).
+pub(crate) fn antigravity_transcripts_since(
+    root: &Path,
+    cutoff_ms: i64,
+) -> Vec<(String, PathBuf, i64)> {
     fs::read_dir(root)
         .into_iter()
         .flatten()
         .flatten()
-        .map(|e| {
-            (
-                e.file_name().to_string_lossy().into_owned(),
-                e.path()
-                    .join(".system_generated")
-                    .join("logs")
-                    .join("transcript.jsonl"),
-            )
+        .filter_map(|e| {
+            let path = e
+                .path()
+                .join(".system_generated")
+                .join("logs")
+                .join("transcript.jsonl");
+            let (_, mtime) = file_meta_len_mtime(&path)?;
+            if mtime < cutoff_ms {
+                return None;
+            }
+            Some((e.file_name().to_string_lossy().into_owned(), path, mtime))
         })
-        .filter(|(_, p)| p.is_file())
         .collect()
 }
 
@@ -304,10 +324,10 @@ impl TraceScanner {
             .map(|(root, origin)| (root.to_path_buf(), origin))
         {
             let files = self.recent_files(&root, |r| {
-                antigravity_transcripts(r)
+                antigravity_transcripts_since(r, cutoff_ms)
                     .into_iter()
-                    .map(|(_, p)| p)
-                    .filter(|p| file_mtime_ms(p) >= cutoff_ms && !is_denied_credential_path(p))
+                    .map(|(_, p, _)| p)
+                    .filter(|p| !is_denied_credential_path(p))
                     .collect()
             });
             for file in files {
@@ -362,7 +382,8 @@ impl TraceScanner {
                 .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
                 .map(|e| e.path().join("events.jsonl"))
                 .filter(|p| {
-                    p.is_file() && file_mtime_ms(p) >= cutoff_ms && !is_denied_credential_path(p)
+                    !is_denied_credential_path(p)
+                        && file_meta_len_mtime(p).is_some_and(|(_, mtime)| mtime >= cutoff_ms)
                 })
                 .collect()
         });
@@ -625,7 +646,7 @@ impl TraceScanner {
     /// A long file seen for the first time gives its tail, plus the head for title and workspace.
     fn tail(&mut self, db: &RadarDb, path: &Path) -> Tail {
         let mut tail = Tail::default();
-        let Ok(len) = fs::metadata(path).map(|m| m.len()) else {
+        let Some((len, mtime_ms)) = file_meta_len_mtime(path) else {
             return tail;
         };
         if self.offsets.get(path) == Some(&len) {
@@ -640,7 +661,7 @@ impl TraceScanner {
             None => len.saturating_sub(TAIL_BYTES),
         };
         tail.start = offset;
-        tail.mtime_ms = file_mtime_ms(path);
+        tail.mtime_ms = mtime_ms;
         if offset < len {
             let Ok(mut file) = File::open(path) else {
                 return tail;

@@ -21,6 +21,7 @@ import {
   hexToRgba,
   phaseColor,
   readRadarPalette,
+  releaseCanvas,
   roundRectPath,
   wrapText,
 } from './radar-anim.js';
@@ -118,9 +119,13 @@ export class RadarSankeyCanvas {
 
   setVisible(isVisible) {
     this.visible = isVisible;
-    // Nothing is painted here: the data arrives right after, and one paint in place is enough.
-    if (isVisible) this.loop.start();
-    else this.loop.stop();
+    if (isVisible) {
+      this.resize();
+      this.loop.start();
+    } else {
+      this.loop.stop();
+      releaseCanvas(this.canvas);
+    }
   }
 
   setData(snapshot) {

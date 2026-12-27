@@ -8,6 +8,7 @@ use rusqlite::{params, Connection, OpenFlags, Row, Transaction};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::error::StoreResult;
@@ -51,6 +52,7 @@ pub struct SessionDetail {
 pub struct RadarDb {
     path: PathBuf,
     pub(crate) writer: Arc<Mutex<Connection>>,
+    pub(crate) usage_version: Arc<AtomicU64>,
 }
 
 impl RadarDb {
@@ -77,11 +79,13 @@ impl RadarDb {
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "busy_timeout", 5000)?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        conn.pragma_update(None, "mmap_size", 67_108_864i64)?;
+        conn.pragma_update(None, "cache_size", -4000i64)?;
+        conn.pragma_update(None, "mmap_size", 8_388_608i64)?;
 
         let db = Self {
             path,
             writer: Arc::new(Mutex::new(conn)),
+            usage_version: Arc::new(AtomicU64::new(0)),
         };
         db.migrate()?;
         Ok(db)
@@ -89,6 +93,29 @@ impl RadarDb {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub fn usage_version(&self) -> u64 {
+        self.usage_version.load(Ordering::Relaxed)
+    }
+
+    /// Lightweight query of distinct workspace paths seen since `since_ms` (avoids building a full snapshot).
+    pub fn list_recent_workspaces(&self, since_ms: i64, limit: usize) -> StoreResult<Vec<String>> {
+        let conn = self.writer.lock().expect("radar db lock poisoned");
+        let mut stmt = conn.prepare_cached(
+            "SELECT DISTINCT workspace_path FROM radar_sessions
+             WHERE last_activity_ms >= ?1 AND workspace_path != ''
+             ORDER BY last_activity_ms DESC
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![since_ms, limit.min(200) as i64], |r| {
+            r.get::<_, String>(0)
+        })?;
+        let mut out = Vec::new();
+        for item in rows {
+            out.push(item?);
+        }
+        Ok(out)
     }
 
     fn migrate(&self) -> StoreResult<()> {
@@ -516,7 +543,7 @@ impl RadarDb {
 
     pub fn get_cursor(&self, source_path: &str) -> StoreResult<Option<(u64, i64)>> {
         let conn = self.writer.lock().expect("radar db lock poisoned");
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             "SELECT byte_offset, mtime_ms FROM radar_cursor_offsets WHERE source_path = ?1",
         )?;
         let mut rows = stmt.query(params![source_path])?;
@@ -537,7 +564,7 @@ impl RadarDb {
     ) -> StoreResult<()> {
         let conn = self.writer.lock().expect("radar db lock poisoned");
         let now = Utc::now().timestamp_millis();
-        conn.execute(
+        let mut stmt = conn.prepare_cached(
             r#"
             INSERT INTO radar_cursor_offsets (source_path, byte_offset, mtime_ms, updated_at_ms)
             VALUES (?1, ?2, ?3, ?4)
@@ -546,14 +573,14 @@ impl RadarDb {
                 mtime_ms = excluded.mtime_ms,
                 updated_at_ms = excluded.updated_at_ms
             "#,
-            params![source_path, byte_offset as i64, mtime_ms, now],
         )?;
+        stmt.execute(params![source_path, byte_offset as i64, mtime_ms, now])?;
         Ok(())
     }
 
     pub fn list_sessions(&self, since_ms: i64, limit: usize) -> StoreResult<Vec<RadarSession>> {
         let conn = self.writer.lock().expect("radar db lock poisoned");
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             r#"
             SELECT id, provider, workspace_path, title, model, current_phase, active_tool, active,
                    started_at_ms, last_activity_ms, total_events, parent_session_id, origin, pid
@@ -583,7 +610,7 @@ impl RadarDb {
             .filter(|w| !w.trim().is_empty())
             .map(|w| format!("%{}%", w.trim()));
 
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare_cached(
             r#"
             SELECT session_id, provider, workspace_path, timestamp_ms, phase, kind,
                    tool_name, target_path, file_action, command_summary, detail_redacted, status,

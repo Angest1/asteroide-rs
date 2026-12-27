@@ -207,7 +207,7 @@ function startStreams() {
   if (!state.heartbeatTimer) {
     state.heartbeatTimer = window.setInterval(() => {
       if (state.visible) void refreshSnapshot();
-    }, 3500);
+    }, 10_000);
   }
 }
 

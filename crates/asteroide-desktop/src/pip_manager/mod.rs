@@ -71,15 +71,6 @@ impl PipManager {
         })
     }
 
-    /// Pre-create the hidden reusable PiP window once during startup to avoid cold flicker.
-    pub fn prewarm(&self, app: &AppHandle) {
-        let opacity = {
-            let guard = self.inner.lock().expect("pip lock");
-            Self::effective_opacity(&guard)
-        };
-        let _ = window_ops::ensure_pip_window(app, opacity);
-    }
-
     pub fn status(&self) -> PipStatusPayload {
         let guard = self.inner.lock().expect("pip lock");
         PipStatusPayload {

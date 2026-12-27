@@ -23,6 +23,7 @@ import {
   hexToRgba,
   phaseColor,
   readRadarPalette,
+  releaseCanvas,
   roundRectPath,
   sortNodesStable,
 } from './radar-anim.js';
@@ -138,7 +139,9 @@ export class RadarGraphCanvas {
     this.sceneCtx = this.scene.getContext('2d');
     this.cardsScene = document.createElement('canvas');
     this.cardsCtx = this.cardsScene.getContext('2d');
-    this.sceneKey = '';
+    this.edgesKey = '';
+    this.cardsKey = '';
+    this.layoutCacheKey = '';
     this.version = 0;
     this.loop = createLoop((now, dt) => this.frameStep(now, dt), () => this.visible);
     this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches || false;
@@ -316,6 +319,11 @@ export class RadarGraphCanvas {
       this.loop.start();
     } else {
       this.loop.stop();
+      this.edgesKey = '';
+      this.cardsKey = '';
+      releaseCanvas(this.canvas);
+      releaseCanvas(this.scene);
+      releaseCanvas(this.cardsScene);
     }
   }
 
@@ -374,17 +382,36 @@ export class RadarGraphCanvas {
   }
 
   /**
-   * Many files side by side or one below another, whatever shows the cards larger in this window.
-   * The arrangement only changes for a clear gain, so cards do not jump on every update.
+   * Pre-partition and sort nodes once, then evaluate `(columns, rows)` candidates without
+   * repeating O(N log N + W*E) filtering 31 times. Memoized by topology + viewport + inset.
    */
   bestLayout() {
+    const rect = canvasSize(this.canvas);
+    const topoKey = [
+      rect.width,
+      rect.height,
+      Math.round(this.inset.left || 0),
+      Math.round(this.inset.bottom || 0),
+      this.nodes.map((n) => `${n.id}:${n.kind}:${n.workspacePath || ''}`).join(','),
+      this.edges.map((e) => `${e.source}>${e.target}:${e.kind}`).join(','),
+    ].join('|');
+    if (topoKey === this.layoutCacheKey && this.targets.size === this.nodes.length) {
+      const byId = new Map(this.nodes.map((n) => [n.id, n]));
+      for (const [id, entry] of this.targets.entries()) {
+        const fresh = byId.get(id);
+        if (fresh) entry.data = fresh;
+      }
+      return this.targets;
+    }
+
+    const prep = this.prepareLayoutData();
     const now = this.arrangement;
-    const current = this.computeLayout(now);
+    const current = this.computeLayout(now, prep);
     const currentX = this.columnX;
     let best = { targets: current, columnX: currentX, zoom: (this.frameFor(current)?.zoom ?? 0) * 1.15 };
     for (const columns of [1, 2, 3, 4, 6]) {
       for (const rows of [2, 3, 5, 8, 12, 18]) {
-        const targets = this.computeLayout({ rows, columns });
+        const targets = this.computeLayout({ rows, columns }, prep);
         const zoom = this.frameFor(targets)?.zoom ?? 0;
         if (zoom > best.zoom) {
           best = { targets, columnX: this.columnX, zoom };
@@ -393,53 +420,71 @@ export class RadarGraphCanvas {
       }
     }
     this.columnX = best.columnX;
+    this.layoutCacheKey = topoKey;
     return best.targets;
   }
 
-  /**
-   * 6-level causal layout with intelligent collapse when Worktree/Subagent/Batch levels are unused:
-   * Col 0: Projects | [Optional Col 0.5: Worktrees] | Col 1: Root Sessions & Subagents | Col 2: Batches, Files, Commands, MCP, Context, Browser
-   */
-  computeLayout({ rows, columns }) {
+  prepareLayoutData() {
     const workspaces = sortNodesStable(this.nodes.filter((n) => n.kind === 'workspace'));
     const worktrees = sortNodesStable(this.nodes.filter((n) => n.kind === 'worktree'));
     const sessions = sortNodesStable(this.nodes.filter((n) => n.kind === 'session' || n.kind === 'subagent'));
     const leaves = sortNodesStable(this.nodes.filter((n) => !['workspace', 'worktree', 'session', 'subagent'].includes(n.kind)));
-    const hasWorktrees = worktrees.length > 0;
-    const wtShift = hasWorktrees ? 235 : 0;
+    const wtShift = worktrees.length > 0 ? 235 : 0;
 
-    const targets = new Map();
-    const sessionsByWs = new Map();
+    const wtParentByTarget = new Map();
+    const belongsByTarget = new Map();
+    const leafIds = new Set(leaves.map((leaf) => leaf.id));
+    const owner = new Map();
+    for (const e of this.edges) {
+      if (e.kind === 'worktree_of') {
+        if (!wtParentByTarget.has(e.target)) wtParentByTarget.set(e.target, e.source);
+      } else if (e.kind === 'belongs_to') {
+        if (!belongsByTarget.has(e.target)) belongsByTarget.set(e.target, e.source);
+      } else if (leafIds.has(e.target)) {
+        const known = owner.get(e.target);
+        if (!known || e.source < known) owner.set(e.target, e.source);
+      }
+    }
+
     const wtByWs = new Map();
     for (const wt of worktrees) {
-      const e = this.edges.find((ed) => ed.target === wt.id && ed.kind === 'worktree_of');
-      const wsId = e?.source || workspaces[0]?.id;
+      const wsId = wtParentByTarget.get(wt.id) || workspaces[0]?.id;
       if (wsId) {
         if (!wtByWs.has(wsId)) wtByWs.set(wsId, []);
         wtByWs.get(wsId).push(wt);
       }
     }
+
     const wsIdByNorm = new Map(workspaces.map((w) => [String(w.workspacePath || '').replaceAll('\\', '/').toLowerCase(), w.id]));
+    const sessionsByWs = new Map();
     for (const s of sessions) {
       const normWs = String(s.workspacePath || '').replaceAll('\\', '/').toLowerCase();
-      const wsKey = wsIdByNorm.get(normWs) || workspaces.find((w) => this.edges.some((e) => e.source === w.id && e.target === s.id))?.id || workspaces[0]?.id || `ws:${normWs}`;
+      const wsKey = wsIdByNorm.get(normWs) || belongsByTarget.get(s.id) || workspaces[0]?.id || `ws:${normWs}`;
       if (!sessionsByWs.has(wsKey)) sessionsByWs.set(wsKey, []);
       sessionsByWs.get(wsKey).push(s);
     }
-
-    const leafIds = new Map(leaves.map((leaf) => [leaf.id, leaf]));
-    const owner = new Map();
-    for (const e of this.edges) {
-      if (e.kind === 'belongs_to' || e.kind === 'worktree_of' || !leafIds.has(e.target)) continue;
-      const known = owner.get(e.target);
-      if (!known || e.source < known) owner.set(e.target, e.source);
+    const orderedByWs = new Map();
+    for (const ws of workspaces) {
+      orderedByWs.set(ws.id, this.childrenAfterParents(sessionsByWs.get(ws.id) || []));
     }
+
     const leavesBySess = new Map();
     for (const leaf of leaves) {
       const sess = owner.get(leaf.id);
       if (!leavesBySess.has(sess)) leavesBySess.set(sess, []);
       leavesBySess.get(sess).push(leaf);
     }
+
+    return { workspaces, sessions, wtShift, wtByWs, orderedByWs, leavesBySess };
+  }
+
+  /**
+   * 6-level causal layout with intelligent collapse when Worktree/Subagent/Batch levels are unused:
+   * Col 0: Projects | [Optional Col 0.5: Worktrees] | Col 1: Root Sessions & Subagents | Col 2: Batches, Files, Commands, MCP, Context, Browser
+   */
+  computeLayout({ rows, columns }, prep = this.prepareLayoutData()) {
+    const { workspaces, sessions, wtShift, wtByWs, orderedByWs, leavesBySess } = prep;
+    const targets = new Map();
 
     const rowHeight = (sess) => {
       const count = Math.max(1, leavesBySess.get(sess.id)?.length || 0);
@@ -453,7 +498,7 @@ export class RadarGraphCanvas {
     this.columnX = [0];
     this.wtShift = wtShift;
     for (const ws of workspaces) {
-      const wsSessions = this.childrenAfterParents(sessionsByWs.get(ws.id) || []);
+      const wsSessions = orderedByWs.get(ws.id) || [];
       if (this.columnX.length < columns && cursorY >= total / columns) {
         offsetX = right + 93 + 90;
         right = offsetX;
@@ -545,18 +590,24 @@ export class RadarGraphCanvas {
     const pal = readRadarPalette();
     const { width, height } = this.canvas;
 
-    // Elapsed times of running calls move once a second.
+    // Split static edge cache from 1-second card clock cache so running timers don't repaint the grid & Beziers.
     const second = this.running ? Math.floor(Date.now() / 1000) : 0;
-    const key = [this.cam.x, this.cam.y, this.cam.zoom, width, height, this.hoveredId, this.selectedId, pal.theme, this.version, second].join('|');
-    if (key !== this.sceneKey) {
-      this.sceneKey = key;
+    const baseKey = [this.cam.x, this.cam.y, this.cam.zoom, width, height, this.hoveredId, this.selectedId, pal.theme, this.version].join('|');
+    const cardsKey = `${baseKey}|${second}`;
+    if (baseKey !== this.edgesKey) {
+      this.edgesKey = baseKey;
       if (this.scene.width !== width || this.scene.height !== height) {
         this.scene.width = width;
         this.scene.height = height;
+      }
+      this.paintEdgesScene(this.sceneCtx, rect, pal);
+    }
+    if (cardsKey !== this.cardsKey) {
+      this.cardsKey = cardsKey;
+      if (this.cardsScene.width !== width || this.cardsScene.height !== height) {
         this.cardsScene.width = width;
         this.cardsScene.height = height;
       }
-      this.paintEdgesScene(this.sceneCtx, rect, pal);
       this.paintCardsScene(this.cardsCtx, rect, pal);
     }
 

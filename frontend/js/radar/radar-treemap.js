@@ -18,6 +18,7 @@ import {
   fitText,
   hexToRgba,
   readRadarPalette,
+  releaseCanvas,
   roundRectPath,
   wrapText,
 } from './radar-anim.js';
@@ -106,8 +107,13 @@ export class RadarTreemapCanvas {
 
   setVisible(isVisible) {
     this.visible = isVisible;
-    if (isVisible) this.loop.start();
-    else this.loop.stop();
+    if (isVisible) {
+      this.resize();
+      this.loop.start();
+    } else {
+      this.loop.stop();
+      releaseCanvas(this.canvas);
+    }
   }
 
   setData(snapshot) {

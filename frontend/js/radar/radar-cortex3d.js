@@ -22,6 +22,7 @@ import {
   phaseColor,
   project3D,
   readRadarPalette,
+  releaseCanvas,
   rotate3D,
   sortNodesStable,
 } from './radar-anim.js';
@@ -153,6 +154,7 @@ export class RadarCortex3DCanvas {
       this.loop.start();
     } else {
       this.loop.stop();
+      releaseCanvas(this.canvas);
     }
   }
 

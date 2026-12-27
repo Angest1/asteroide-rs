@@ -9,7 +9,7 @@ import { t } from '../i18n.js';
 import { providerLogo } from '../brand-logos.js';
 import { animateNumber } from '../metrics-view.js';
 import { paintTokenGrid, dayKey } from '../token-grid.js';
-import { createLoop, FPS, Tween } from './radar-anim.js';
+import { createLoop, FPS, readRadarPalette, Tween } from './radar-anim.js';
 import { providerMeta } from './radar-graph.js';
 import { actionIcon, nodeOps } from './radar-icons.js';
 import { fileNodeId, nodeName } from './radar-model.js';
@@ -67,9 +67,9 @@ function paintSparkline(canvas, dt) {
 
   const buckets = spark.buckets;
   if (!buckets.length) return FPS.idle;
-  const cs = getComputedStyle(document.documentElement);
-  const accent = cs.getPropertyValue('--accent').trim() || '#60a5fa';
-  const liveCol = cs.getPropertyValue('--diff-add').trim() || '#34d399';
+  const pal = readRadarPalette();
+  const accent = pal.accent || '#60a5fa';
+  const liveCol = pal.write || '#34d399';
   spark.tween.begin(dt);
   const { max } = spark.tween.to('max', { max: Math.max(1, ...buckets) }, { max: 1 });
   const barW = Math.max(2, (w - (buckets.length - 1) * 2) / buckets.length);
@@ -87,7 +87,9 @@ function paintSparkline(canvas, dt) {
 }
 
 export async function refreshRadarTokens(R) {
-  if (Date.now() - (R.tokensAt || 0) < 10_000) return;
+  if (document.hidden) return;
+  const gap = R.tokensComplete ? 30_000 : 10_000;
+  if (Date.now() - (R.tokensAt || 0) < gap) return;
   R.tokensAt = Date.now();
   try {
     const usage = await api('/api/usage');
@@ -97,7 +99,8 @@ export async function refreshRadarTokens(R) {
       .reduce((a, b) => a + b, 0);
     setKpi('#kpi-tokens-today', byDay[dayKey(today)] || 0, fmtTokens);
     setText('#kpi-tokens-week', `${fmtTokens(week)} · 7d`);
-    const complete = usage.progress?.complete;
+    const complete = Boolean(usage.progress?.complete);
+    R.tokensComplete = complete;
     setText('#kpi-tokens-total', complete
       ? `${fmtTokens(usage.total.totalTokens)} total`
       : `${usage.progress?.sourcesDone || 0}/${usage.progress?.sourcesTotal || '…'}`);

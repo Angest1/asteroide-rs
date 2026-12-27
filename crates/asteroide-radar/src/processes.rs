@@ -31,6 +31,16 @@ pub struct DelegatedCli {
     pub conversation: Option<String>,
 }
 
+/// Process names that can match `classify_cli` and therefore need `cmd` and `cwd`.
+fn is_cli_candidate(name: &str) -> bool {
+    let base = name.to_ascii_lowercase();
+    let base = base.strip_suffix(".exe").unwrap_or(&base);
+    matches!(
+        base,
+        "agy" | "codex" | "opencode" | "copilot" | "cursor-agent"
+    )
+}
+
 /// Recognize a one-shot CLI. Interactive terminals and servers are covered by their traces.
 pub fn classify_cli(name: &str, args: &[String]) -> Option<DelegatedCli> {
     let base = name.to_ascii_lowercase();
@@ -257,35 +267,60 @@ impl ProcessTracker {
         let Some(system) = &mut self.system else {
             return HashMap::new();
         };
+        // Phase 1: fast process table snapshot without per-process `OpenProcess`/`ReadProcessMemory`.
         system.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
-            ProcessRefreshKind::nothing()
-                .with_cmd(UpdateKind::OnlyIfNotSet)
-                .with_cwd(UpdateKind::OnlyIfNotSet)
-                .without_tasks(),
+            ProcessRefreshKind::nothing().without_tasks(),
         );
+        // Phase 2: query cmdline + cwd ONLY for the tiny subset of candidate agent CLI PIDs.
+        let candidates: Vec<sysinfo::Pid> = system
+            .processes()
+            .iter()
+            .filter_map(|(&pid, p)| {
+                let name = p.name().to_string_lossy();
+                is_cli_candidate(&name).then_some(pid)
+            })
+            .collect();
+        if !candidates.is_empty() {
+            system.refresh_processes_specifics(
+                ProcessesToUpdate::Some(&candidates),
+                false,
+                ProcessRefreshKind::nothing()
+                    .with_cmd(UpdateKind::OnlyIfNotSet)
+                    .with_cwd(UpdateKind::OnlyIfNotSet)
+                    .without_tasks(),
+            );
+        }
         system
             .processes()
             .iter()
             .map(|(pid, p)| {
+                let name = p.name().to_string_lossy().into_owned();
+                let is_cli = is_cli_candidate(&name);
                 let info = ProcessInfo {
                     pid: pid.as_u32(),
                     parent: p.parent().map(|p| p.as_u32()),
-                    name: p.name().to_string_lossy().into_owned(),
-                    args: p
-                        .cmd()
-                        .iter()
-                        .map(|a| a.to_string_lossy().into_owned())
-                        .collect(),
-                    cwd: p
-                        .cwd()
-                        .map(|c| {
-                            c.to_string_lossy()
-                                .trim_end_matches(['\\', '/'])
-                                .to_string()
-                        })
-                        .filter(|c| !c.is_empty()),
+                    args: if is_cli {
+                        p.cmd()
+                            .iter()
+                            .map(|a| a.to_string_lossy().into_owned())
+                            .collect()
+                    } else {
+                        Vec::new()
+                    },
+                    cwd: if is_cli {
+                        p.cwd()
+                            .map(|c| {
+                                c.to_string_lossy()
+                                    .trim_end_matches(['\\', '/'])
+                                    .to_string()
+                            })
+                            .filter(|c| !c.is_empty())
+                    } else {
+                        None
+                    },
+                    name,
                     started_ms: p.start_time() as i64 * 1000,
                 };
                 (info.pid, info)

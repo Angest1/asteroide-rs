@@ -16,6 +16,7 @@ import {
   hexToRgba,
   phaseColor,
   readRadarPalette,
+  releaseCanvas,
   roundRectPath,
 } from './radar-anim.js';
 import { phaseLabel } from './radar-graph.js';
@@ -76,8 +77,13 @@ export class RadarPulseCanvas {
 
   setVisible(isVisible) {
     this.visible = isVisible;
-    if (isVisible) this.loop.start();
-    else this.loop.stop();
+    if (isVisible) {
+      this.resize();
+      this.loop.start();
+    } else {
+      this.loop.stop();
+      releaseCanvas(this.canvas);
+    }
   }
 
   setData(snapshot) {
@@ -127,9 +133,9 @@ export class RadarPulseCanvas {
 
     const splitY = Math.round(rect.height * 0.48);
     this.drawWaveform(ctx, 18, 16, rect.width - 36, splitY - 24, pal, now);
-    this.drawStateGraph(ctx, 18, splitY + 8, rect.width - 36, rect.height - splitY - 22, pal, now);
+    const hasTransitions = this.drawStateGraph(ctx, 18, splitY + 8, rect.width - 36, rect.height - splitY - 22, pal, now);
     this.tween.end();
-    return FPS.live;
+    return (this.tween.moving || this.ripples.length > 0 || (hasTransitions && !this.tween.still)) ? FPS.live : FPS.idle;
   }
 
   drawCard(ctx, x, y, w, h, pal) {
@@ -424,5 +430,6 @@ export class RadarPulseCanvas {
       }
       ctx.restore();
     }
+    return transitions.size > 0;
   }
 }

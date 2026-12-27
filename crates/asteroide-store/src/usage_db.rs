@@ -3,8 +3,9 @@
 use asteroide_domain::radar::{
     ProviderKind, SessionUsage, TokenCounts, UsageBucket, UsageRecord, UsageReport,
 };
-use rusqlite::{params, Connection, OptionalExtension, Row};
-use std::collections::BTreeMap;
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::Ordering;
 
 use crate::error::StoreResult;
 use crate::radar_db::RadarDb;
@@ -89,6 +90,7 @@ impl RadarDb {
             }
         }
         tx.commit()?;
+        self.usage_version.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 
@@ -184,6 +186,84 @@ impl RadarDb {
             context_window: window.map(|w| w.max(0) as u64),
         }))
     }
+
+    /// Batched replacement for calling `session_usage` in a loop (1 lock + 2 queries instead of N*2).
+    pub fn session_usage_batch(
+        &self,
+        session_ids: &[&str],
+    ) -> StoreResult<HashMap<String, SessionUsage>> {
+        if session_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let mut unique: Vec<&str> = Vec::with_capacity(session_ids.len());
+        for &id in session_ids {
+            if !unique.contains(&id) {
+                unique.push(id);
+            }
+        }
+        let conn = self.writer.lock().expect("radar db lock poisoned");
+        let mut out = HashMap::with_capacity(unique.len());
+
+        for chunk in unique.chunks(100) {
+            let placeholders = std::iter::repeat_n("?", chunk.len())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let sums_sql = format!(
+                "SELECT session_id, {SUMS} FROM usage_requests WHERE session_id IN ({placeholders}) GROUP BY session_id"
+            );
+            let mut sums_stmt = conn.prepare(&sums_sql)?;
+            let sums_rows = sums_stmt.query_map(params_from_iter(chunk.iter().copied()), |r| {
+                let sid: String = r.get(0)?;
+                let b = bucket(r, 1, String::new(), String::new())?;
+                Ok((sid, b))
+            })?;
+            let mut by_sid: HashMap<String, UsageBucket> = HashMap::new();
+            for row in sums_rows {
+                let (sid, b) = row?;
+                if b.requests > 0 {
+                    by_sid.insert(sid, b);
+                }
+            }
+            if by_sid.is_empty() {
+                continue;
+            }
+
+            let ctx_sql = format!(
+                "SELECT session_id, input_tokens + cache_write_tokens + cache_read_tokens, context_window
+                 FROM (
+                     SELECT session_id, input_tokens, cache_write_tokens, cache_read_tokens, context_window,
+                            ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY timestamp_ms DESC) AS rn
+                     FROM usage_requests
+                     WHERE session_id IN ({placeholders})
+                 )
+                 WHERE rn = 1"
+            );
+            let mut ctx_stmt = conn.prepare(&ctx_sql)?;
+            let ctx_rows = ctx_stmt.query_map(params_from_iter(chunk.iter().copied()), |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, Option<i64>>(2)?,
+                ))
+            })?;
+            for row in ctx_rows {
+                let (sid, context, window) = row?;
+                if let Some(sums) = by_sid.remove(&sid) {
+                    out.insert(
+                        sid,
+                        SessionUsage {
+                            tokens: sums.tokens,
+                            total_tokens: sums.total_tokens,
+                            requests: sums.requests,
+                            context_tokens: context.max(0) as u64,
+                            context_window: window.map(|w| w.max(0) as u64),
+                        },
+                    );
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
@@ -253,5 +333,27 @@ mod tests {
         db.prune_older_than_days(1).unwrap();
         db.clear_all().unwrap();
         assert_eq!(db.usage_report().unwrap().total.requests, 1);
+    }
+
+    #[test]
+    fn batched_session_usage_matches_single_queries_and_bumps_version() {
+        let dir = tempdir().unwrap();
+        let db = RadarDb::open(dir.path().join("r.db")).unwrap();
+        let v0 = db.usage_version();
+        let mut r2 = record("b", "s1", 2_000, 15);
+        r2.tokens.cache_read_tokens = 8_000;
+        let r3 = record("c", "s2", 3_000, 25);
+        db.upsert_usage(&[record("a", "s1", 1_000, 5), r2, r3])
+            .unwrap();
+        assert!(db.usage_version() > v0);
+
+        let batch = db
+            .session_usage_batch(&["s1", "s2", "missing", "s1"])
+            .unwrap();
+        assert_eq!(batch.len(), 2);
+        assert_eq!(batch.get("s1"), db.session_usage("s1").unwrap().as_ref());
+        assert_eq!(batch.get("s2"), db.session_usage("s2").unwrap().as_ref());
+        assert!(!batch.contains_key("missing"));
+        assert!(db.session_usage_batch(&[]).unwrap().is_empty());
     }
 }

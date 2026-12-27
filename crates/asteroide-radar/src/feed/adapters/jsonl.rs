@@ -10,12 +10,12 @@ use std::time::{Duration, Instant};
 
 use crate::feed::tail::{head_lines, JsonlTail, Line};
 use crate::feed::{ChatLogAdapter, FeedUpdate, SourceState, WatchPath};
-use crate::scanner::file_mtime_ms;
+use crate::scanner::{file_meta_len_mtime, file_mtime_ms};
 
 const MAX_FILES: usize = 40;
 const TAIL_BYTES: u64 = 512 * 1024;
 const HEAD_BYTES: u64 = 128 * 1024;
-const LIST_EVERY: Duration = Duration::from_secs(3);
+const LIST_EVERY: Duration = Duration::from_secs(10);
 /// Chunks of 2 MB read from one file per visit.
 const READS_PER_VISIT: usize = 4;
 
@@ -147,8 +147,7 @@ impl ChatLogAdapter for JsonlAdapter {
         }
         self.discover(cutoff_ms, out);
         for (path, file) in &mut self.files {
-            let mtime = file_mtime_ms(path);
-            let Ok(len) = fs::metadata(path).map(|m| m.len()) else {
+            let Some((len, mtime)) = file_meta_len_mtime(path) else {
                 continue;
             };
             if file.stamp == (len, mtime) {

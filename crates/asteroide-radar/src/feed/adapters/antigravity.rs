@@ -11,7 +11,7 @@ use crate::feed::tail::Line;
 use crate::feed::telemetry::push_telemetry;
 use crate::feed::FeedUpdate;
 use crate::parsers::{parse_antigravity_line, parse_ts_ms, AntigravityState};
-use crate::scanner::{antigravity_transcripts, file_mtime_ms};
+use crate::scanner::antigravity_transcripts_since;
 
 pub fn adapter(home: &Path, folder: &str, label: &'static str) -> JsonlAdapter {
     JsonlAdapter::new(
@@ -19,10 +19,9 @@ pub fn adapter(home: &Path, folder: &str, label: &'static str) -> JsonlAdapter {
         label,
         vec![home.join(".gemini").join(folder).join("brain")],
         |root, cutoff| {
-            antigravity_transcripts(root)
+            antigravity_transcripts_since(root, cutoff)
                 .into_iter()
-                .map(|(_, path)| path)
-                .filter(|p| file_mtime_ms(p) >= cutoff)
+                .map(|(_, path, _)| path)
                 .collect()
         },
         |_, file| {

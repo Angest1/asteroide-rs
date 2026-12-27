@@ -23,6 +23,7 @@ import {
   hexToRgba,
   phaseColor,
   readRadarPalette,
+  releaseCanvas,
   roundRectPath,
   sortNodesStable,
 } from './radar-anim.js';
@@ -220,6 +221,9 @@ export class RadarMindMapCanvas {
       this.loop.start();
     } else {
       this.loop.stop();
+      this.sceneKey = '';
+      releaseCanvas(this.canvas);
+      releaseCanvas(this.scene);
     }
   }
 

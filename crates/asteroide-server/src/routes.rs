@@ -43,12 +43,10 @@ pub async fn get_state(State(state): State<AppState>) -> Response {
     if workspace.is_dir() {
         detected.insert(ws_str.clone());
     }
-    if let Ok(snap) = state.radar.get_snapshot("7d", false, None, None) {
-        for sess in &snap.sessions {
-            let p = sess.workspace_path.trim();
-            if !p.is_empty() && std::path::Path::new(p).is_dir() {
-                detected.insert(p.to_string());
-            }
+    for raw in state.radar.detected_workspaces() {
+        let p = raw.trim();
+        if !p.is_empty() && std::path::Path::new(p).is_dir() {
+            detected.insert(p.to_string());
         }
     }
     let sources = state.radar.get_sources().unwrap_or_default();

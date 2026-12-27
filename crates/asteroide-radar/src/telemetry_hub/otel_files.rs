@@ -13,14 +13,18 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const MAX_LINE_BYTES: usize = 256 * 1024;
 const MAX_LINES_PER_POLL: usize = 200;
+const DETECT_EVERY: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub struct LocalOtelFileTailer {
     offsets: HashMap<PathBuf, u64>,
     custom_paths: Vec<PathBuf>,
+    cached_known: Vec<PathBuf>,
+    known_checked_at: Option<Instant>,
 }
 
 impl LocalOtelFileTailer {
@@ -30,6 +34,7 @@ impl LocalOtelFileTailer {
             .map(PathBuf::from)
             .filter(|p| !is_denied_credential_path(p))
             .collect();
+        self.known_checked_at = None;
     }
 
     /// Auto-detect known read-only local telemetry JSONL files on this machine (`D-038`).
@@ -66,7 +71,14 @@ impl LocalOtelFileTailer {
 
     /// Incrementally tail all detected + custom JSONL files without blocking or mutating files.
     pub fn poll_once(&mut self) -> Vec<CanonicalTelemetryEvent> {
-        let mut targets = Self::detect_known_paths();
+        if self
+            .known_checked_at
+            .is_none_or(|t| t.elapsed() >= DETECT_EVERY)
+        {
+            self.cached_known = Self::detect_known_paths();
+            self.known_checked_at = Some(Instant::now());
+        }
+        let mut targets = self.cached_known.clone();
         for custom in &self.custom_paths {
             if custom.is_file() && !is_denied_credential_path(custom) && !targets.contains(custom) {
                 targets.push(custom.clone());

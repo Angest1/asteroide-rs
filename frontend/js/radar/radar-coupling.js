@@ -17,6 +17,7 @@ import {
   fitText,
   hexToRgba,
   readRadarPalette,
+  releaseCanvas,
   roundRectPath,
 } from './radar-anim.js';
 import { drawLogo, onLogoReady } from '../brand-logos.js';
@@ -87,8 +88,13 @@ export class RadarCouplingMatrixCanvas {
 
   setVisible(isVisible) {
     this.visible = isVisible;
-    if (isVisible) this.loop.start();
-    else this.loop.stop();
+    if (isVisible) {
+      this.resize();
+      this.loop.start();
+    } else {
+      this.loop.stop();
+      releaseCanvas(this.canvas);
+    }
   }
 
   setData(snapshot) {

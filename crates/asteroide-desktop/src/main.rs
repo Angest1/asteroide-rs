@@ -82,6 +82,8 @@ fn main() {
         resolve_initial_workspace(args.app_root, prefs.last_workspace_path.as_deref());
 
     let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(8)
         .enable_all()
         .build()
         .expect("tokio runtime");
@@ -176,11 +178,6 @@ fn main() {
 
     let builder = tauri::Builder::default()
         .manage(runtime_state)
-        .setup(|app| {
-            let state = app.state::<DesktopRuntime>();
-            state.pip.prewarm(app.handle());
-            Ok(())
-        })
         .invoke_handler(tauri::generate_handler![
             get_runtime_bootstrap,
             pick_workspace_folder,

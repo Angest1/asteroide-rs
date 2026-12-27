@@ -66,9 +66,14 @@ const R = {
   failed: false,
   fitNext: false,
   tokensAt: 0,
+  tokensComplete: false,
+  lastSnapSig: '',
+  lastPollAt: 0,
+  sseConnected: false,
   detailLoading: null,
   eventTimer: null,
   filterTimer: null,
+  inset: { left: 0, bottom: 0, reserved: 0 },
   graph: null,
   cortex3d: null,
   sankey: null,
@@ -84,6 +89,73 @@ const R = {
   pollTimer: null,
   initialized: false,
 };
+
+function ensureVisualizer(mode) {
+  const cb = { onSelectNode: handleSelectNode, onHoverNode: renderNodeTooltip };
+  if (mode === 'graph' && !R.graph && $('#radar-canvas')) {
+    R.graph = new RadarGraphCanvas($('#radar-canvas'), cb);
+    R.graph.setInset(R.inset);
+  } else if (mode === 'cortex3d' && !R.cortex3d && $('#radar-cortex3d-canvas')) {
+    R.cortex3d = new RadarCortex3DCanvas($('#radar-cortex3d-canvas'), cb);
+  } else if (mode === 'sankey' && !R.sankey && $('#radar-sankey-canvas')) {
+    R.sankey = new RadarSankeyCanvas($('#radar-sankey-canvas'), cb);
+  } else if (mode === 'mindmap' && !R.mindmap && $('#radar-mindmap-canvas')) {
+    R.mindmap = new RadarMindMapCanvas($('#radar-mindmap-canvas'), cb);
+    R.mindmap.setInset?.(R.inset);
+  } else if (mode === 'matrix' && !R.matrix && $('#radar-matrix-canvas')) {
+    R.matrix = new RadarMatrixView($('#radar-matrix-canvas'), $('#radar-heatmap-grid'), cb);
+  } else if (mode === 'treemap' && !R.treemap && $('#radar-treemap-canvas')) {
+    R.treemap = new RadarTreemapCanvas($('#radar-treemap-canvas'), cb);
+  } else if (mode === 'coupling' && !R.coupling && $('#radar-coupling-canvas')) {
+    R.coupling = new RadarCouplingMatrixCanvas($('#radar-coupling-canvas'), cb);
+  } else if (mode === 'pulse' && !R.pulse && $('#radar-pulse-canvas')) {
+    R.pulse = new RadarPulseCanvas($('#radar-pulse-canvas'), cb);
+  } else if (mode === 'telemetry' && !R.telemetry && $('#radar-view-telemetry')) {
+    R.telemetry = new RadarTelemetryConsole($('#radar-view-telemetry'), { onSelectNode: handleSelectNode });
+  } else if (mode === 'feed' && !R.feed && $('#radar-view-feed')) {
+    R.feed = new RadarFeedView($('#radar-view-feed'), {
+      onSession: (s) => { if (s?.radarSessionId || s?.id) S.selectedSessionId = s.radarSessionId || s.id; onUpdateCallback?.(); },
+      onChange: () => { if (R.snapshot) renderProviderChips(R.snapshot, R, () => void refreshRadarNow(true)); onUpdateCallback?.(); },
+    });
+  }
+}
+
+function snapshotSignature(snap) {
+  if (!snap) return '';
+  const st = snap.stats || {};
+  const nodes = (snap.nodes || []).map((n) => `${n.id}:${n.phase}:${n.active ? 1 : 0}:${n.running ? 1 : 0}:${n.collision ? 1 : 0}:${n.eventCount}:${n.lastActivityMs}:${n.subtitle || ''}:${n.label || ''}`).join(',');
+  const edges = (snap.edges || []).map((e) => `${e.source}>${e.target}:${e.kind}:${e.weight}:${e.active ? 1 : 0}`).join(',');
+  const sessions = (snap.sessions || []).map((s) => `${s.id}:${s.phase}:${s.active ? 1 : 0}:${s.lastActivityMs}:${s.currentAction || ''}:${s.usage?.totalTokens || 0}`).join(',');
+  const sources = (snap.sources || []).map((s) => `${s.provider}:${s.detected ? 1 : 0}:${s.enabled ? 1 : 0}:${s.activeSessions}:${s.totalSessions}`).join(',');
+  const topEv = snap.recentEvents?.[0];
+  return [
+    snap.windowLabel,
+    snap.liveOnly ? 1 : 0,
+    st.activeSessions,
+    st.totalSessions,
+    st.commandsRun,
+    st.filesEdited,
+    st.filesWritten,
+    st.filesRead,
+    st.collisionCount,
+    st.eventsPerMinute,
+    st.totalCostUsd,
+    st.waitingHumanSessions,
+    st.waitingHumanTotalMs,
+    st.toolFailuresTotal,
+    st.toolCallsTotal,
+    st.permissionDenials,
+    st.compactions,
+    (st.activityBuckets || []).join('.'),
+    topEv ? `${topEv.sessionId}:${topEv.timestampMs}:${topEv.status || ''}:${topEv.endedAtMs || ''}` : '',
+    (snap.collisions || []).length,
+    (snap.spans || []).length,
+    nodes,
+    edges,
+    sessions,
+    sources,
+  ].join('|');
+}
 
 function activeCanvasView() {
   if (R.viewMode === 'cortex3d') return R.cortex3d;
@@ -246,6 +318,7 @@ function syncFrameButton() {
 export function setRadarViewMode(mode) {
   if (!VIEW_KEYS.includes(mode)) return;
   R.viewMode = mode;
+  ensureVisualizer(mode);
   S.centerView = mode === 'code' ? 'code' : mode === 'feed' ? 'chat' : 'graph';
   try { localStorage.setItem('asteroide.radarView', mode); } catch { /* ignore */ }
   const ws = $('#radar-workspace');
@@ -310,9 +383,14 @@ export async function refreshRadarNow(autoFit = false) {
     const fit = R.fitNext;
     R.fitNext = false;
     R.failed = false;
+    R.lastPollAt = Date.now();
+    const sig = snapshotSignature(snap);
+    const changed = sig !== R.lastSnapSig;
+    R.lastSnapSig = sig;
     R.snapshot = snap;
     S.radarSnapshot = snap;
     S.radarSources = snap.sources || [];
+    if (!changed && !fit) return;
     renderKpiStrip(snap, R);
     renderProviderChips(snap, R, () => void refreshRadarNow(true));
     renderCollisionBanner(snap, (node, id) => { handleSelectNode(node); activeCanvasView()?.focusNode?.(id); });
@@ -335,12 +413,27 @@ function startRadarStream() {
   if (R.closeSse) R.closeSse();
   const badge = $('#radar-live-badge');
   R.closeSse = openAuthenticatedSse('/api/radar/stream', {
-    onOpen: () => { if (badge) { badge.textContent = t('radar.connected'); badge.classList.remove('disconnected'); } },
-    onEvent: () => { R.eventTimer ??= setTimeout(() => { R.eventTimer = null; void refreshRadarNow(false); }, 500); },
-    onError: () => { if (badge) { badge.textContent = t('radar.reconnecting'); badge.classList.add('disconnected'); } },
+    onOpen: () => {
+      R.sseConnected = true;
+      if (badge) { badge.textContent = t('radar.connected'); badge.classList.remove('disconnected'); }
+    },
+    onEvent: () => {
+      if (document.hidden) return;
+      R.eventTimer ??= setTimeout(() => { R.eventTimer = null; void refreshRadarNow(false); }, 500);
+    },
+    onError: () => {
+      R.sseConnected = false;
+      if (badge) { badge.textContent = t('radar.reconnecting'); badge.classList.add('disconnected'); }
+    },
   });
   clearInterval(R.pollTimer);
-  R.pollTimer = setInterval(() => { void refreshRadarNow(false); void refreshRadarTokens(R); }, 3500);
+  // SSE pushes live deltas in real time; poll slower when connected and never while window is hidden.
+  R.pollTimer = setInterval(() => {
+    if (document.hidden) return;
+    const minGap = R.sseConnected ? 10_000 : 3_500;
+    if (Date.now() - R.lastPollAt >= minGap) void refreshRadarNow(false);
+    void refreshRadarTokens(R);
+  }, 3500);
   void refreshRadarTokens(R);
 }
 
@@ -355,23 +448,8 @@ export function initRadarMode({ onUpdate, onViewChange, onOpenFile } = {}) {
   const graphCanvas = $('#radar-canvas');
   if (!graphCanvas) return;
   decorateRadarChrome();
-
-  const cb = { onSelectNode: handleSelectNode, onHoverNode: renderNodeTooltip };
-  R.graph = new RadarGraphCanvas(graphCanvas, cb);
-  if ($('#radar-cortex3d-canvas')) R.cortex3d = new RadarCortex3DCanvas($('#radar-cortex3d-canvas'), cb);
-  if ($('#radar-sankey-canvas')) R.sankey = new RadarSankeyCanvas($('#radar-sankey-canvas'), cb);
-  if ($('#radar-mindmap-canvas')) R.mindmap = new RadarMindMapCanvas($('#radar-mindmap-canvas'), cb);
-  if ($('#radar-matrix-canvas')) R.matrix = new RadarMatrixView($('#radar-matrix-canvas'), $('#radar-heatmap-grid'), cb);
-  if ($('#radar-treemap-canvas')) R.treemap = new RadarTreemapCanvas($('#radar-treemap-canvas'), cb);
-  if ($('#radar-coupling-canvas')) R.coupling = new RadarCouplingMatrixCanvas($('#radar-coupling-canvas'), cb);
-  if ($('#radar-pulse-canvas')) R.pulse = new RadarPulseCanvas($('#radar-pulse-canvas'), cb);
-  if ($('#radar-view-telemetry')) R.telemetry = new RadarTelemetryConsole($('#radar-view-telemetry'), { onSelectNode: handleSelectNode });
-  if ($('#radar-view-feed')) {
-    R.feed = new RadarFeedView($('#radar-view-feed'), {
-      onSession: (s) => { if (s?.radarSessionId || s?.id) S.selectedSessionId = s.radarSessionId || s.id; onUpdateCallback?.(); },
-      onChange: () => { if (R.snapshot) renderProviderChips(R.snapshot, R, () => void refreshRadarNow(true)); onUpdateCallback?.(); },
-    });
-  }
+  // Lazy-instantiate secondary visualizers on first visit to save startup GPU/RAM.
+  ensureVisualizer(R.viewMode);
 
   const liveHost = $('#radar-live-chat');
   const inspectorPanel = $('#radar-inspector');
@@ -387,6 +465,7 @@ export function initRadarMode({ onUpdate, onViewChange, onOpenFile } = {}) {
       onAll: clearRadarSelection,
       onOpen: (sessionId) => { setRadarViewMode('feed'); if (sessionId) R.feed?.openSession(sessionId); },
       onInset: (inset) => {
+        R.inset = inset;
         const ws = $('#radar-workspace');
         ws?.style.setProperty('--radar-panel-inset', `${Math.round(inset.left || 0)}px`);
         ws?.style.setProperty('--radar-kpi-inset', `${Math.round(inset.reserved || 0)}px`);
@@ -414,6 +493,12 @@ export function initRadarMode({ onUpdate, onViewChange, onOpenFile } = {}) {
 
   bindRadarStageControls(R, { setRadarViewMode, refreshRadarNow, activeCanvasView, syncFrameButton });
   window.addEventListener('asteroide:theme-changed', () => { renderActiveVisualizer(false); startSparkline(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      void refreshRadarNow(false);
+      void refreshRadarTokens(R);
+    }
+  });
 
   onLocaleChange(() => {
     if (R.snapshot) {

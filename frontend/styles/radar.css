@@ -359,6 +359,14 @@ body.radar-open .shell { visibility: hidden; content-visibility: hidden; }
 body.radar-open .shell,
 body.radar-open .shell * { animation-play-state: paused !important; }
 
+/* Pause infinite animations while the desktop window is minimized/hidden to save GPU/CPU. */
+html.is-doc-hidden .radar-stage::before,
+html.is-doc-hidden .radar-live-toggle-dot,
+html.is-doc-hidden .ops-action-tag.is-running .radar-icon,
+html.is-doc-hidden .ops-pod-avatar.pulse {
+  animation-play-state: paused !important;
+}
+
 .radar-canvas {
   display: block;
   width: 100%;

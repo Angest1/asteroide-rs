@@ -13,12 +13,20 @@ use std::sync::RwLock;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
-use crate::parsers::parse_ts_ms;
-use crate::scanner::{antigravity_transcripts, open_read_only, ProviderRoots};
+use crate::parsers::{now_ms, parse_ts_ms};
+use crate::scanner::{
+    antigravity_transcripts_since, find_recent_files, open_read_only, sqlite_stamp, ProviderRoots,
+};
 
 const BATCH: usize = 1000;
 const LIVE_EVERY: Duration = Duration::from_secs(5);
 const LIVE_FILES: usize = 12;
+/// After the initial full scan, incremental passes only inspect files touched within 24 h.
+const INCREMENTAL_LOOKBACK_MS: i64 = 24 * 3_600_000;
+/// Periodic full sweep interval after the initial pass, to catch restored or backdated traces.
+const FULL_SWEEP_EVERY: Duration = Duration::from_secs(600);
+/// Skip re-opening unchanged external SQLite databases once their mtime has settled past this window.
+const SQLITE_SETTLE_MS: i64 = 2_000;
 /// OpenCode completes the counters of a message after creating it: read the last ones again.
 const REREAD_ROWS: i64 = 200;
 
@@ -159,6 +167,11 @@ pub struct UsageCollector {
     roots: ProviderRoots,
     offsets: HashMap<PathBuf, u64>,
     windows: HashMap<PathBuf, Option<u64>>,
+    initial_done: bool,
+    last_full_sweep: Option<Instant>,
+    opencode_stamp: (u64, i64),
+    copilot_stamp: (u64, i64),
+    codex_index_stamp: (u64, i64),
 }
 
 impl UsageCollector {
@@ -167,17 +180,28 @@ impl UsageCollector {
             roots,
             offsets: HashMap::new(),
             windows: HashMap::new(),
+            initial_done: false,
+            last_full_sweep: None,
+            opencode_stamp: (0, 0),
+            copilot_stamp: (0, 0),
+            codex_index_stamp: (0, 0),
         }
     }
 
-    fn trace_files(&self) -> Vec<TraceFile> {
+    fn trace_files(&self, cutoff_ms: Option<i64>) -> Vec<TraceFile> {
         let mut files = Vec::new();
         for (provider, root) in [
             (ProviderKind::Claude, &self.roots.claude_projects),
             (ProviderKind::Codex, &self.roots.codex_sessions),
         ] {
-            let mut found = Vec::new();
-            list_jsonl(root, 7, &mut found);
+            let found = match cutoff_ms {
+                Some(cutoff) => find_recent_files(root, ".jsonl", 7, cutoff, 200),
+                None => {
+                    let mut all = Vec::new();
+                    list_jsonl(root, 7, &mut all);
+                    all
+                }
+            };
             files.extend(found.into_iter().map(|path| {
                 TraceFile {
                     provider,
@@ -189,35 +213,46 @@ impl UsageCollector {
                 }
             }));
         }
+        let ag_cutoff = cutoff_ms.unwrap_or(i64::MIN);
         for (root, _) in self.roots.antigravity() {
             files.extend(
-                antigravity_transcripts(root)
+                antigravity_transcripts_since(root, ag_cutoff)
                     .into_iter()
-                    .map(|(session, path)| TraceFile {
+                    .map(|(session, path, _)| TraceFile {
                         provider: ProviderKind::Antigravity,
                         session,
                         path,
                     }),
             );
         }
-        // Newest first: what is running now counts before the old history.
-        files.sort_by_cached_key(|f| {
-            std::cmp::Reverse(std::fs::metadata(&f.path).and_then(|m| m.modified()).ok())
-        });
+        if cutoff_ms.is_none() {
+            // Newest first on full history sweep: what is running now counts before old history.
+            files.sort_by_cached_key(|f| {
+                std::cmp::Reverse(std::fs::metadata(&f.path).and_then(|m| m.modified()).ok())
+            });
+        }
         files
     }
 
-    /// Read everything that is new in every source. The first pass reads the whole history.
+    /// Read everything that is new in every source. The first pass reads the whole history;
+    /// subsequent passes inspect only recent files (and run a periodic full sweep every 10 min).
     pub fn collect(
         &mut self,
         db: &RadarDb,
         cancel: &CancellationToken,
         progress: &RwLock<UsageProgress>,
     ) {
-        let files = self.trace_files();
+        let full_sweep = !self.initial_done
+            || self
+                .last_full_sweep
+                .is_none_or(|t| t.elapsed() >= FULL_SWEEP_EVERY);
+        let cutoff = (!full_sweep).then(|| now_ms() - INCREMENTAL_LOOKBACK_MS);
+        let files = self.trace_files(cutoff);
         let first_pass = {
             let mut p = progress.write().expect("usage progress lock");
-            p.sources_total = files.len() as u64 + 3;
+            if full_sweep || !p.complete {
+                p.sources_total = files.len() as u64 + 3;
+            }
             if !p.complete {
                 p.sources_done = 0;
             }
@@ -243,12 +278,16 @@ impl UsageCollector {
             self.collect_file(db, file, cancel);
             step();
             // The first pass takes minutes: keep the live sessions up to date meanwhile.
-            if last_live.elapsed() >= LIVE_EVERY {
+            if first_pass && last_live.elapsed() >= LIVE_EVERY {
                 for live in files.iter().take(LIVE_FILES) {
                     self.collect_file(db, live, cancel);
                 }
                 last_live = Instant::now();
             }
+        }
+        if full_sweep {
+            self.initial_done = true;
+            self.last_full_sweep = Some(Instant::now());
         }
         let mut p = progress.write().expect("usage progress lock");
         p.sources_done = p.sources_total;
@@ -281,7 +320,7 @@ impl UsageCollector {
             return;
         }
         let mut window = self.windows.get(&file.path).copied().flatten();
-        let mut reader = BufReader::with_capacity(256 * 1024, handle);
+        let mut reader = BufReader::with_capacity(64 * 1024, handle);
         let mut batch: Vec<UsageRecord> = Vec::new();
         let mut buf = Vec::new();
         loop {
@@ -314,11 +353,18 @@ impl UsageCollector {
         self.offsets.insert(file.path.clone(), offset);
     }
 
-    fn collect_opencode(&self, db: &RadarDb) -> rusqlite::Result<()> {
+    fn collect_opencode(&mut self, db: &RadarDb) -> rusqlite::Result<()> {
         let path = self.roots.opencode_data.join("opencode.db");
+        let stamp = sqlite_stamp(&path);
+        if stamp == (0, 0)
+            || (stamp == self.opencode_stamp && now_ms() - stamp.1 > SQLITE_SETTLE_MS)
+        {
+            return Ok(());
+        }
         let Some(conn) = open_read_only(&path) else {
             return Ok(());
         };
+        self.opencode_stamp = stamp;
         // Both tables hold the same messages during OpenCode's migration: the id removes repeats.
         for (table, filter, model) in [
             (
@@ -371,11 +417,17 @@ impl UsageCollector {
         Ok(())
     }
 
-    fn collect_copilot(&self, db: &RadarDb) -> rusqlite::Result<()> {
+    fn collect_copilot(&mut self, db: &RadarDb) -> rusqlite::Result<()> {
         let path = &self.roots.copilot_db;
+        let stamp = sqlite_stamp(path);
+        if stamp == (0, 0) || (stamp == self.copilot_stamp && now_ms() - stamp.1 > SQLITE_SETTLE_MS)
+        {
+            return Ok(());
+        }
         let Some(conn) = open_read_only(path) else {
             return Ok(());
         };
+        self.copilot_stamp = stamp;
         let sql = "SELECT rowid, COALESCE(event_id, id), session_id, model, created_at,
                     input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens
                    FROM assistant_usage_events WHERE rowid > ?1 ORDER BY rowid LIMIT 5000";
@@ -408,10 +460,17 @@ impl UsageCollector {
     }
 
     /// Threads whose trace was deleted only keep a total, which includes the cache.
-    fn collect_codex_index(&self, db: &RadarDb) -> rusqlite::Result<()> {
+    fn collect_codex_index(&mut self, db: &RadarDb) -> rusqlite::Result<()> {
+        let stamp = sqlite_stamp(&self.roots.codex_state_db);
+        if stamp == (0, 0)
+            || (stamp == self.codex_index_stamp && now_ms() - stamp.1 > SQLITE_SETTLE_MS)
+        {
+            return Ok(());
+        }
         let Some(conn) = open_read_only(&self.roots.codex_state_db) else {
             return Ok(());
         };
+        self.codex_index_stamp = stamp;
         let mut stmt = conn.prepare(
             "SELECT id, rollout_path, model, tokens_used, updated_at FROM threads WHERE tokens_used > 0",
         )?;

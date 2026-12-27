@@ -6,7 +6,7 @@ use asteroide_store::{RadarDb, RadarHistoryQuery, SessionDetail, StoreResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
@@ -20,8 +20,10 @@ use crate::telemetry_hub::{HubIngestResult, TelemetryHub};
 use crate::usage::UsageCollector;
 
 const LEASE_TTL_MS: i64 = 12_000;
-const PROCESSES_EVERY: Duration = Duration::from_secs(3);
-const USAGE_EVERY: Duration = Duration::from_secs(5);
+const LEASE_RENEW_EVERY: Duration = Duration::from_secs(4);
+const PROCESSES_EVERY: Duration = Duration::from_secs(4);
+const USAGE_EVERY: Duration = Duration::from_secs(15);
+const SCANNER_TICK: Duration = Duration::from_millis(1000);
 /// How far back a session that is still running is looked for.
 const RUNNING_LOOKBACK_MS: i64 = 12 * 3_600_000;
 
@@ -40,6 +42,8 @@ pub struct RadarService {
     scanner: Mutex<TraceScanner>,
     tx: broadcast::Sender<RadarDelta>,
     cancel: CancellationToken,
+    wake_lock: Mutex<bool>,
+    wake_cv: Condvar,
     /// Identifies this process in the collector lease.
     owner: String,
     watch_processes: bool,
@@ -47,7 +51,7 @@ pub struct RadarService {
     tracker: Mutex<ProcessTracker>,
     processes: RwLock<LiveProcesses>,
     usage_progress: RwLock<UsageProgress>,
-    usage_cache: Mutex<Option<(Instant, UsageReport)>>,
+    usage_cache: Mutex<Option<(u64, Instant, UsageReport)>>,
 }
 
 impl RadarService {
@@ -65,6 +69,8 @@ impl RadarService {
             scanner: Mutex::new(TraceScanner::new(roots.clone())),
             tx,
             cancel: CancellationToken::new(),
+            wake_lock: Mutex::new(false),
+            wake_cv: Condvar::new(),
             owner: format!("{}-{}", std::process::id(), now_ms()),
             is_collector: AtomicBool::new(false),
             watch_processes: roots.watch_processes,
@@ -100,10 +106,16 @@ impl RadarService {
     }
 
     fn run_scanner(&self) {
+        let mut last_lease: Option<Instant> = None;
+        let mut collector = self.is_collector.load(Ordering::Relaxed);
         let mut last_processes: Option<Instant> = None;
         let mut last_prune = Instant::now();
         while !self.cancel.is_cancelled() {
-            let collector = self.hold_lease();
+            // Renew lease every 4 s (1/3 of 12 s TTL) instead of writing SQLite on every tick.
+            if last_lease.is_none_or(|t| t.elapsed() >= LEASE_RENEW_EVERY) {
+                collector = self.hold_lease();
+                last_lease = Some(Instant::now());
+            }
             if collector {
                 self.poll_once(24);
             }
@@ -122,16 +134,20 @@ impl RadarService {
                     .prune_older_than_days(self.get_config().retention_days);
                 last_prune = Instant::now();
             }
-            self.pause(Duration::from_millis(900));
+            self.pause(SCANNER_TICK);
         }
         let _ = self.db.release_lease(&self.owner);
     }
 
     fn pause(&self, total: Duration) {
-        let until = Instant::now() + total;
-        while !self.cancel.is_cancelled() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(100));
+        if self.cancel.is_cancelled() {
+            return;
         }
+        let guard = self.wake_lock.lock().expect("wake lock");
+        if *guard || self.cancel.is_cancelled() {
+            return;
+        }
+        let _ = self.wake_cv.wait_timeout(guard, total);
     }
 
     /// Renew or take the collector lease. Taking it closes what a dead collector left open.
@@ -165,9 +181,13 @@ impl RadarService {
 
     /// Token totals of every provider since its first saved session.
     pub fn usage_report(&self) -> StoreResult<UsageReport> {
+        let current_ver = self.db.usage_version();
         let mut cache = self.usage_cache.lock().expect("usage cache lock");
-        if let Some((at, report)) = cache.as_ref() {
-            // The first read moves fast; later the whole ledger does not need adding up so often.
+        if let Some((cached_ver, at, report)) = cache.as_ref() {
+            // Once the initial scan is complete and no new usage rows were inserted, reuse O(1).
+            if report.progress.complete && *cached_ver == current_ver {
+                return Ok(report.clone());
+            }
             let ttl = if report.progress.complete { 15 } else { 4 };
             if at.elapsed() < Duration::from_secs(ttl) {
                 return Ok(report.clone());
@@ -193,13 +213,22 @@ impl RadarService {
                 "Codex borró la traza de algunos hilos. De ellos solo queda un total que incluye caché, por eso se muestra aparte.".into(),
             );
         }
-        *cache = Some((Instant::now(), report.clone()));
+        *cache = Some((current_ver, Instant::now(), report.clone()));
         Ok(report)
     }
 
     pub fn shutdown(&self) {
         self.cancel.cancel();
+        *self.wake_lock.lock().expect("wake lock") = true;
+        self.wake_cv.notify_all();
         let _ = self.db.release_lease(&self.owner);
+    }
+
+    /// Lightweight list of recent workspace paths (used by `/api/state` without building a graph).
+    pub fn detected_workspaces(&self) -> Vec<String> {
+        self.db
+            .list_recent_workspaces(now_ms() - 7 * 86_400_000, 100)
+            .unwrap_or_default()
     }
 
     pub fn db(&self) -> &RadarDb {
@@ -326,6 +355,8 @@ impl RadarService {
     fn add_live_details(&self, sessions: &mut [RadarSession]) -> StoreResult<()> {
         let live = self.processes.read().expect("processes lock").clone();
         let now = now_ms();
+        let batch_ids: Vec<&str> = sessions.iter().take(80).map(|s| s.id.as_str()).collect();
+        let mut usage_map = self.db.session_usage_batch(&batch_ids)?;
         for (i, s) in sessions.iter_mut().enumerate() {
             if let Some(pid) = live.by_session.get(&s.id) {
                 s.pid = Some(*pid);
@@ -350,7 +381,7 @@ impl RadarService {
                 s.last_activity_ms = s.last_activity_ms.max(now - 1_000);
             }
             if i < 80 {
-                s.usage = self.db.session_usage(&s.id)?;
+                s.usage = usage_map.remove(&s.id);
             }
         }
         Ok(())

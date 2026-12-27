@@ -6,7 +6,7 @@
  */
 import { modelLabel } from '../format.js';
 import { element } from '../dom.js';
-import { canvasSize, createLoop, fitCanvas, fitText, hexToRgba, prefersReducedMotion, readRadarPalette } from './radar-anim.js';
+import { canvasSize, createLoop, fitCanvas, fitText, hexToRgba, prefersReducedMotion, readRadarPalette, releaseCanvas } from './radar-anim.js';
 import { drawLogo, onLogoReady, providerLogo } from '../brand-logos.js';
 import { phaseLabel, providerMeta } from './radar-graph.js';
 import { actionIcon, drawIcon, eventAction, nodeAction, nodeOps, phaseIcon } from './radar-icons.js';
@@ -114,6 +114,7 @@ export class RadarMatrixView {
       this.render();
     } else {
       this.loop.stop();
+      releaseCanvas(this.canvas);
     }
   }
 

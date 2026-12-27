@@ -46,11 +46,23 @@ function isLightHex(color) {
   return (0.299 * r + 0.587 * g + 0.114 * b) > 150;
 }
 
+const rgbCache = new Map();
+
 export function hexToRgba(hex, alpha) {
-  const m = String(hex || '').trim().match(/^#([0-9a-f]{6})$/i);
-  if (!m) return `rgba(96, 165, 250, ${alpha})`;
-  const n = parseInt(m[1], 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  const key = String(hex || '').trim();
+  let rgb = rgbCache.get(key);
+  if (rgb === undefined) {
+    const m = key.match(/^#([0-9a-f]{6})$/i);
+    if (m) {
+      const n = parseInt(m[1], 16);
+      rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+    } else {
+      rgb = '96, 165, 250';
+    }
+    if (rgbCache.size >= 256) rgbCache.clear();
+    rgbCache.set(key, rgb);
+  }
+  return `rgba(${rgb}, ${alpha})`;
 }
 
 export function edgeColor(kind, pal) {
@@ -102,6 +114,13 @@ export function fitCanvas(canvas, ctx) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return true;
+}
+
+/** Release GPU/RAM backing pixels when a canvas view is hidden (`width = height = 0`). */
+export function releaseCanvas(canvas) {
+  if (!canvas) return;
+  if (canvas.width !== 0) canvas.width = 0;
+  if (canvas.height !== 0) canvas.height = 0;
 }
 
 /*
@@ -200,11 +219,32 @@ export const FPS = { idle: 0, tick: 1, live: 60 };
 /** Screens far above 60 Hz would multiply the work for no visible gain. */
 const MIN_FRAME_MS = 12;
 
+const registeredLoops = new Set();
+let visibilityWired = false;
+
+function wireVisibilityPause() {
+  if (visibilityWired || typeof document === 'undefined') return;
+  visibilityWired = true;
+  const sync = () => {
+    const hidden = Boolean(document.hidden);
+    document.documentElement?.classList.toggle('is-doc-hidden', hidden);
+    if (hidden) {
+      for (const loop of registeredLoops) loop._pause();
+    } else {
+      for (const loop of registeredLoops) loop.start();
+    }
+  };
+  document.addEventListener('visibilitychange', sync);
+  sync();
+}
+
 /**
  * Animation loop of a view. `draw` returns the frame rate it needs next; `start` draws at once.
+ * Automatically pauses while `document.hidden` and resumes when the window becomes visible again.
  * With reduced motion each `start` draws one frame.
  */
 export function createLoop(draw, isVisible) {
+  wireVisibilityPause();
   const still = prefersReducedMotion();
   let raf = null;
   let timer = null;
@@ -215,7 +255,7 @@ export function createLoop(draw, isVisible) {
   };
   function tick(now) {
     raf = null;
-    if (!isVisible()) return;
+    if (document.hidden || !isVisible()) return;
     if (last && now - last < MIN_FRAME_MS) {
       request();
       return;
@@ -230,20 +270,25 @@ export function createLoop(draw, isVisible) {
     if (wanted >= FPS.live) request();
     else timer = setTimeout(request, 1000 / wanted);
   }
-  return {
+  const handle = {
     start() {
-      if (raf || !isVisible()) return;
+      if (raf || document.hidden || !isVisible()) return;
       if (timer) clearTimeout(timer);
       request();
     },
-    stop() {
+    _pause() {
       if (raf) cancelAnimationFrame(raf);
       if (timer) clearTimeout(timer);
       raf = null;
       timer = null;
       last = 0;
     },
+    stop() {
+      handle._pause();
+    },
   };
+  registeredLoops.add(handle);
+  return handle;
 }
 
 /** Numbers that glide to their new value: boxes, bars and tiles move instead of jumping. */
