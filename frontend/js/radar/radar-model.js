@@ -14,6 +14,13 @@ export function normalizeSnapshot(snap) {
   return { ...snap, sessions, ...(nodes && { nodes }) };
 }
 
+/** The same snapshot with the plan of each agent in its node; an agent without steps keeps its node. */
+export function withPlans(snap, plans) {
+  if (!plans?.length || !snap?.nodes) return snap;
+  const byNode = new Map(plans.filter((p) => p.steps.length).map((p) => [`sess:${p.sessionId}`, p]));
+  return { ...snap, nodes: snap.nodes.map((n) => (byNode.has(n.id) ? { ...n, plan: byNode.get(n.id) } : n)) };
+}
+
 export function normalizeSession(s) {
   return { ...s, sessionId: s.id, phase: s.currentPhase, eventCount: s.totalEvents, lastSeenMs: s.lastActivityMs };
 }

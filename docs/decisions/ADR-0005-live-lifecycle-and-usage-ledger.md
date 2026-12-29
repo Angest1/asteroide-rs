@@ -14,6 +14,7 @@ The Radar watched `~/.gemini/antigravity` but the `agy` CLI writes to `~/.gemini
 4. **Single collector**: a lease row lets one AsteroIDE process collect at a time; the others only read.
 5. **No command output** is parsed, shown or stored (`D-011`).
 - **Background commands**: a Claude command marked with `backgroundTaskId` stays open after its turn (`status = 'background'`) while the shell of that Claude process runs. It ends with its `<task-notification>`, or when the shell is gone.
+- **Processes left behind** (`background.rs`, `D-073`): a finished command that contains `nohup`, `setsid`, `disown`, `Start-Process` or a trailing `&` returns to `background` while a process it left is alive. The link is the shell of the agent when it was seen; otherwise, an orphan process that started during that command. Only names, parents and start times of processes are used.
 
 ## Known limits
 - Codex threads whose rollout was deleted only keep a total that includes cache reads. It is reported apart, never added to the headline.

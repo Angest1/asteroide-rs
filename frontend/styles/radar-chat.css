@@ -1,0 +1,190 @@
+/* Full chat: turns of an agent, head of a conversation, pin, rail and the order of the list.
+   The look of the messages and of their steps comes from `components.css`. */
+
+/* ---------- Conversations ---------- */
+.feed-side-head { display: flex; align-items: center; gap: 4px; padding: var(--space-2) var(--space-2) 4px; }
+.feed-side-head .feed-session { flex: 1; min-width: 0; min-height: 44px; }
+.feed-side-list { display: flex; flex: 1; flex-direction: column; gap: 2px; min-height: 0; padding: 0 var(--space-2) var(--space-2); overflow-y: auto; }
+.feed-side-group { margin: var(--space-3) 10px 4px; overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
+
+/* Colour means that the agent is working now. The rest rest in grey. */
+.feed-session .mascot { flex-shrink: 0; transition: filter var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out); }
+.feed-session .mascot.is-mini, .chat-head .mascot.is-mini { --mini: 0.6; margin-block: -13px -9px; }
+.feed-session-text .model-chip { align-self: flex-start; max-width: 100%; }
+.feed-session.is-idle .mascot { opacity: 0.8; filter: grayscale(1) brightness(1.15); }
+.feed-session.is-idle:is(:hover, .selected) .mascot { opacity: 1; }
+html[data-theme="light"] .feed-session.is-idle .mascot { opacity: 1; filter: grayscale(1) brightness(0.8); }
+.feed-session:not(.is-idle) small { color: var(--text-soft); }
+
+.feed-order-btn {
+  position: relative;
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+.feed-order-btn:hover, .feed-order-btn[aria-expanded="true"] { background: var(--surface-hover); color: var(--text); }
+.feed-order-btn.is-changed { color: var(--accent-strong); }
+.feed-order-btn.is-changed::after { content: ''; position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+
+.feed-side { position: relative; }
+.feed-order-menu {
+  position: absolute;
+  top: 56px;
+  right: var(--space-2);
+  left: var(--space-2);
+  z-index: 6;
+  max-height: calc(100% - 64px);
+  padding: var(--space-2);
+  overflow-y: auto;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+}
+.feed-order-menu.hidden { display: none; }
+.feed-order-group + .feed-order-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.feed-order-label { display: block; padding: 4px 10px; color: var(--muted); font-size: 12px; }
+.feed-order-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.feed-order-item:hover { background: var(--surface-hover); color: var(--text); }
+.feed-order-item .ui-icon { width: 14px; height: 14px; flex-shrink: 0; visibility: hidden; color: var(--accent-strong); }
+.feed-order-item[aria-checked="true"] { color: var(--text); }
+.feed-order-item[aria-checked="true"] .ui-icon { visibility: visible; }
+.feed-order-reset { width: 100%; min-height: 36px; margin-top: 6px; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: 13px; cursor: pointer; }
+.feed-order-reset:hover { background: var(--surface-hover); }
+
+/* ---------- Head of one conversation ---------- */
+.chat-head { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: 6px var(--space-4); border-bottom: 1px solid var(--border); background: var(--surface); }
+.chat-head.hidden { display: none; }
+.chat-head .mascot { flex-shrink: 0; }
+.chat-head-text { display: flex; flex: 0 1 auto; flex-direction: column; min-width: 0; }
+.chat-head-text strong { font-size: 14px; }
+.chat-head-text small { font-size: 12px; }
+.chat-tokens { display: inline-flex; flex-shrink: 0; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chat-tokens strong { color: var(--text); }
+.chat-tokens .ui-icon { width: 13px; height: 13px; color: var(--accent-strong); }
+.chat-head-all { flex-shrink: 0; margin-left: auto; }
+
+/* ---------- Turns ---------- */
+.feed-list > .message { min-width: 0; }
+.feed-list > .message + .message.user { margin-top: var(--space-2); }
+.feed-list .message-meta { min-width: 0; max-width: 100%; color: var(--text); }
+.feed-list .message-meta > strong { flex-shrink: 0; font-weight: 600; }
+.feed-list .message-meta .feed-time { color: var(--muted); }
+.feed-list .user-bubble { color: var(--bubble-user-text); }
+.feed-list .agent-bubble { padding-left: 38px; }
+.feed-list .message-footer { min-height: 26px; }
+.feed-list .message.agent .message-footer { margin-top: 4px; }
+.feed-list .live-badge { flex-shrink: 0; color: var(--accent-strong); font-size: 11px; }
+.chat-title {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 2px 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chat-title:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.chat-facts { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-facts:empty { display: none; }
+.is-tree > [data-subagent] { margin-left: var(--space-5); padding-left: var(--space-3); border-left: 2px solid var(--border-light); }
+
+.msg-action { position: relative; }
+.msg-action::after { content: ''; position: absolute; inset: -9px; }
+@media (hover: none) { .message .message-tools { opacity: 1; } }
+
+/* Steps. The original greys are too faint here for small text, so it uses the readable ones. */
+.feed-list .step-group-summary,
+.feed-list .step-thought > summary { min-height: 32px; }
+.feed-list .fold-summary { border-bottom: 0; }
+.feed-list .fold-summary::before { display: none; }
+.feed-list .step-turn-list > .step-thought > summary,
+.feed-list .steps > .step-thought > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+  background: transparent;
+  font: 400 13px/1.5 system-ui, "Segoe UI", sans-serif;
+}
+.feed-list .steps > .step-thought > summary::after { display: none; }
+.feed-list .step-turn-list > .step-thought > .reasoning-content { margin-top: 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.feed-list .step-thought > summary { color: var(--muted); }
+.feed-list .step-thought-summary .step-target { opacity: 0.85; }
+.feed-list .step-thought[open] > summary > .step-chevron { transform: rotate(90deg); }
+.feed-list .step-action-summary { min-height: 40px; padding-block: 5px; }
+.feed-list .step-group-list > .step-thought > summary { min-height: 40px; padding-block: 5px; color: var(--muted); }
+.feed-list .step-chevron, .feed-list .step-detail-label, .feed-list .step-file-path { color: var(--muted); }
+.feed-list .step-action-summary > .step-chevron { margin-left: auto; }
+.feed-list .step-state + .step-chevron { margin-left: 0; }
+.feed-list .step-action-summary .step-state { margin-left: auto; }
+.step-state { flex-shrink: 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.step-state.tone-exec { color: var(--warning); }
+.step-failed { flex-shrink: 0; color: var(--diff-del); font-size: 12px; }
+.feed-list .step-action.is-failed .step-verb { color: var(--diff-del); }
+.feed-list .reasoning-content { font: 13px/1.6 system-ui, "Segoe UI", sans-serif; white-space: normal; overflow-wrap: anywhere; }
+.feed-list .step-detail-row { font-size: 12px; }
+.feed-list .step-detail-code { font-size: 12px; }
+.step-file-toolbar .step-file-path { flex: 1; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+.step-file-note { margin: 0; padding: 8px 12px; color: var(--muted); font-size: 12px; }
+.feed-list .step-file-empty { margin: 0; color: var(--muted); }
+.step-open-diff { flex-shrink: 0; min-height: 30px; }
+.step-earlier { display: block; width: 100%; min-height: 34px; padding: 0 14px; border: 0; background: transparent; color: var(--accent-strong); font-size: 12px; text-align: left; cursor: pointer; }
+.step-earlier:hover { background: var(--surface-raised); }
+.step-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-elapsed { flex-shrink: 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* ---------- Commands in the background ---------- */
+.chat-background { margin-top: var(--space-3); padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-soft); }
+.chat-background-title { margin: 0 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.chat-background-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.chat-background-item { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--text-soft); font-size: 13px; }
+.chat-background-item .chat-elapsed { margin-left: auto; }
+
+/* ---------- Pin and rail ---------- */
+.feed-main .chat-pin { min-height: 36px; font-size: 13px; }
+.chat-pin.hidden, .chat-rail.hidden { display: none; }
+.chat-pin-icon .ui-icon { width: 14px; height: 14px; }
+.chat-rail { right: 10px; width: 32px; transform: translateY(-50%); }
+.chat-rail-toggle { display: block; width: 32px; min-height: 44px; padding: 8px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer; }
+.chat-rail .chat-rail-ticks { display: flex; flex-direction: column; align-items: flex-end; gap: clamp(2px, 1vh, 9px); max-height: 50vh; overflow: hidden; }
+.chat-rail .chat-rail-tick { position: static; flex-shrink: 0; margin: 0; background: var(--muted); }
+.chat-rail .chat-rail-tick.active { background: var(--accent); }
+.chat-rail .chat-rail-menu { display: none; width: max-content; max-height: 60vh; margin-right: 0; }
+.chat-rail:is(:hover, .is-open) .chat-rail-menu { display: flex; }
+.chat-rail-item { min-height: 34px; }
+
+@media (max-width: 720px) {
+  .chat-head { flex-wrap: wrap; padding-inline: var(--space-3); }
+  .chat-head-text { flex: 1; }
+  .chat-head-all { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .feed-session .mascot { transition: none; } }

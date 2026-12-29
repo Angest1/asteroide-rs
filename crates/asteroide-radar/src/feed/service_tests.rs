@@ -137,3 +137,58 @@ fn follows_a_file_joins_the_radar_and_filters() {
     feed.shutdown();
     radar.shutdown();
 }
+
+#[test]
+fn what_the_radar_knows_of_background_commands_reaches_the_chat() {
+    let home = tempfile::tempdir().unwrap();
+    let file = home.path().join(".claude/projects/p/s.jsonl");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let call = |id: &str| {
+        format!(
+            r#"{{"type":"tool_use","id":"{id}","name":"Bash","input":{{"command":"nohup a &"}}}}"#
+        )
+    };
+    let answer = |id: &str, text: &str| {
+        line(
+            &format!("r{id}"),
+            &format!(r#"{{"type":"tool_result","tool_use_id":"{id}","content":"{text}"}}"#),
+        )
+        .replace("assistant", "user")
+    };
+    std::fs::write(
+        &file,
+        line("a", &call("left"))
+            + &answer("left", "ok")
+            + &line("b", &call("stopped"))
+            + &answer("stopped", "x").replace(
+                r#""message""#,
+                r#""toolUseResult":{"backgroundTaskId":"b"},"message""#,
+            ),
+    )
+    .unwrap();
+    let (feed, radar) = service(home.path());
+    // The Radar looked at the processes before anybody opened the chat.
+    let text = std::fs::read_to_string(&file).unwrap();
+    for l in text.lines() {
+        let events = crate::parsers::parse_claude_line(l, "s", "", 0);
+        radar.db().record_events(&events).unwrap();
+    }
+    let at = now_ms();
+    let state = |call: &str, status: &str| {
+        crate::background::call_state("claude:s", call.into(), status, at)
+    };
+    radar
+        .db()
+        .record_events(&[state("left", "background"), state("stopped", "ended")])
+        .unwrap();
+    let status = |s: &FeedSnapshot, call: &str| {
+        s.events.iter().find_map(|e| {
+            let tool = e.metadata.as_ref()?.tool.as_ref()?;
+            (tool.call_id.as_deref() == Some(call)).then(|| tool.status.clone())
+        })
+    };
+    wait_for(&feed, |s| {
+        status(s, "left").as_deref() == Some("background")
+            && status(s, "stopped").as_deref() == Some("ended")
+    });
+}

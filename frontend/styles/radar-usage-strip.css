@@ -1,0 +1,71 @@
+/* Usage of the providers over the canvas, beside the tabs of the left panel and as tall as them (`D-075`). */
+.usage-strip {
+  position: absolute;
+  top: var(--space-2);
+  left: max(var(--radar-panel-inset, 0px), var(--space-3));
+  right: max(var(--radar-right-inset, 0px), var(--space-3));
+  z-index: 9;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(8px);
+  animation: radar-panel-fade var(--dur-3) var(--ease-out);
+}
+.usage-strip.hidden { display: none; }
+.radar-stage:has(.radar-collision-banner:not(.hidden)) .usage-strip { top: 76px; }
+
+/* Each provider says how much it shows by its own width, so all of them show the same. */
+.usage-strip-cell {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: calc(var(--radius-md) - 4px);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-2, 160ms) var(--ease-out);
+}
+.usage-strip-cell:hover { background: var(--surface-hover); }
+.usage-strip-cell .brand-logo { flex-shrink: 0; width: 18px; height: 18px; }
+.usage-strip-lines { display: grid; flex: 1; gap: 2px; min-width: 0; }
+
+.usage-strip-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 15px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.usage-strip-line .status-bar { flex: 1; min-width: 0; height: 6px; }
+.usage-strip-line .status-bar-mark { top: -2px; bottom: -2px; }
+.usage-strip-line strong { min-width: 40px; font-size: 11px; font-weight: 650; text-align: right; }
+.usage-strip-line.tone-warn strong { color: var(--warning); }
+.usage-strip-line.tone-full strong { color: var(--danger-text); }
+.usage-strip-tag,
+.usage-strip-reset { display: none; flex-shrink: 0; color: var(--muted); font-size: 11px; }
+.usage-strip-tag { width: 24px; }
+/* Room for the longest one, `1h 59m`: the bars and the figures of every provider end at the same place. */
+.usage-strip-reset { align-items: center; gap: 3px; width: 58px; }
+.usage-strip-reset .ui-icon { flex-shrink: 0; width: 10px; height: 10px; }
+
+@container (min-width: 132px) { .usage-strip-tag { display: block; } }
+@container (min-width: 220px) { .usage-strip-reset { display: inline-flex; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .usage-strip { animation: none; }
+  .usage-strip-cell { transition: none; }
+}

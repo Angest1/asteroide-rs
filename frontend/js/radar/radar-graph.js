@@ -14,12 +14,14 @@ import {
   SmoothCamera,
   ActivityPulse,
   canvasSize,
+  changedInset,
   drawBeat,
   edgeColor,
   evalBezier,
   fitCanvas,
   fitMiddle,
   fitText,
+  freeArea,
   hexToRgba,
   phaseColor,
   readRadarPalette,
@@ -74,6 +76,8 @@ const WS_W = 200;
 const WS_H = 58;
 const SESSION_W = 292;
 const SESSION_H = 92;
+/** Room that the plan of an agent adds under what it does now: its step and its bar. */
+const PLAN_H = 36;
 const LEAF_W = 284;
 const LEAF_ICON_X = 24;
 /** Same shape as the stored picture, so nothing looks squeezed. */
@@ -81,11 +85,27 @@ const THUMB_W = 54;
 const THUMB_X = 7;
 const LEAF_H = 48;
 /** Size and corner of the card of a node. What is drawn around a card asks here, so it always fits it. */
-export function cardBox(kind) {
+export function cardBox({ kind, plan }) {
   if (kind === 'workspace' || kind === 'worktree') return { w: WS_W, h: WS_H, r: 12 };
-  if (kind === 'session' || kind === 'subagent') return { w: SESSION_W, h: SESSION_H, r: 14 };
+  if (kind === 'session' || kind === 'subagent') return { w: SESSION_W, h: SESSION_H + (plan ? PLAN_H : 0), r: 14 };
   return { w: LEAF_W, h: LEAF_H, r: 11 };
 }
+/** How much higher the titles of the columns go to clear a card taller than the usual one. */
+const headerLift = (node) => Math.max(0, (cardBox(node).h - SESSION_H) / 2);
+
+/** Step to show for a plan: the one in progress, else the next one; none when all are done. */
+export function planStep(plan) {
+  return plan.steps.find((s) => s.state === 'in_progress') || plan.steps.find((s) => s.state === 'pending') || null;
+}
+
+/** Pieces of the bar of a plan inside `width`: one per step, closer together when there are many. */
+export function planPieces(plan, width) {
+  const n = plan.steps.length;
+  const gap = n > 20 ? 1 : 3;
+  const w = (width - gap * (n - 1)) / n;
+  return plan.steps.map((s, i) => ({ x: i * (w + gap), w, state: s.state }));
+}
+
 /** Box of a video or a sound, which have no picture. */
 const MEDIA_BOX = 34;
 const MEDIA_BOX_X = 8;
@@ -273,19 +293,20 @@ export class RadarGraphCanvas {
   }
 
   zoomBy(factor) {
-    const rect = canvasSize(this.canvas);
-    this.zoomAround(rect.width / 2, rect.height / 2, factor);
+    const free = freeArea(canvasSize(this.canvas), this.inset);
+    this.zoomAround(free.cx, free.cy, factor);
   }
 
   /** Rectangle that holds every card, with its real size and the column headers. */
   boundsOf(targets) {
     const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
     for (const { x, y, data } of targets.values()) {
-      const isSess = data.kind === 'session' || data.kind === 'subagent';
-      const [w, h] = data.kind === 'workspace' || data.kind === 'worktree' ? [WS_W, WS_H] : isSess ? [SESSION_W + 16, SESSION_H + 16] : [LEAF_W, LEAF_H];
+      const margin = data.kind === 'session' || data.kind === 'subagent' ? 16 : 0;
+      const card = cardBox(data);
+      const [w, h] = [card.w + margin, card.h + margin];
       box.minX = Math.min(box.minX, x - w / 2);
       box.maxX = Math.max(box.maxX, x + w / 2);
-      box.minY = Math.min(box.minY, y - Math.max(h / 2, 78));
+      box.minY = Math.min(box.minY, y - Math.max(h / 2, 78 + headerLift(data)));
       box.maxY = Math.max(box.maxY, y + h / 2);
     }
     return box;
@@ -300,12 +321,13 @@ export class RadarGraphCanvas {
     const right = this.inset.right || 0;
     const bottom = this.inset.bottom || 0;
     const width = Math.max(80, rect.width - this.padSide - left - right);
-    const height = Math.max(60, rect.height - this.padTop - this.padBottom - bottom);
+    const top = this.inset.top ? Math.max(this.padTop, this.inset.top + 24) : this.padTop;
+    const height = Math.max(60, rect.height - top - this.padBottom - bottom);
     const zoom = Math.min(1.12, width / (box.maxX - box.minX), height / (box.maxY - box.minY));
     return {
       zoom,
       x: left + (rect.width - left - right) / 2 - ((box.minX + box.maxX) / 2) * zoom,
-      y: this.padTop + height / 2 - ((box.minY + box.maxY) / 2) * zoom,
+      y: top + height / 2 - ((box.minY + box.maxY) / 2) * zoom,
     };
   }
 
@@ -327,14 +349,11 @@ export class RadarGraphCanvas {
   focusNode(nodeId) {
     const item = this.pool.get(nodeId);
     if (!item) return;
-    const rect = canvasSize(this.canvas);
+    const free = freeArea(canvasSize(this.canvas), this.inset);
     this.selectedId = nodeId;
     this.frame.set('focus');
     const z = Math.max(this.cam.tzoom, 1.0);
-    const left = this.inset.left || 0;
-    const right = this.inset.right || 0;
-    const bottom = this.inset.bottom || 0;
-    this.cam.setTarget(left + (rect.width - left - right) / 2 - item.tx * z, (rect.height - bottom) / 2 - item.ty * z, z);
+    this.cam.setTarget(free.cx - item.tx * z, free.cy - item.ty * z, z);
     this.loop.start();
   }
 
@@ -401,8 +420,8 @@ export class RadarGraphCanvas {
   }
 
   setInset(inset) {
-    const next = { left: inset.left || 0, right: inset.right || 0, bottom: inset.bottom || 0 };
-    if (next.left === this.inset.left && next.right === this.inset.right && next.bottom === this.inset.bottom) return;
+    const next = changedInset(this.inset, inset);
+    if (!next) return;
     this.inset = next;
     this.relayout();
   }
@@ -427,7 +446,8 @@ export class RadarGraphCanvas {
       Math.round(this.inset.left || 0),
       Math.round(this.inset.right || 0),
       Math.round(this.inset.bottom || 0),
-      this.nodes.map((n) => `${n.id}:${n.kind}:${n.workspacePath || ''}`).join(','),
+      Math.round(this.inset.top || 0),
+      this.nodes.map((n) => `${n.id}:${n.kind}:${n.workspacePath || ''}:${n.plan ? 1 : 0}`).join(','),
       this.edges.map((e) => `${e.source}>${e.target}:${e.kind}`).join(','),
     ].join('|');
     if (topoKey === this.layoutCacheKey && this.targets.size === this.nodes.length) {
@@ -523,7 +543,7 @@ export class RadarGraphCanvas {
 
     const rowHeight = (sess) => {
       const count = Math.max(1, leavesBySess.get(sess.id)?.length || 0);
-      return Math.max(SESSION_H + 16, Math.min(count, rows) * LEAF_STEP);
+      return Math.max(cardBox(sess).h + 16, Math.min(count, rows) * LEAF_STEP);
     };
     const total = sessions.reduce((sum, sess) => sum + rowHeight(sess) + ROW_GAP, workspaces.length * LEAF_STEP);
 
@@ -597,13 +617,8 @@ export class RadarGraphCanvas {
       const item = items[i];
       if (item.exiting || item.opacity < 0.2) continue;
       const n = item.data;
-      if (n.kind === 'workspace' || n.kind === 'worktree') {
-        if (Math.abs(x - item.x) <= WS_W / 2 && Math.abs(y - item.y) <= WS_H / 2) return n;
-      } else if (n.kind === 'session' || n.kind === 'subagent') {
-        if (Math.abs(x - item.x) <= SESSION_W / 2 && Math.abs(y - item.y) <= SESSION_H / 2) return n;
-      } else if (Math.abs(x - item.x) <= LEAF_W / 2 && Math.abs(y - item.y) <= LEAF_H / 2) {
-        return n;
-      }
+      const { w, h } = cardBox(n);
+      if (Math.abs(x - item.x) <= w / 2 && Math.abs(y - item.y) <= h / 2) return n;
     }
     return null;
   }
@@ -712,7 +727,7 @@ export class RadarGraphCanvas {
     if (this.pool.size > 0) {
       let topY = Infinity;
       for (const item of this.pool.values()) {
-        if (!item.exiting) topY = Math.min(topY, item.y);
+        if (!item.exiting) topY = Math.min(topY, item.y - headerLift(item.data));
       }
       if (Number.isFinite(topY)) {
         const hdrY = topY - 66;
@@ -917,7 +932,7 @@ export class RadarGraphCanvas {
       if (item.opacity <= 0.02) continue;
       const node = item.data;
       const dim = connected && !connected.has(node.id) ? 0.3 : 1;
-      const { w, h, r } = cardBox(node.kind);
+      const { w, h, r } = cardBox(node);
       const x = -w / 2;
       // Same place and size as its card, also while it grows into view.
       ctx.save();
@@ -986,8 +1001,7 @@ export class RadarGraphCanvas {
     const sess = this.sessions.get(node.id);
     const meta = providerMeta(node.provider);
     const pCol = phaseColor(node.phase, pal);
-    const w = SESSION_W;
-    const h = SESSION_H;
+    const { w, h } = cardBox(node);
     const x = -w / 2;
     const y = -h / 2;
 
@@ -1073,6 +1087,36 @@ export class RadarGraphCanvas {
       ctx.fillStyle = pal.muted;
       ctx.font = `500 11px ${MONO_FONT}`;
       ctx.fillText(fitText(ctx, text, w - 50), x + 36, y + 79);
+    }
+    if (node.plan) this.drawPlan(ctx, node, pal, x, y + SESSION_H);
+  }
+
+  /** The step the agent is in and the bar of its plan, one piece per step, like in the Agents tab. */
+  drawPlan(ctx, node, pal, x, y) {
+    const { plan } = node;
+    const total = plan.steps.length;
+    const step = planStep(plan);
+    // In the green of Codex a running step would look finished.
+    const now = node.provider === 'codex' ? pal.accent : providerMeta(node.provider).color;
+    const running = step?.state === 'in_progress';
+    const [icon, tone] = !step ? ['check-circle', pal.write] : running ? ['checklist', now] : ['checklist', pal.muted];
+    drawIcon(ctx, icon, x + 23, y + 3, 13, tone);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = running ? pal.text : pal.muted;
+    ctx.font = `600 11px ${UI_FONT}`;
+    const words = !step ? t('agents.progress', { done: plan.done, total }) : running ? step.text : `${t('agents.step.pending')} ${step.text}`;
+    ctx.fillText(fitText(ctx, words, SESSION_W - 50), x + 36, y + 7);
+
+    ctx.font = `600 10.5px ${UI_FONT}`;
+    ctx.fillStyle = pal.muted;
+    const count = `${plan.done}/${total}`;
+    const countW = ctx.measureText(count).width;
+    ctx.fillText(count, x + SESSION_W - 12 - countW, y + 25);
+    const colors = { completed: pal.write, in_progress: now };
+    for (const piece of planPieces(plan, SESSION_W - 34 - countW)) {
+      roundRectPath(ctx, x + 14 + piece.x, y + 18, piece.w, 6, Math.min(3, piece.w / 2));
+      ctx.fillStyle = colors[piece.state] || hexToRgba(pal.text, 0.16);
+      ctx.fill();
     }
   }
 

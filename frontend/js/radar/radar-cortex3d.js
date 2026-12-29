@@ -14,9 +14,11 @@ import {
   FPS,
   createLoop,
   canvasSize,
+  changedInset,
   dampFactor,
   fitCanvas,
   fitText,
+  freeArea,
   edgeColor,
   hexToRgba,
   phaseColor,
@@ -51,6 +53,9 @@ export class RadarCortex3DCanvas {
     this.targetPitch = 0.22;
     this.zoom = 1;
     this.frame = new AutoFrame(canvas);
+    // Room taken by the floating panels, and how far it moves the centre of the orbit.
+    this.inset = { left: 0, right: 0, bottom: 0 };
+    this.shift = { x: 0, y: 0 };
     this.targetZoom = 1;
     this.autoOrbit = true;
 
@@ -149,6 +154,19 @@ export class RadarCortex3DCanvas {
     this.draw(performance.now());
   }
 
+  setInset(inset) {
+    const next = changedInset(this.inset, inset);
+    if (!next) return;
+    this.inset = next;
+    if (!this.visible) this.shift = this.shiftTarget();
+    if (this.frame.on) this.frameZoom();
+    if (this.visible) this.loop.start();
+  }
+
+  shiftTarget() {
+    return { x: (this.inset.left - this.inset.right) / 2, y: ((this.inset.top || 0) - this.inset.bottom) / 2 };
+  }
+
   setVisible(isVisible) {
     this.visible = isVisible;
     if (isVisible) {
@@ -166,6 +184,9 @@ export class RadarCortex3DCanvas {
     this.yaw += (this.targetYaw - this.yaw) * k;
     this.pitch += (this.targetPitch - this.pitch) * k;
     this.zoom += (this.targetZoom - this.zoom) * k;
+    const shift = this.shiftTarget();
+    this.shift.x += (shift.x - this.shift.x) * k;
+    this.shift.y += (shift.y - this.shift.y) * k;
     this.pool.step(dt, this.reducedMotion);
     this.draw(now);
     return FPS.live;
@@ -196,8 +217,9 @@ export class RadarCortex3DCanvas {
       tall = Math.max(tall, Math.abs(item.ty) * Math.cos(0.22) + flat * Math.sin(0.22));
     }
     const fov = Math.min(rect.width, rect.height) * 1.15;
+    const free = freeArea(rect, this.inset);
     const span = (r) => (fov * r) / Math.sqrt(860 * 860 - Math.min(r, 700) ** 2);
-    this.targetZoom = Math.max(0.05, Math.min(1.4, (rect.width / 2 - 70) / span(around), (rect.height / 2 - 64) / span(tall)));
+    this.targetZoom = Math.max(0.05, Math.min(1.4, (free.width / 2 - Math.min(70, free.width * 0.16)) / span(around), (free.height / 2 - 64) / span(tall)));
   }
 
   zoomBy(factor) {
@@ -299,8 +321,8 @@ export class RadarCortex3DCanvas {
 
     ctx.clearRect(0, 0, rect.width, rect.height);
 
-    const cx = rect.width / 2;
-    const cy = rect.height / 2 + 8;
+    const cx = rect.width / 2 + this.shift.x;
+    const cy = rect.height / 2 + 8 + this.shift.y;
     const fov = Math.min(rect.width, rect.height) * 1.15 * this.zoom;
     const camDist = 860;
 
@@ -501,13 +523,13 @@ export class RadarCortex3DCanvas {
     }
     ctx.restore();
 
-    // Minimalist 3D interaction hint in top-left corner
+    // Interaction hint in the top-left corner of the free room
     ctx.save();
     ctx.fillStyle = pal.muted;
     ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
     ctx.textAlign = 'left';
     ctx.globalAlpha = 0.72;
-    ctx.fillText(tr('views.dragHint'), 14, 22);
+    ctx.fillText(tr('views.dragHint'), this.inset.left + 14, (this.inset.top || 0) + 22);
     ctx.restore();
   }
 

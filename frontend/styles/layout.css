@@ -71,6 +71,13 @@
   overflow: hidden;
 }
 .code-sidebar .hidden { display: none; }
+.code-sidebar .sidebar-tree-head { padding-inline: 12px 6px; }
+/* A button at the foot of the panel, not a bar stuck to its edges. */
+.code-sidebar .workspace-switcher {
+  flex-shrink: 0;
+  width: auto;
+  margin: 8px 10px 10px;
+}
 
 /* Quick-switch list of active/working projects inside the Explorer sidebar */
 .sidebar-projects {

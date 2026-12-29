@@ -289,7 +289,7 @@
 /* Lists end above the canvas buttons, and the legend leaves the bottom left to those buttons. */
 @media (min-width: 721px) {
   .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"]):not([data-view="code"])
-    .radar-view-panel { bottom: 68px; height: auto; padding-block: var(--space-2); }
+    .radar-view-panel { bottom: 54px; height: auto; padding-block: var(--space-2); }
   .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"]):not([data-view="code"])
     .radar-collision-banner:not(.hidden) ~ .radar-view-panel { padding-top: 76px; }
   .radar-legend {

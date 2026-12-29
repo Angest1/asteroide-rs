@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+use crate::background::{call_state, Agent, BackgroundJobs};
 use crate::parsers::{claude_open_background, clean_title, now_ms};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,11 +163,16 @@ struct ClaudeProcess {
 }
 
 /// Claude Code publishes `<pid>.json` for each running session. The `.key` files are never opened.
-fn read_claude_processes(dir: &Path, procs: &HashMap<u32, ProcessInfo>) -> Vec<ClaudeProcess> {
+/// `known`: a file caught half written keeps its last good reading.
+fn read_claude_processes(
+    dir: &Path,
+    procs: &HashMap<u32, ProcessInfo>,
+    known: &mut HashMap<u32, ClaudeProcess>,
+) -> Vec<ClaudeProcess> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
-    entries
+    let found: Vec<ClaudeProcess> = entries
         .flatten()
         .filter_map(|e| {
             let path = e.path();
@@ -175,7 +181,15 @@ fn read_claude_processes(dir: &Path, procs: &HashMap<u32, ProcessInfo>) -> Vec<C
             }
             let pid: u32 = path.file_stem()?.to_str()?.parse().ok()?;
             let proc_info = procs.get(&pid)?;
-            let val: Value = serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
+            let val: Option<Value> = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok());
+            let Some(val) = val else {
+                return known
+                    .get(&pid)
+                    .filter(|c| proc_info.started_ms <= c.started_ms + 5_000)
+                    .cloned();
+            };
             let started_ms = val.get("startedAt").and_then(Value::as_i64)?;
             // The file outlives a crash, and Windows reuses pids.
             if proc_info.started_ms > started_ms + 5_000 {
@@ -196,7 +210,9 @@ fn read_claude_processes(dir: &Path, procs: &HashMap<u32, ProcessInfo>) -> Vec<C
                 busy: text("status").is_some_and(|s| s != "idle"),
             })
         })
-        .collect()
+        .collect();
+    *known = found.iter().map(|c| (c.pid, c.clone())).collect();
+    found
 }
 
 /// Copilot keeps `inuse.<pid>.lock` inside the folder of each open session.
@@ -235,6 +251,8 @@ pub struct LiveProcesses {
     pub busy: HashSet<String>,
     /// Sessions with a background command whose shell is still running.
     pub background: HashSet<String>,
+    /// Calls whose state was only known by looking at the processes.
+    pub changes: Vec<TelemetryEvent>,
     /// False until the first look at the process list.
     pub ready: bool,
 }
@@ -249,6 +267,9 @@ pub struct ProcessTracker {
     recovered: HashSet<u32>,
     /// Finished CLIs whose launcher was already looked up.
     linked: HashSet<String>,
+    /// Last good reading of each running session: its file is rewritten all the time.
+    claude: HashMap<u32, ClaudeProcess>,
+    jobs: BackgroundJobs,
 }
 
 impl ProcessTracker {
@@ -260,6 +281,8 @@ impl ProcessTracker {
             bound: HashMap::new(),
             recovered: HashSet::new(),
             linked: HashSet::new(),
+            claude: HashMap::new(),
+            jobs: BackgroundJobs::default(),
         }
     }
 
@@ -348,7 +371,7 @@ impl ProcessTracker {
         };
         let mut agents: HashMap<u32, String> = HashMap::new();
 
-        let claude = read_claude_processes(&self.claude_sessions, procs);
+        let claude = read_claude_processes(&self.claude_sessions, procs, &mut self.claude);
         for c in &claude {
             agents.insert(c.pid, c.session.clone());
             live.by_session.insert(c.session.clone(), c.pid);
@@ -368,7 +391,19 @@ impl ProcessTracker {
         } else {
             HashSet::new()
         };
-        check_background(db, collector, &claude, procs, now, &recovered, &mut live);
+        let owners: Vec<Agent> = claude
+            .iter()
+            .map(|c| Agent {
+                pid: c.pid,
+                session: &c.session,
+            })
+            .collect();
+        let found = self.jobs.check(db, &owners, procs, now, &recovered);
+        live.background = found.sessions;
+        if collector && !found.changes.is_empty() {
+            let _ = db.record_events(&found.changes);
+            live.changes = found.changes;
+        }
 
         // One-shot CLIs, oldest first so that a nested one finds its parent already known.
         let mut clis: Vec<(&ProcessInfo, DelegatedCli)> = procs
@@ -532,7 +567,19 @@ impl ProcessTracker {
                 let Some(text) = read_tail(&path, TRACE_TAIL) else {
                     continue;
                 };
-                let open = claude_open_background(&text);
+                let closed: HashSet<String> = db
+                    .query_events(&RadarHistoryQuery {
+                        session_id: Some(session.clone()),
+                        limit: 5000,
+                        ..Default::default()
+                    })
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|ev| ev.status.as_deref() == Some("ended"))
+                    .filter_map(|ev| ev.call_id)
+                    .collect();
+                let mut open = claude_open_background(&text);
+                open.retain(|call| !closed.contains(call));
                 found.extend(open.iter().cloned());
                 let events: Vec<TelemetryEvent> = open
                     .into_iter()
@@ -570,8 +617,6 @@ impl ProcessTracker {
 }
 
 const TRACE_TAIL: u64 = 8 * 1024 * 1024;
-/// Distance allowed between a call in the trace and the start of its shell.
-const SHELL_START_MS: i64 = 30_000;
 
 /// Subagents of a session written since its process started, with the name the radar gives them.
 fn subagent_traces(dir: &Path, session: &str, since_ms: i64) -> Vec<(String, PathBuf)> {
@@ -599,68 +644,6 @@ fn read_tail(path: &Path, max: u64) -> Option<String> {
     let mut bytes = Vec::new();
     file.take(max).read_to_end(&mut bytes).ok()?;
     Some(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-fn call_state(session: &str, call: String, status: &str, ts: i64) -> TelemetryEvent {
-    let mut ev = TelemetryEvent::new(
-        session,
-        ProviderKind::Claude,
-        "",
-        ts,
-        AgentPhase::Idle,
-        TelemetryEventKind::ToolCompleted,
-    );
-    ev.call_id = Some(call);
-    ev.status = Some(status.into());
-    ev
-}
-
-/// Confirm each background command with its shell, and close those whose shell is gone.
-fn check_background(
-    db: &RadarDb,
-    collector: bool,
-    claude: &[ClaudeProcess],
-    procs: &HashMap<u32, ProcessInfo>,
-    now: i64,
-    recovered: &HashSet<String>,
-    live: &mut LiveProcesses,
-) {
-    let open = db.running_events(now - 86_400_000).unwrap_or_default();
-    for ev in open.iter().filter(|e| e.is_background()) {
-        // A subagent shares the process of the session that owns it.
-        let owner = claude.iter().find(|c| {
-            ev.session_id == c.session || ev.session_id.starts_with(&format!("{}:", c.session))
-        });
-        let running = owner.is_some_and(|c| {
-            now - ev.timestamp_ms < SHELL_START_MS
-                || procs.values().any(|p| {
-                    p.parent == Some(c.pid)
-                        && is_shell(&p.name)
-                        && (p.started_ms - ev.timestamp_ms).abs() <= SHELL_START_MS
-                })
-        });
-        if running {
-            live.background.insert(ev.session_id.clone());
-        } else if collector {
-            if let Some(call) = ev.call_id.clone() {
-                // One found when the radar starts ended at an unknown moment, not now.
-                let ended = if recovered.contains(&call) {
-                    ev.timestamp_ms
-                } else {
-                    now
-                };
-                let _ = db.record_events(&[call_state(&ev.session_id, call, "ended", ended)]);
-            }
-        }
-    }
-}
-
-fn is_shell(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    matches!(
-        name.strip_suffix(".exe").unwrap_or(&name),
-        "bash" | "sh" | "zsh" | "fish" | "pwsh" | "powershell" | "cmd"
-    )
 }
 
 /// The shell that launched a detached CLI may be gone: look for the command that started it.

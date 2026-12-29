@@ -19,6 +19,7 @@ import { bindStrips, moveStrips } from './image-strip.js';
 import { bindChartHover, limitNodes } from './limits-card.js';
 import { limitTone, pctText, tightest, windowName } from './limits-model.js';
 import { animateModeChange } from './usage-motion.js';
+import { UsageStrip } from './usage-strip.js';
 import { roadmapNodes } from './project-cards.js';
 import { SourcesPane } from './sources-pane.js';
 
@@ -32,7 +33,8 @@ const MODE_KEY = 'asteroide.usageView';
 const CLOSED_KEY = 'asteroide.agentsClosed';
 
 export class StatusView {
-  /** `opts`: `openTab()` (`agents`, `usage` or empty), `isHudVisible()`, `getSnapshot()`, `onFocusNode`, `onOpenFile`, `onOpenTab`, `onSource`, `onSettings`. */
+  /** `opts`: `openTab()` (`agents`, `usage` or empty), `isHudVisible()`, `getSnapshot()`, `onFocusNode`, `onOpenFile`, `onOpenTab`, `onSource`, `onSettings`,
+   * `wantsStrip()` (the view has the usage card over it), `onStripSize(bottom)`, `wantsPlans()` (another view shows the plans) and `onPlans(plans)`, called when they change. */
   constructor(host, opts) {
     this.host = host;
     this.opts = opts;
@@ -44,6 +46,11 @@ export class StatusView {
     this.busy = false;
     this.asked = {};
     this.chip = $('#kpi-limit');
+    const strip = $('#radar-usage-strip');
+    this.strip = strip && new UsageStrip(strip, {
+      onSelect: (provider) => { this.selected = provider; opts.onOpenTab(); },
+      onSize: opts.onStripSize,
+    });
     if (this.chip) this.chip.onclick = () => opts.onOpenTab();
     this.sources = new SourcesPane({
       read: () => ({ sources: opts.getSnapshot()?.sources || [], limits: this.data.limits, busy: this.busy }),
@@ -65,12 +72,22 @@ export class StatusView {
   tick() {
     if (document.hidden) return;
     const tab = this.opts.openTab();
-    if (tab === 'usage' || this.opts.isHudVisible()) this.load('limits', LIMITS_MS, () => api('/api/limits'));
+    if (tab === 'usage' || this.opts.isHudVisible() || this.opts.wantsStrip()) this.load('limits', LIMITS_MS, () => api('/api/limits'));
     if (tab === 'usage') this.load('history', HISTORY_MS, () => api(`/api/limits/history?days=${this.data.days}`));
+    if (tab === 'agents' || this.opts.wantsPlans()) this.load('plans', AGENTS_MS, () => this.askPlans());
     if (tab !== 'agents') return;
-    this.load('plans', AGENTS_MS, async () => (await api('/api/status/agents')).plans);
     this.load('roadmap', PROJECT_MS, () => api('/api/status/roadmap'));
     this.load('gallery', IMAGES_MS, () => api('/api/status/gallery'));
+  }
+
+  async askPlans() {
+    const { plans } = await api('/api/status/agents');
+    const key = JSON.stringify(plans.map((p) => [p.sessionId, p.steps]));
+    if (key !== this.plansKey) {
+      this.plansKey = key;
+      this.opts.onPlans(plans);
+    }
+    return plans;
   }
 
   /** Ask for one part when it is due; two questions for the same part never overlap. */
@@ -89,7 +106,10 @@ export class StatusView {
     } finally {
       mine.running = false;
     }
-    if (part === 'limits') this.renderChip();
+    if (part === 'limits') {
+      this.renderChip();
+      this.renderStrip();
+    }
     this.render();
   }
 
@@ -144,6 +164,12 @@ export class StatusView {
       badge.parentElement.title = count ? tPlural('agents.waiting', count) : '';
     }
     this.sources.render();
+    this.renderStrip();
+  }
+
+  /** The card over the canvas, unless the tab beside it already says the same. */
+  renderStrip() {
+    this.strip?.render(this.data.limits, this.opts.wantsStrip() && this.opts.openTab() !== 'usage');
   }
 
   /** The tightest limit, always at hand in the KPI strip. */

@@ -359,12 +359,6 @@
   gap: 6px;
 }
 
-.feed-tree-branch {
-  margin-left: 18px;
-  padding-left: 12px;
-  border-left: 2px solid var(--border);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .telemetry-dialog[open],
   .feed-mcp-fill,

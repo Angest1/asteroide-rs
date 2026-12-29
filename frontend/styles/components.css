@@ -2885,10 +2885,7 @@ details[open] > .inline-diff-summary .inline-diff-chevron {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   background: var(--bg);
-  box-shadow: var(--shadow-2);
   overflow: hidden;
 }
 .editor-tabs {

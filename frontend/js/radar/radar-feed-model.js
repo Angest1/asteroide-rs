@@ -2,7 +2,6 @@
  * Data of the live chat: what arrives from the server, in order, and how it is grouped on screen.
  * No DOM here.
  */
-export const SHOWN_STEP = 120;
 export const FIRST_LOAD = 400;
 export const MAX_EVENTS = 1000;
 const GAP_MS = 10 * 60_000;
@@ -20,7 +19,8 @@ export class FeedModel {
   load(snapshot) {
     this.ready = snapshot.ready;
     this.sources = snapshot.sources || [];
-    this.sessions = new Map(snapshot.sessions.map((s) => [s.id, s]));
+    // The model comes with the messages, and a snapshot of one conversation has none of the others.
+    this.sessions = new Map(snapshot.sessions.map((s) => [s.id, { model: this.sessions.get(s.id)?.model, ...s }]));
     this.events = [...snapshot.events].sort(before);
     for (const ev of this.events) this.remember(ev);
   }

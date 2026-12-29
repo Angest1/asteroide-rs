@@ -74,12 +74,17 @@ pub fn merge(old: &mut ToolInfo, new: ToolInfo) -> bool {
     *old != before
 }
 
-/// A finished call never goes back to running; a final state only changes if the Radar says so.
+/// A finished call never goes back to running; a final state only changes if the Radar says so. Only
+/// the Radar sees that a command left something working after its answer.
 pub fn close(tool: &mut ToolInfo, status: &str, ended_at_ms: Option<i64>, radar_wins: bool) {
-    let may_change = is_open(&tool.status) || (radar_wins && !is_open(status));
+    let may_change = is_open(&tool.status) || (radar_wins && status != "running");
     if may_change && !(status == "running" && tool.status == "background") {
         tool.status = status.to_string();
-        tool.ended_at_ms = ended_at_ms.or(tool.ended_at_ms);
+        tool.ended_at_ms = if is_open(status) {
+            None
+        } else {
+            ended_at_ms.or(tool.ended_at_ms)
+        };
     }
 }
 
@@ -153,5 +158,20 @@ mod tests {
         assert_eq!(shown.target.as_deref(), Some("a.rs"));
         close(&mut shown, "ok", None, false);
         assert_eq!(shown.status, "error");
+
+        // Only the Radar can see that it left something working.
+        close(&mut shown, "background", None, false);
+        assert_eq!(shown.status, "error");
+        close(&mut shown, "ok", Some(5), true);
+        close(&mut shown, "background", None, true);
+        assert_eq!(
+            (shown.status.as_str(), shown.ended_at_ms),
+            ("background", None)
+        );
+        close(&mut shown, "ended", Some(9), true);
+        assert_eq!(
+            (shown.status.as_str(), shown.ended_at_ms),
+            ("ended", Some(9))
+        );
     }
 }

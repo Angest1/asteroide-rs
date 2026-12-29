@@ -603,6 +603,21 @@ export class AutoFrame {
   }
 }
 
+/** Part of a canvas that the floating panels leave in sight, with its centre. */
+export function freeArea(rect, inset = {}) {
+  const left = inset.left || 0;
+  const width = Math.max(0, rect.width - left - (inset.right || 0));
+  const top = inset.top || 0;
+  const height = Math.max(0, rect.height - top - (inset.bottom || 0));
+  return { left, top, width, height, cx: left + width / 2, cy: top + height / 2 };
+}
+
+/** The inset as whole numbers, or null when it is the one already in use. */
+export function changedInset(now, inset = {}) {
+  const next = { left: inset.left || 0, right: inset.right || 0, bottom: inset.bottom || 0, top: inset.top || 0 };
+  return next.left === now.left && next.right === now.right && next.bottom === now.bottom && next.top === (now.top || 0) ? null : next;
+}
+
 /** Smoothly interpolated 2D camera (pan + zoom). */
 export class SmoothCamera {
   constructor() {

@@ -1,29 +1,44 @@
 /**
  * Live chat view: the conversations of every agent, read-only (`ADR-0006`).
- * It keeps a bounded window of rows and follows the end until the reader scrolls up.
+ * With every agent mixed, or one conversation with its header, its pinned request and its rail.
+ * It keeps a bounded window of turns and follows the end until the reader scrolls up.
  */
 import { api } from '../api.js';
 import { element, icon, safeStorage } from '../dom.js';
-import { applyTranslations, onLocaleChange, t } from '../i18n.js';
-import { eventMatches, FeedModel, FIRST_LOAD, MAX_EVENTS, sessionMatches, SHOWN_STEP, toBlocks } from './radar-feed-model.js';
+import { applyTranslations, onLocaleChange, t, tPlural } from '../i18n.js';
+import { S } from '../state.js';
+import { ChatHead } from './chat/chat-head.js';
+import { ChatNav } from './chat/chat-nav.js';
+import { chatRows } from './chat/chat-rows.js';
+import { ChatSidebar } from './chat/chat-sidebar.js';
+import { isEdit, toRows, toTurns } from './chat/chat-turns.js';
+import { Typing } from './chat/chat-typing.js';
+import { eventMatches, FeedModel, FIRST_LOAD, MAX_EVENTS, sessionMatches } from './radar-feed-model.js';
 import { FeedSource } from './radar-feed-source.js';
 import { FeedRowList } from './radar-feed-list.js';
-import { apiLabel, sessionButton } from './radar-feed-rows.js';
+import { apiLabel } from './radar-feed-rows.js';
+import { elapsed } from './radar-graph.js';
+import { isRunning } from './radar-model.js';
 import { actionIcon } from './radar-icons.js';
 import { morph } from './radar-morph.js';
 
 const AT_END_PX = 48;
 const DRAW_EVERY = 80;
 const API_PROVIDERS = ['deepseek', 'openrouter'];
+const TURNS_STEP = 30;
+/** Phases of an agent that is on screen but has nothing in progress. */
+const RESTING = new Set(['idle', 'waiting_input', 'error']);
 
 export class RadarFeedView {
   /** `onSession(session)` tells which conversation is chosen; `onChange()`, that the counts changed. */
-  constructor(root, { onSession, onChange, onOpenFile }) {
+  constructor(root, { onSession, onChange, onOpenFile, resolveFile }) {
     this.root = root;
     this.onSession = onSession;
     this.onChange = onChange;
     this.onOpenFile = onOpenFile;
+    this.resolveFile = resolveFile;
     this.model = new FeedModel();
+    this.scan();
     this.filters = {
       provider: '',
       workspace: '',
@@ -37,6 +52,14 @@ export class RadarFeedView {
       open: new Set(),
       full: new Map(),
       notes: new Map(),
+      // What the user opened or closed, the diffs read, how much of a new text is written, and rows to make again.
+      folds: new Map(),
+      diffs: new Map(),
+      typed: new Map(),
+      touched: new Map(),
+      mixed: true,
+      phaseOf: (id) => this.radarOf(this.model.sessions.get(id))?.phase,
+      onFold: (key, open, node) => this.fold(key, open, node),
       onPick: (id) => this.pick(id),
       onExpand: (ev, button) => this.expand(ev, button),
       onOpenFile: (fullPath, opts) => this.onOpenFile?.(fullPath, opts),
@@ -49,6 +72,7 @@ export class RadarFeedView {
       onAdd: (added) => this.noteAdded(added),
       onFail: () => this.fail(),
     });
+    this.typing = new Typing(this.view.typed, (id) => this.model.events.find((e) => e.id === id)?.content.length || 0, () => this.draw());
     this.buildShell();
     this.reset();
     onLocaleChange(() => this.draw());
@@ -56,15 +80,19 @@ export class RadarFeedView {
 
   reset() {
     this.following = true;
-    this.shown = SHOWN_STEP;
-    this.limit = FIRST_LOAD;
+    this.shown = TURNS_STEP;
+    this.turns = 0;
+    // One conversation is read whole; the server keeps up to 500 messages of each.
+    this.limit = this.filters.sessionId ? MAX_EVENTS : FIRST_LOAD;
     this.unread = 0;
+    this.typing.reset();
   }
 
   buildShell() {
     this.side = element('nav', 'feed-side');
     this.side.id = 'radar-feed-sessions';
     this.side.dataset.i18nAriaLabel = 'feed.conversations';
+    this.sidebar = new ChatSidebar(this.side, { onPick: (id) => this.pick(id), stateOf: (s) => this.stateOf(s), startOf: (s) => this.starts.get(s.id) || this.radarOf(s)?.startedAtMs || 0 });
 
     const bar = element('div', 'feed-bar');
     this.sideToggle = element('button', 'radar-chip feed-side-toggle');
@@ -81,10 +109,11 @@ export class RadarFeedView {
     types.append(
       this.typeToggle('thoughts', 'brain', 'feed.thoughts'),
       this.typeToggle('tools', 'terminal', 'feed.actions'),
-      this.viewModeToggle(),
+      this.treeToggle = this.viewModeToggle(),
     );
     bar.append(this.sideToggle, this.apiChips, types, this.translated('feed-range', 'feed.rangeReadOnly'));
 
+    this.head = new ChatHead(() => this.pick(''));
     this.scroller = element('div', 'feed-scroll');
     this.scroller.tabIndex = 0;
     this.scroller.setAttribute('role', 'region');
@@ -97,24 +126,23 @@ export class RadarFeedView {
     this.earlier.onclick = () => void this.showEarlier();
     this.list = element('div', 'feed-list');
     this.scroller.append(this.earlier, this.status, this.list);
-    this.rows = new FeedRowList(this.scroller, this.list, this.view);
+    this.rows = new FeedRowList(this.scroller, this.list, this.view, chatRows);
     this.scroller.addEventListener('scroll', () => this.noteScroll(), { passive: true });
     new ResizeObserver(() => {
       if (this.following) this.scroller.scrollTop = this.scroller.scrollHeight;
     }).observe(this.scroller);
-    // Opening a block to read it also pauses the follow.
-    this.list.addEventListener('toggle', () => this.noteScroll(), true);
 
     this.jump = element('button', 'feed-jump hidden');
     this.jump.type = 'button';
     this.jump.onclick = () => {
       this.following = true;
       this.unread = 0;
-      this.shown = SHOWN_STEP;
+      this.shown = TURNS_STEP;
       this.draw();
     };
     const main = element('div', 'feed-main');
-    main.append(bar, this.scroller, this.jump);
+    main.append(bar, this.head.root, this.scroller, this.jump);
+    this.nav = new ChatNav(main, this.scroller, this.list, () => { this.following = false; });
     this.root.append(this.side, main);
     applyTranslations(this.root);
     this.root.addEventListener('keydown', (e) => {
@@ -184,9 +212,12 @@ export class RadarFeedView {
     if (!visible) {
       this.source.close();
       clearTimeout(this.drawTimer);
+      clearInterval(this.clockTimer);
+      this.typing.stop();
       this.drawTimer = null;
       return;
     }
+    this.clockTimer = setInterval(() => this.tickClocks(), 1000);
     this.source.open();
     void this.reload();
   }
@@ -194,7 +225,8 @@ export class RadarFeedView {
   setFilters({ provider, workspace }) {
     const changed = provider !== this.filters.provider || workspace.trim() !== this.filters.workspace;
     if (!changed) {
-      if (this.visible) this.drawSessions();
+      // The radar has news: who is active, in what phase and with how many tokens.
+      if (this.visible && this.model.ready) this.draw();
       return;
     }
     Object.assign(this.filters, { provider, workspace: workspace.trim(), apiProvider: '', sessionId: '' });
@@ -204,7 +236,6 @@ export class RadarFeedView {
   noteAdded(added) {
     if (!this.following) {
       this.unread += added;
-      this.shown += added;
     }
     this.drawTimer ??= setTimeout(() => this.draw(), DRAW_EVERY);
   }
@@ -259,8 +290,8 @@ export class RadarFeedView {
 
   async showEarlier() {
     this.following = false;
-    this.shown += SHOWN_STEP;
-    if (this.shown > this.model.events.length && this.limit < MAX_EVENTS) {
+    this.shown += TURNS_STEP;
+    if (this.shown > this.turns && this.limit < MAX_EVENTS) {
       this.limit = MAX_EVENTS;
       await this.source.load();
     } else {
@@ -282,7 +313,7 @@ export class RadarFeedView {
           full.set(ev.id, (await api(`/api/feed/event?id=${encodeURIComponent(ev.id)}`)).content);
         } catch (err) {
           notes.set(ev.id, err.message);
-          this.rows.forget(ev.id);
+          this.touch(button);
           this.draw();
           return;
         }
@@ -290,8 +321,95 @@ export class RadarFeedView {
       open.add(ev.id);
       this.following = false;
     }
+    this.touch(button);
     this.draw();
   }
+
+  /** The row that holds this node is made again in the next drawing. */
+  touch(node) {
+    const key = node.closest?.('.message')?.dataset.key;
+    if (key) this.view.touched.set(key, (this.view.touched.get(key) || 0) + 1);
+    return key;
+  }
+
+  fold(key, open, node) {
+    this.view.folds.set(key, open);
+    const row = this.touch(node);
+    // Opening a block to read it also pauses the follow.
+    if (open) this.following = false;
+    const ev = open && this.model.events.find((e) => e.id === key);
+    if (ev && isEdit(ev)) void this.loadDiff(ev, row);
+    this.draw();
+  }
+
+  /** Change of the file now in its repository: the providers do not save the one of each moment. */
+  async loadDiff(ev, row) {
+    const put = (value) => {
+      this.view.diffs.set(ev.id, value);
+      this.view.touched.set(row, (this.view.touched.get(row) || 0) + 1);
+      this.draw();
+    };
+    try {
+      const file = await this.resolveFile?.(ev.metadata.tool.target);
+      if (!file?.relPath) return put({ note: t('feed.diffOutside') });
+      const query = new URLSearchParams({ path: file.relPath, mode: 'head' });
+      const { diff } = await api(`/api/workspace/git/diff?${query}`);
+      return put(diff?.trim() ? { text: diff } : { note: t('feed.diffNone') });
+    } catch (err) {
+      return put({ note: err.message });
+    }
+  }
+
+  /** What the radar knows of the agent of a conversation. */
+  radarOf(session) {
+    return session && S.radarSnapshot?.sessions?.find((s) => s.id === (session.radarSessionId || session.id));
+  }
+
+  isLive(id) {
+    const agent = this.radarOf(this.model.sessions.get(id));
+    if (!agent?.active || RESTING.has(agent.phase)) return false;
+    // Its turn ended and only a command goes on: the radar says that it runs one, but it is not the agent.
+    return agent.phase !== 'running_command' || !this.backgroundOf(id).length || this.busy.has(id);
+  }
+
+  /** Commands that the agent left working. Without the agent on screen, what the log says is old. */
+  backgroundOf(id) {
+    return this.radarOf(this.model.sessions.get(id))?.active ? this.background.get(id) || [] : [];
+  }
+
+  stateOf(session) {
+    const active = Boolean(this.radarOf(session)?.active);
+    // With one conversation in view, only its messages are loaded: of the others, the radar knows.
+    const loaded = !this.filters.sessionId || this.filters.sessionId === session.id;
+    if (loaded) return { active, working: active && this.isLive(session.id), background: this.backgroundOf(session.id).length };
+    const id = session.radarSessionId || session.id;
+    const open = active ? (S.radarSnapshot.recentEvents || []).filter((e) => e.sessionId === id && isRunning(e)) : [];
+    const background = new Set(open.filter((e) => e.status === 'background').map((e) => e.callId)).size;
+    const working = active && (this.radarOf(session).phase !== 'running_command' || open.some((e) => e.status === 'running'));
+    return { active, working, background };
+  }
+
+  /** One pass over the events: start of the turn, open calls and commands in the background of each one. */
+  scan() {
+    const starts = new Map();
+    this.busy = new Set();
+    this.background = new Map();
+    for (const ev of this.model.events) {
+      const id = ev.sessionId;
+      if (ev.role === 'user' || !starts.has(id)) starts.set(id, ev.timestamp);
+      const tool = ev.metadata?.tool;
+      if (!tool || tool.endedAtMs) continue;
+      if (tool.status === 'running') this.busy.add(id);
+      if (tool.status === 'background') this.background.set(id, [...(this.background.get(id) || []), ev]);
+    }
+    // The ones that are not loaded now keep the last known start, and so their place in the list.
+    this.starts = new Map([...(this.starts || []), ...starts]);
+  }
+
+  tickClocks() {
+    for (const node of this.list.querySelectorAll('.chat-elapsed')) node.textContent = elapsed(Date.now() - Number(node.dataset.since));
+  }
+
 
   count(provider) {
     const all = [...this.model.sessions.values()];
@@ -306,11 +424,15 @@ export class RadarFeedView {
     this.following = scrollHeight - scrollTop - clientHeight < AT_END_PX;
     if (this.following) this.unread = 0;
     this.drawJump();
+    this.navFrame ??= requestAnimationFrame(() => {
+      this.navFrame = null;
+      this.nav.sync();
+    });
   }
 
   drawJump() {
     this.jump.classList.toggle('hidden', this.following || !this.list.childElementCount);
-    const text = this.unread ? `${this.unread} ${this.unread === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}` : 'Ir al final';
+    const text = this.unread ? tPlural('feed.newMessages', this.unread) : t('feed.toEnd');
     if (this.jump.dataset.text === text) return;
     this.jump.dataset.text = text;
     this.jump.replaceChildren(icon('arrow-down'), text);
@@ -320,46 +442,27 @@ export class RadarFeedView {
     clearTimeout(this.drawTimer);
     this.drawTimer = null;
     if (!this.visible) return;
+    this.scan();
     const events = this.model.events.filter((ev) => eventMatches(ev, this.model.sessions.get(ev.sessionId), this.filters));
-    const shown = events.slice(-this.shown);
-    const ordered = this.filters.treeMode ? this.orderAsTree(shown) : shown;
-    this.list.classList.toggle('is-tree-mode', this.filters.treeMode);
-    this.rows.draw(toBlocks(ordered), this.model.sessions, this.following);
-    if (this.filters.treeMode) {
-      for (const el of this.list.children) {
-        if (el.dataset.subagent === 'true') el.classList.add('feed-tree-branch');
-      }
-    }
-    const more = events.length > shown.length || (events.length >= this.limit && this.limit < MAX_EVENTS);
+    this.view.mixed = !this.filters.sessionId;
+    const tree = this.view.mixed && this.filters.treeMode;
+    const turns = toTurns(events, { isLive: (id) => this.isLive(id), backgroundOf: (id) => this.backgroundOf(id), rootOf: tree ? (id) => this.model.sessions.get(id)?.parentSessionId || id : null });
+    // New turns do not take away the ones above while they are read.
+    if (!this.following && this.turns) this.shown += Math.max(0, turns.length - this.turns);
+    this.turns = turns.length;
+    const rows = toRows(turns.slice(-this.shown));
+    this.typing.note(rows, this.following);
+    this.list.classList.toggle('is-tree', tree);
+    this.rows.draw(rows, this.model.sessions, this.following);
+    const more = turns.length > this.shown || (events.length >= this.limit && this.limit < MAX_EVENTS);
     this.earlier.classList.toggle('hidden', !more);
-    this.drawStatus(shown.length);
+    this.treeToggle.classList.toggle('hidden', !this.view.mixed);
+    this.drawStatus(rows.length);
+    this.head.draw(this.model.sessions.get(this.filters.sessionId), this.radarOf(this.model.sessions.get(this.filters.sessionId)));
     this.drawSessions();
+    this.nav.update(this.view.mixed ? [] : rows.filter((row) => row.role === 'user'));
     this.drawJump();
     this.onChange?.();
-  }
-
-  orderAsTree(events) {
-    const byRoot = new Map();
-    const rootOf = (ev) => {
-      const s = this.model.sessions.get(ev.sessionId);
-      return s?.parentSessionId || ev.metadata?.parentSessionId || ev.sessionId;
-    };
-    for (const ev of events) {
-      const root = rootOf(ev);
-      if (!byRoot.has(root)) byRoot.set(root, []);
-      byRoot.get(root).push(ev);
-    }
-    const out = [];
-    for (const group of byRoot.values()) {
-      group.sort((a, b) => {
-        const aSub = Boolean(this.model.sessions.get(a.sessionId)?.parentSessionId || a.metadata?.parentSessionId);
-        const bSub = Boolean(this.model.sessions.get(b.sessionId)?.parentSessionId || b.metadata?.parentSessionId);
-        if (aSub !== bSub) return aSub ? 1 : -1;
-        return (a.timestamp - b.timestamp) || (a.seq - b.seq);
-      });
-      out.push(...group);
-    }
-    return out;
   }
 
   drawStatus(count) {
@@ -384,23 +487,11 @@ export class RadarFeedView {
 
   drawSessions() {
     const f = this.filters;
-    const sessions = [...this.model.sessions.values()]
-      .filter((s) => sessionMatches(s, f))
-      .sort((a, b) => b.lastActivityMs - a.lastActivityMs);
-    const all = element('button', `feed-session${f.sessionId ? '' : ' selected'}`);
-    all.type = 'button';
-    all.dataset.key = 'all';
-    all.setAttribute('aria-pressed', String(!f.sessionId));
-    all.append(icon('messages'), element('strong', '', t('feed.allCount', { count: sessions.length })));
-    all.onclick = () => this.pick('');
-    const nodes = [all, ...sessions.map((s) => sessionButton(s, s.id === f.sessionId, (id) => this.pick(id)))];
-    const missing = [...new Set(this.model.sources.filter((s) => s.state === 'unavailable' && !s.wsl).map((s) => s.label))];
-    if (missing.length) {
-      const note = element('p', 'feed-missing', t('feed.noHistory', { names: missing.join(', ') }));
-      note.dataset.key = 'missing';
-      nodes.push(note);
-    }
-    morph(this.side, nodes);
+    this.sidebar.draw({
+      sessions: [...this.model.sessions.values()].filter((s) => sessionMatches(s, f)),
+      selected: f.sessionId,
+      missing: [...new Set(this.model.sources.filter((s) => s.state === 'unavailable' && !s.wsl).map((s) => s.label))],
+    });
     this.drawApiChips();
   }
 

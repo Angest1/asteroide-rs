@@ -3,6 +3,7 @@
 //! GitHub Copilot CLI, Cursor, OpenCode, and AsteroIDE Orchestrator without starting any pipeline.
 
 pub mod agent_plan;
+mod background;
 pub mod causal_graph;
 pub mod feed;
 pub mod graph;

@@ -4,7 +4,7 @@ import { before, describe, it } from 'node:test';
 import { resolve } from 'node:path';
 
 import { registerCatalog, setActiveLocaleSync } from '../frontend/js/i18n.js';
-import { chartRuns, forecastText, leftParts, leftPct, limitTone, paceText, pctText, roundSpan, windowPair, shortSpan, splitProviders, tightest, timeLeft, windowName } from '../frontend/js/radar/status/limits-model.js';
+import { chartRuns, forecastText, leftParts, leftPct, limitTone, paceText, pctText, roundSpan, windowPair, shortSpan, spanTag, splitProviders, stripColumns, tightest, timeLeft, windowName } from '../frontend/js/radar/status/limits-model.js';
 import { assignTraits } from '../frontend/js/radar/status/agent-traits.js';
 
 const es = JSON.parse(readFileSync(resolve(import.meta.dirname, '../frontend/locales/es.json'), 'utf8'));
@@ -46,6 +46,17 @@ describe('usage limits of the status tab', () => {
     assert.match(paceText(win({ usedPct: 80, elapsedShare: 0.5 })), /20 %.*50 %.*demasiado rápido/);
     assert.equal(paceText(win({ usedPct: 80 })), '', 'without a known window there is no mark');
     assert.equal(paceText(win({ elapsedShare: 1, expired: true })), '');
+  });
+
+  it('keeps the providers in one row while they fit and then in even rows', () => {
+    assert.deepEqual([900, 448, 447, 230, 100].map((w) => stripColumns(w, 4)), [4, 4, 2, 2, 1]);
+    assert.equal(stripColumns(300, 3), 2);
+    assert.equal(stripColumns(500, 1), 1);
+    assert.equal(stripColumns(500, 0), 1);
+  });
+
+  it('names a window in a few letters', () => {
+    assert.deepEqual([300, 10_080, 43_200, 0].map((windowMinutes) => spanTag({ windowMinutes })), ['5h', '7d', '30d', '30d']);
   });
 
   it('the closest limit skips windows that already restarted', () => {

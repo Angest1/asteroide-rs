@@ -1,13 +1,10 @@
 /* Live chat of the radar: list of conversations and messages. */
-.radar-feed-panel { display: grid; grid-template-columns: 260px minmax(0, 1fr); background: var(--bg); }
+.radar-feed-panel { display: grid; grid-template-columns: 280px minmax(0, 1fr); background: var(--bg); }
 
 .feed-side {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-height: 0;
-  padding: var(--space-2);
-  overflow-y: auto;
   background: var(--sidebar);
 }
 
@@ -59,55 +56,17 @@
   overflow-y: auto;
   overflow-anchor: none;
 }
-.feed-list { overflow: clip; display: flex; flex-direction: column; gap: var(--space-2); max-width: 820px; margin: 0 auto; }
+.feed-list { overflow: clip; display: flex; flex-direction: column; max-width: 840px; margin: 0 auto; }
 .feed-earlier { display: flex; margin: 0 auto var(--space-4); }
 .feed-status { max-width: 42ch; margin: 12vh auto 0; text-align: center; }
 .feed-status strong { font-size: 16px; color: var(--text); }
 .feed-status p { margin: var(--space-2) 0 0; }
 :is(.feed-earlier, .feed-status, .feed-jump).hidden { display: none; }
 
-.feed-block { min-width: 0; }
-.feed-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin: var(--space-5) 0 var(--space-2); }
-.feed-block:first-child .feed-head { margin-top: 0; }
-.feed-head .brand-logo { width: 18px; height: 18px; flex-shrink: 0; }
-.feed-head-title {
-  position: relative;
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 4px 0;
-  border: 0;
-  overflow: hidden;
-  background: transparent;
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.feed-head-title:hover { text-decoration: underline; text-underline-offset: 3px; }
-.feed-head-facts { flex: 1 1 40%; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-
-.feed-message { min-width: 0; color: var(--text-soft); font-size: 14px; line-height: 1.6; }
 .feed-body { overflow-wrap: anywhere; }
-.feed-user .feed-body,
-.feed-system .feed-body { white-space: pre-wrap; }
 .feed-body.is-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; overflow: hidden; }
-.feed-user .feed-message {
-  width: fit-content;
-  max-width: 88%;
-  margin-left: auto;
-  padding: 10px 14px 6px;
-  border: 1px solid var(--bubble-user-border);
-  border-radius: var(--radius-md);
-  background: var(--bubble-user-bg);
-  color: var(--bubble-user-text);
-}
-.feed-system .feed-message { color: var(--muted); font-size: 13px; }
 .feed-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); min-height: 24px; }
 .feed-time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.feed-user .feed-time { color: var(--text-soft); }
 .feed-more {
   position: relative;
   margin-right: auto;
@@ -121,43 +80,10 @@
 }
 .feed-more:disabled { color: var(--muted); cursor: progress; }
 .feed-more::after,
-.feed-head-title::after,
 .feed-body .code-copy::after { content: ''; position: absolute; inset: -11px 0; }
 .feed-body .code-copy { position: relative; }
 .feed-body :is(.code-copy, .code-lang, .code-path) { color: var(--text-soft); }
 .feed-note { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
-
-.feed-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-sm);
-  color: var(--text-soft);
-  font-size: 13px;
-  list-style: none;
-  cursor: pointer;
-}
-.feed-summary::-webkit-details-marker { display: none; }
-.feed-summary:hover,
-details[open] > .feed-summary { background: var(--surface); }
-.feed-summary strong { flex-shrink: 0; font-weight: 500; }
-.feed-thought .feed-summary > .radar-icon { width: 22px; padding: 0 4px; color: var(--accent-purple); }
-.feed-summary-text { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
-.feed-state { flex-shrink: 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.feed-state.tone-del { color: var(--diff-del); }
-.feed-tools.is-running .feed-state { color: var(--text); }
-.feed-chevron { width: 14px; height: 14px; flex-shrink: 0; color: var(--muted); transition: transform var(--dur-1) var(--ease-out); }
-details[open] > .feed-summary .feed-chevron { transform: rotate(90deg); }
-.feed-details { padding: var(--space-2) var(--space-3) var(--space-3) 42px; animation: radar-panel-fade var(--dur-2) var(--ease-out); }
-.feed-tool-list { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
-.feed-tool-head { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; }
-.feed-tool-head strong { font-weight: 500; }
-.feed-tool-head .muted { min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.feed-tool-head .feed-time { margin-left: auto; }
-.feed-tool-purpose { margin: 4px 0 0 30px; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
-.feed-tool-target { max-height: 14em; margin: 4px 0 0 30px; overflow-y: auto; color: var(--text-soft); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .feed-jump {
   position: absolute;
@@ -183,7 +109,7 @@ details[open] > .feed-summary .feed-chevron { transform: rotate(90deg); }
 /* The chat always covers 24 hours, so the periods of the radar do not apply. */
 .radar-workspace[data-view="feed"] .radar-filter-bar .radar-window-group { visibility: hidden; }
 .radar-workspace[data-view="feed"] .radar-filter-bar[data-fit="4"] .radar-window-group { display: none; }
-.radar-workspace[data-view="feed"] .radar-hud-dock { inset: 4px var(--space-2) auto auto; }
+.radar-workspace[data-view="feed"] .radar-hud-dock { inset: 11px var(--space-2) auto auto; }
 
 @media (max-width: 1360px) {
   .radar-feed-panel { grid-template-columns: minmax(0, 1fr); }
@@ -208,8 +134,10 @@ details[open] > .feed-summary .feed-chevron { transform: rotate(90deg); }
   .feed-side-toggle { min-width: 44px; justify-content: center; }
   .feed-side-toggle span { display: none; }
   .feed-scroll { padding-inline: var(--space-3); }
-  .feed-details { padding-left: var(--space-3); }
-  .feed-user .feed-message { max-width: 94%; }
+  .chat-facts { display: none; }
+  .chat-rail { display: none; }
+  .message.agent .agent-bubble { padding-left: 0; }
+  .user-bubble { max-width: 94%; }
   .radar-workspace[data-view="feed"] .radar-body { grid-template-rows: clamp(420px, 74dvh, 760px) auto; }
 }
 
@@ -217,9 +145,4 @@ details[open] > .feed-summary .feed-chevron { transform: rotate(90deg); }
   color: var(--muted);
   font-size: 0.9em;
   font-weight: 500;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .feed-chevron { transition: none; }
-  .feed-details { animation: none; }
 }

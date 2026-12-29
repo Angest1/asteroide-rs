@@ -26,7 +26,7 @@ import { RadarFeedView } from './radar-feed.js';
 import { RadarGraphCanvas } from './radar-graph.js';
 import { renderInspectorContent } from './radar-inspector.js';
 import { bindAutoHideScroll, RadarLiveChat } from './radar-live-chat.js';
-import { normalizeSnapshot } from './radar-model.js';
+import { normalizeSnapshot, withPlans } from './radar-model.js';
 import { syncMarks } from './status/agent-mark.js';
 import { assignTraits } from './status/agent-traits.js';
 import { MAX_AGENTS, recentAgents } from './status/agents-card.js';
@@ -66,6 +66,7 @@ const R = {
   provider: '',
   workspace: '',
   snapshot: null,
+  plans: [],
   loading: false,
   reloadAfter: false,
   failed: false,
@@ -80,6 +81,7 @@ const R = {
   filterTimer: null,
   inset: { left: 0, right: 0, bottom: 0 },
   rightInset: 0,
+  topInset: 0,
   graph: null,
   rightDrawer: null,
   cortex3d: null,
@@ -102,14 +104,15 @@ function ensureVisualizer(mode) {
   const cb = { onSelectNode: handleSelectNode, onHoverNode: renderNodeTooltip };
   if (mode === 'graph' && !R.graph && $('#radar-canvas')) {
     R.graph = new RadarGraphCanvas($('#radar-canvas'), cb);
-    R.graph.setInset(R.inset);
+    R.graph.setInset(canvasInset());
   } else if (mode === 'cortex3d' && !R.cortex3d && $('#radar-cortex3d-canvas')) {
     R.cortex3d = new RadarCortex3DCanvas($('#radar-cortex3d-canvas'), cb);
+    R.cortex3d.setInset(canvasInset());
   } else if (mode === 'sankey' && !R.sankey && $('#radar-sankey-canvas')) {
     R.sankey = new RadarSankeyCanvas($('#radar-sankey-canvas'), cb);
   } else if (mode === 'mindmap' && !R.mindmap && $('#radar-mindmap-canvas')) {
     R.mindmap = new RadarMindMapCanvas($('#radar-mindmap-canvas'), cb);
-    R.mindmap.setInset?.(R.inset);
+    R.mindmap.setInset(canvasInset());
   } else if (mode === 'matrix' && !R.matrix && $('#radar-matrix-canvas')) {
     R.matrix = new RadarMatrixView($('#radar-matrix-canvas'), $('#radar-heatmap-grid'), cb);
   } else if (mode === 'treemap' && !R.treemap && $('#radar-treemap-canvas')) {
@@ -125,6 +128,7 @@ function ensureVisualizer(mode) {
       onSession: (s) => { if (s?.radarSessionId || s?.id) S.selectedSessionId = s.radarSessionId || s.id; onUpdateCallback?.(); },
       onChange: () => { if (R.snapshot) renderProviderChips(R.snapshot, R, () => void refreshRadarNow(true)); onUpdateCallback?.(); },
       onOpenFile: (fullPath, opts) => openFileInRightDrawer(fullPath, opts),
+      resolveFile: (fullPath) => resolveFileCallback?.(fullPath),
     });
   }
 }
@@ -191,6 +195,17 @@ function initStatus(panel) {
     },
     isHudVisible: () => !$('#radar-workspace')?.classList.contains('radar-focus'),
     getSnapshot: () => R.snapshot,
+    wantsStrip: () => ZOOMABLE_VIEWS.has(R.viewMode),
+    onStripSize: (bottom) => {
+      if (bottom === R.topInset) return;
+      R.topInset = bottom;
+      pushCanvasInsets();
+    },
+    wantsPlans: () => R.viewMode === 'graph',
+    onPlans: (plans) => {
+      R.plans = plans;
+      if (R.viewMode === 'graph') renderActiveVisualizer(false);
+    },
     onFocusNode: (id) => focusRadarNodeById(id),
     onOpenFile: (fullPath, opts) => openFileInRightDrawer(fullPath, opts),
     onOpenTab: () => {
@@ -251,16 +266,25 @@ function renderFloatingInspector() {
   });
 }
 
+/** Room that the floating panels take from the canvas views. */
+function canvasInset() {
+  return { left: R.inset.left || 0, right: R.rightInset || 0, bottom: R.inset.bottom || 0, top: R.topInset };
+}
+
+function pushCanvasInsets() {
+  const inset = canvasInset();
+  R.graph?.setInset(inset);
+  R.mindmap?.setInset(inset);
+  R.cortex3d?.setInset(inset);
+}
+
+/** The side panels changed: the usage card takes its new place first, because its height may change. */
 function applyCanvasInsets() {
-  const combined = {
-    left: R.inset.left || 0,
-    right: R.rightInset || 0,
-    bottom: R.inset.bottom || 0,
-  };
   const ws = $('#radar-workspace');
-  ws?.style.setProperty('--radar-panel-inset', `${Math.round(combined.left)}px`);
-  R.graph?.setInset(combined);
-  R.mindmap?.setInset?.(combined);
+  ws?.style.setProperty('--radar-panel-inset', `${Math.round(R.inset.left || 0)}px`);
+  ws?.style.setProperty('--radar-right-inset', `${Math.round(R.rightInset || 0)}px`);
+  R.status?.renderStrip();
+  pushCanvasInsets();
 }
 
 export function openFileInRightDrawer(fullPath, opts = {}) {
@@ -402,6 +426,7 @@ export function setRadarViewMode(mode) {
   syncFrameButton();
   syncFiltersLabel(R);
   syncVisualizerVisibility();
+  R.status?.renderStrip();
   if (R.snapshot) renderEmptyState(R.snapshot, R);
   renderActiveVisualizer(true);
   onViewChangeCallback?.(mode);
@@ -411,7 +436,7 @@ function renderActiveVisualizer(autoFit) {
   R.feed?.setFilters({ provider: R.provider, workspace: R.workspace });
   R.liveChat?.setFilters({ provider: R.provider, workspace: R.workspace });
   if (!R.snapshot || R.viewMode === 'code') return;
-  if (R.viewMode === 'graph') R.graph?.setData(R.snapshot, autoFit);
+  if (R.viewMode === 'graph') R.graph?.setData(withPlans(R.snapshot, R.plans), autoFit);
   else if (R.viewMode === 'cortex3d') R.cortex3d?.setData(R.snapshot);
   else if (R.viewMode === 'sankey') R.sankey?.setData(R.snapshot);
   else if (R.viewMode === 'mindmap') R.mindmap?.setData(R.snapshot, autoFit);

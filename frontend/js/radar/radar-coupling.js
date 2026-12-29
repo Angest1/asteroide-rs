@@ -27,6 +27,43 @@ import { drawIcon, nodeAction, nodeOps, phaseIcon, toneColor } from './radar-ico
 import { nodeName } from './radar-model.js';
 import { phaseLabel, providerMeta } from './radar-graph.js';
 
+const MAX_ROWS = 14;
+const MAX_COLS = 18;
+const MARGIN = 16;
+const CELL = { minW: 26, maxW: 84, minH: 30, maxH: 56 };
+
+/**
+ * Place of the matrix: it is as large as its rows and columns need, in the middle of the view, and it
+ * grows with them until it fills it. `overhang` is what the slanted name of the last column takes.
+ */
+export function couplingLayout({ width, height }, rows, cols, overhang = 0) {
+  const labelW = Math.min(300, Math.max(130, width * 0.25));
+  const headH = Math.min(168, Math.max(104, height * 0.26));
+  const roomW = width - 2 * MARGIN - labelW;
+  const roomH = height - 2 * MARGIN - headH;
+  const shownCols = Math.max(1, Math.min(cols, MAX_COLS, Math.floor(roomW / CELL.minW)));
+  const shownRows = Math.max(1, Math.min(rows, MAX_ROWS, Math.floor(roomH / CELL.minH)));
+  // The last name goes over the right margin when there is no room for all of it.
+  const tail = Math.min(overhang, Math.max(0, roomW - shownCols * CELL.minW));
+  const cellW = Math.min(CELL.maxW, (roomW - tail) / shownCols);
+  const cellH = Math.max(CELL.minH, Math.min(CELL.maxH, roomH / shownRows));
+  const blockW = labelW + shownCols * cellW + tail;
+  const blockH = headH + shownRows * cellH;
+  return {
+    x: Math.max(MARGIN, (width - blockW) / 2),
+    y: Math.max(MARGIN, (height - blockH) / 2),
+    labelW, headH, cellW, cellH, blockW, blockH, tail,
+    rows: shownRows,
+    cols: shownCols,
+  };
+}
+
+/** The agents that touched what is shown go first; otherwise their rows could be left out. */
+export function rowsFirst(sessions, touchedBy) {
+  const has = (s) => (touchedBy.some((ids) => ids?.has(`sess:${s.sessionId}`)) ? 0 : 1);
+  return [...sessions].sort((a, b) => has(a) - has(b));
+}
+
 export class RadarCouplingMatrixCanvas {
   constructor(canvas, { onSelectNode, onHoverNode }) {
     this.canvas = canvas;
@@ -124,7 +161,7 @@ export class RadarCouplingMatrixCanvas {
     this.cells = [];
     this.tween.begin(dt);
 
-    const sessions = (this.snapshot?.sessions || []).slice(0, 14);
+    const everySession = this.snapshot?.sessions || [];
     const edges = this.snapshot?.edges || [];
     const nodes = this.snapshot?.nodes || [];
     const ops = nodeOps(edges);
@@ -143,26 +180,21 @@ export class RadarCouplingMatrixCanvas {
       if (!prev || (e.weight || 1) > (prev.weight || 1)) pairEdge.set(key, e);
     }
 
-    const targets = nodes
+    const everyTarget = nodes
       .filter((n) => (n.kind === 'file' || n.kind === 'command') && targetSessions.has(n.id))
       .sort((a, b) =>
         (b.collision ? 1 : 0) - (a.collision ? 1 : 0)
         || (targetSessions.get(b.id)?.size || 0) - (targetSessions.get(a.id)?.size || 0)
         || (targetWeight.get(b.id) || 0) - (targetWeight.get(a.id) || 0)
         || a.id.localeCompare(b.id)
-      )
-      .slice(0, 18);
+      );
 
     const UI = '"Segoe UI", system-ui, sans-serif';
     const MONO = '"JetBrains Mono", Consolas, monospace';
     ctx.fillStyle = pal.muted;
-    ctx.font = `600 11.5px ${UI}`;
-    ctx.textAlign = 'left';
-    const collided = targets.filter((t) => t.collision).length;
-    ctx.fillText(`${tr('views.couplingTitle', { agents: sessions.length, targets: targets.length })}${collided ? ` · ${tr('views.couplingCollided', { count: collided })}` : ''}`, 16, 22);
 
-    if (!sessions.length || !targets.length) {
-      if (this.snapshot?.sessions?.length || this.snapshot?.nodes?.length) {
+    if (!everySession.length || !everyTarget.length) {
+      if (everySession.length || nodes.length) {
         ctx.font = `500 13px ${UI}`;
         ctx.textAlign = 'center';
         ctx.fillText(tr('views.couplingEmpty'), rect.width / 2, rect.height / 2);
@@ -170,14 +202,36 @@ export class RadarCouplingMatrixCanvas {
       return FPS.idle;
     }
 
-    const rowLabelW = Math.min(320, Math.max(190, rect.width * 0.27));
-    const colHeaderH = Math.min(176, Math.max(118, rect.height * 0.28));
-    const padRight = 56;
-    const padBottom = 20;
-    const cellW = Math.min(64, Math.max(26, (rect.width - rowLabelW - padRight) / targets.length));
-    const cellH = Math.min(46, Math.max(30, (rect.height - colHeaderH - padBottom) / sessions.length));
+    ctx.font = `700 11px ${MONO}`;
+    const nameOf = (t) => (t.kind === 'command' ? nodeName(t) : String(t.label || ''));
+    const plan = couplingLayout(rect, everySession.length, everyTarget.length);
+    const last = everyTarget[plan.cols - 1];
+    const slantRoom = (plan.headH - 32) * 1.35;
+    const overhang = Math.max(0, Math.min(slantRoom, ctx.measureText(nameOf(last)).width) * 0.71 - plan.cellW / 2 + 6);
+    const { rows, cols, tail, ...grid } = couplingLayout(rect, everySession.length, everyTarget.length, overhang);
+    const targets = everyTarget.slice(0, cols);
+    const sessions = rowsFirst(everySession, targets.map((t) => targetSessions.get(t.id))).slice(0, rows);
+    // One moving frame for the whole matrix; rows and columns move inside it by their position.
+    const { x: gridX, y: gridY, labelW: rowLabelW, headH, cellW, cellH } = this.tween.to('grid', grid);
+    const right = gridX + rowLabelW + cols * cellW + tail;
+    const colHeaderH = gridY + headH;
+    const cellsX = gridX + rowLabelW;
     const maxW = Math.max(1, ...[...pairEdge.values()].map((e) => e.weight || 1));
-    const colX = (t, cIdx) => this.tween.to(`col:${t.id}`, { x: rowLabelW + cIdx * cellW, a: 1 }, { x: rowLabelW + cIdx * cellW + 24, a: 0 });
+    const colX = (t, cIdx) => {
+      const at = this.tween.to(`col:${t.id}`, { i: cIdx, a: 1 }, { i: cIdx + 0.4, a: 0 });
+      return { x: cellsX + at.i * cellW, a: at.a };
+    };
+
+    ctx.font = `600 12px ${UI}`;
+    ctx.textAlign = 'left';
+    const collided = targets.filter((t) => t.collision).length;
+    // The corner over the names of the agents is the only free place of the matrix.
+    const title = tr('views.couplingTitle', { agents: sessions.length, targets: targets.length });
+    ctx.fillText(fitText(ctx, title, rowLabelW - 8), gridX, colHeaderH - 12);
+    if (collided) {
+      ctx.fillStyle = pal.del;
+      ctx.fillText(fitText(ctx, tr('views.couplingCollided', { count: collided }), rowLabelW - 8), gridX, colHeaderH - 30);
+    }
 
     // Draw rotated column headers
     targets.forEach((t, cIdx) => {
@@ -194,7 +248,7 @@ export class RadarCouplingMatrixCanvas {
       ctx.font = `${t.collision || shared ? '700' : '500'} 11px ${MONO}`;
       ctx.textAlign = 'left';
       // As long as the header and the right edge allow, along the diagonal.
-      const room = Math.min((colHeaderH - 32) * 1.35, (rect.width - at.x - cellW / 2 - 10) * 1.41);
+      const room = Math.max(24, Math.min((headH - 32) * 1.35, (Math.max(right, rect.width - 8) - at.x - cellW / 2 - 4) * 1.41));
       const name = t.kind === 'command' ? fitText(ctx, nodeName(t), room) : fitMiddle(ctx, t.label, room);
       ctx.fillText(name, 0, 0);
       ctx.restore();
@@ -208,8 +262,8 @@ export class RadarCouplingMatrixCanvas {
 
     // Draw rows & weighted cells
     sessions.forEach((sess, rIdx) => {
-      const row = this.tween.to(`row:${sess.sessionId}`, { y: colHeaderH + rIdx * cellH, a: 1 }, { y: colHeaderH + rIdx * cellH + 16, a: 0 });
-      const y = row.y;
+      const row = this.tween.to(`row:${sess.sessionId}`, { i: rIdx, a: 1 }, { i: rIdx + 0.4, a: 0 });
+      const y = colHeaderH + row.i * cellH;
       const meta = providerMeta(sess.provider);
       const sessNodeId = `sess:${sess.sessionId}`;
       ctx.save();
@@ -217,25 +271,25 @@ export class RadarCouplingMatrixCanvas {
 
       // Row backdrop
       ctx.fillStyle = rIdx % 2 === 0 ? hexToRgba(pal.surface, 0.72) : hexToRgba(pal.surfaceRaised, 0.45);
-      ctx.fillRect(12, y, rowLabelW + targets.length * cellW - 12, cellH - 2);
+      ctx.fillRect(gridX, y, rowLabelW + targets.length * cellW, cellH - 2);
 
       // Provider strip + label
       ctx.fillStyle = meta.color;
-      ctx.fillRect(12, y + 3, 3, cellH - 8);
-      drawMascot(ctx, { id: sess.sessionId, provider: sess.provider, phase: sess.phase, active: sess.active, helper: sess.origin === 'subagent' }, 29, y + cellH / 2 + 1, 17, { color: pal.text });
+      ctx.fillRect(gridX, y + 3, 3, cellH - 8);
+      drawMascot(ctx, { id: sess.sessionId, provider: sess.provider, phase: sess.phase, active: sess.active, helper: sess.origin === 'subagent' }, gridX + 17, y + cellH / 2 + 1, 17, { color: pal.text });
 
       ctx.fillStyle = pal.text;
       ctx.font = `600 11.5px ${UI}`;
       ctx.textAlign = 'left';
-      ctx.fillText(fitText(ctx, sess.title || meta.label, rowLabelW - 52), 44, y + cellH / 2 - 2);
+      ctx.fillText(fitText(ctx, sess.title || meta.label, rowLabelW - 42), gridX + 32, y + cellH / 2 - 2);
 
-      drawIcon(ctx, phaseIcon(sess.phase), 49, y + cellH / 2 + 7.5, 10, pal.muted);
+      drawIcon(ctx, phaseIcon(sess.phase), gridX + 37, y + cellH / 2 + 7.5, 10, pal.muted);
       ctx.fillStyle = pal.muted;
       ctx.font = `500 10.5px ${UI}`;
-      ctx.fillText(fitText(ctx, `${meta.label} · ${phaseLabel(sess.phase)}${sess.active ? ` · ${tr('common.live')}` : ''}`, rowLabelW - 66), 58, y + cellH / 2 + 11);
+      ctx.fillText(fitText(ctx, `${meta.label} · ${phaseLabel(sess.phase)}${sess.active ? ` · ${tr('common.live')}` : ''}`, rowLabelW - 56), gridX + 46, y + cellH / 2 + 11);
 
       targets.forEach((t, cIdx) => {
-        const x = this.tween.items.get(`col:${t.id}`).x;
+        const x = cellsX + this.tween.items.get(`col:${t.id}`).i * cellW;
         const edge = pairEdge.get(`${sessNodeId}|${t.id}`);
 
         // Subtle grid cell frame

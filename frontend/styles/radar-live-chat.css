@@ -108,7 +108,7 @@
 .live-state.is-entering { display: inline-block; }
 
 /* Unified left-panel mode toggle visible on every Radar view except full Chat and Code. */
-.radar-chat-btn { display: none; padding-inline: 12px; }
+.radar-chat-btn { display: none; }
 .radar-workspace:not([data-view="feed"]):not([data-view="code"]) .radar-chat-btn { display: inline-flex; }
 .radar-chat-btn:not([data-mode="off"]) { border-color: var(--accent-border); background: var(--accent-soft); }
 .radar-chat-mode { font-size: 12px; font-weight: 600; }

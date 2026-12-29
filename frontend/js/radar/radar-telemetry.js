@@ -48,6 +48,22 @@ function downloadBlob(filename, content, mimeType) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const COLUMNS = [
+  ['time', 'log.time'],
+  ['provider', 'common.provider'],
+  ['phase', 'common.phase'],
+  ['action', 'log.action'],
+  ['target', 'log.target'],
+  ['took', 'log.duration'],
+  ['workspace', 'graph.kind.workspace'],
+];
+
+function cell(name, className = '') {
+  const td = element('td', `is-${name}${className ? ` ${className}` : ''}`);
+  td.setAttribute('role', 'cell');
+  return td;
+}
+
 export class RadarTelemetryConsole {
   constructor(root, { onSelectNode }) {
     this.root = root;
@@ -62,6 +78,7 @@ export class RadarTelemetryConsole {
     if (this.initialized) return;
     this.initialized = true;
     this.root.replaceChildren();
+    this.root.classList.add('telemetry-view');
 
     const analytics = element('div', 'telemetry-analytics');
     this.providersCard = element('section', 'telemetry-card');
@@ -117,16 +134,22 @@ export class RadarTelemetryConsole {
     toolbar.append(search, actions, exportJsonBtn, exportCsvBtn);
 
     const tableWrap = element('div', 'telemetry-table-wrap');
+    // The narrow layout is a grid, which would take the meaning of a table away from screen readers.
     const table = element('table', 'telemetry-table');
+    table.setAttribute('role', 'table');
     const thead = document.createElement('thead');
+    thead.setAttribute('role', 'rowgroup');
     const tr = document.createElement('tr');
-    for (const h of ['log.time', 'common.provider', 'common.phase', 'log.action', 'log.target', 'log.duration', 'graph.kind.workspace']) {
-      const th = document.createElement('th');
-      th.dataset.i18n = h;
+    tr.setAttribute('role', 'row');
+    for (const [name, label] of COLUMNS) {
+      const th = element('th', `is-${name}`);
+      th.setAttribute('role', 'columnheader');
+      th.dataset.i18n = label;
       tr.append(th);
     }
     thead.append(tr);
     this.tbody = document.createElement('tbody');
+    this.tbody.setAttribute('role', 'rowgroup');
     table.append(thead, this.tbody);
     tableWrap.append(table);
 
@@ -220,9 +243,9 @@ export class RadarTelemetryConsole {
     const rows = this.filteredEvents();
     if (!rows.length) {
       const tr = document.createElement('tr');
-      const td = document.createElement('td');
-      td.colSpan = 7;
-      td.className = 'muted';
+      tr.setAttribute('role', 'row');
+      const td = cell('empty', 'muted');
+      td.colSpan = COLUMNS.length;
       td.textContent = t('log.nothing');
       tr.append(td);
       morph(this.tbody, [tr]);
@@ -233,6 +256,7 @@ export class RadarTelemetryConsole {
     for (const ev of rows.slice(0, 200)) {
       const tr = document.createElement('tr');
       tr.className = 'telemetry-row';
+      tr.setAttribute('role', 'row');
       tr.tabIndex = 0;
       tr.dataset.key = `${ev.sessionId}:${ev.timestampMs}:${ev.callId || ev.targetPath || ev.commandSummary || ev.toolName || ev.kind}`;
 
@@ -250,23 +274,21 @@ export class RadarTelemetryConsole {
         }
       };
 
-      const tdTime = document.createElement('td');
-      tdTime.className = 'radar-mono muted';
+      const tdTime = cell('time', 'radar-mono muted');
       tdTime.textContent = fmtTime(ev.timestampMs);
 
-      const tdProv = document.createElement('td');
+      const tdProv = cell('provider');
       tdProv.append(providerTag(ev.provider));
 
-      const tdPhase = document.createElement('td');
+      const tdPhase = cell('phase');
       const phase = element('span', 'radar-phase-badge');
       phase.append(actionIcon(phaseIcon(ev.phase)), phaseLabel(ev.phase));
       tdPhase.append(phase);
 
-      const tdAct = document.createElement('td');
+      const tdAct = cell('action');
       tdAct.append(actionTag(ev));
 
-      const tdTarget = document.createElement('td');
-      tdTarget.className = 'radar-mono';
+      const tdTarget = cell('target', 'radar-mono');
       const target = element('div', 'telemetry-target', actionTarget(ev) || '—');
       target.title = actionTarget(ev);
       const purpose = commandPurpose(ev);
@@ -274,12 +296,10 @@ export class RadarTelemetryConsole {
       tdTarget.append(target);
       if (ev.detailRedacted && !purpose) tdTarget.append(element('div', 'muted', ev.detailRedacted));
 
-      const tdTook = document.createElement('td');
-      tdTook.className = isRunning(ev) ? 'tone-exec' : 'muted';
+      const tdTook = cell('took', isRunning(ev) ? 'tone-exec' : 'muted');
       tdTook.textContent = isRunning(ev) ? t('log.running') : ev.endedAtMs ? elapsed(ev.endedAtMs - ev.timestampMs) : '—';
 
-      const tdWs = document.createElement('td');
-      tdWs.className = 'muted';
+      const tdWs = cell('workspace', 'muted');
       tdWs.textContent = baseName(ev.workspacePath);
       tdWs.title = ev.workspacePath || '';
 

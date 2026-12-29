@@ -191,6 +191,13 @@ impl RadarService {
             .lock()
             .expect("process tracker lock")
             .refresh(&self.db, collector);
+        if !live.changes.is_empty() {
+            let _ = self.tx.send(RadarDelta {
+                kind: "radar.events".into(),
+                timestamp_ms: now_ms(),
+                events: live.changes.clone(),
+            });
+        }
         *self.processes.write().expect("processes lock") = live;
     }
 
@@ -421,8 +428,10 @@ impl RadarService {
                 s.last_activity_ms = s.last_activity_ms.max(now - 1_000);
             }
             // Its turn ended, but it waits for a command that is still running.
-            if live.background.contains(&s.id) && s.current_phase == AgentPhase::Idle {
-                s.current_phase = AgentPhase::RunningCommand;
+            if live.background.contains(&s.id) {
+                if s.current_phase == AgentPhase::Idle {
+                    s.current_phase = AgentPhase::RunningCommand;
+                }
                 s.last_activity_ms = s.last_activity_ms.max(now - 1_000);
             }
             if i < 80 {

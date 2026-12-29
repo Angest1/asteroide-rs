@@ -17,12 +17,15 @@
   <link rel="stylesheet" href="/styles/motion.css">
   <link rel="stylesheet" href="/styles/highlight-theme.css">
   <link rel="stylesheet" href="/styles/radar.css">
+  <link rel="stylesheet" href="/styles/radar-log.css">
   <link rel="stylesheet" href="/styles/radar-feed.css">
+  <link rel="stylesheet" href="/styles/radar-chat.css">
   <link rel="stylesheet" href="/styles/radar-live-chat.css">
   <link rel="stylesheet" href="/styles/radar-inspector.css">
   <link rel="stylesheet" href="/styles/radar-right-drawer.css">
   <link rel="stylesheet" href="/styles/radar-summary.css">
   <link rel="stylesheet" href="/styles/radar-status.css">
+  <link rel="stylesheet" href="/styles/radar-usage-strip.css">
   <link rel="stylesheet" href="/styles/settings.css">
   <link rel="stylesheet" href="/styles/layout.css">
   <link rel="stylesheet" href="/styles/telemetry-panel.css">
@@ -123,6 +126,8 @@
         <div class="radar-stage">
           <div id="radar-waiting-banner" class="radar-waiting-banner hidden" role="status" aria-live="polite"></div>
           <div id="radar-collision-banner" class="radar-collision-banner hidden" role="alert"></div>
+
+          <section id="radar-usage-strip" class="usage-strip hidden" data-i18n-aria-label="limits.title" aria-label="Usage left"></section>
 
           <!-- Radar Views -->
           <div id="radar-view-graph" class="radar-view-panel"><canvas id="radar-canvas" class="radar-canvas" data-i18n-aria-label="radar.canvasLabel" aria-label="Live graph of agents and files"></canvas></div>

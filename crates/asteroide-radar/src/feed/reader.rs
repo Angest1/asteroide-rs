@@ -2,6 +2,8 @@
 //! service what changed.
 
 use asteroide_domain::feed::ToolSource;
+use asteroide_domain::radar::STATUS_BACKGROUND;
+use asteroide_store::RadarHistoryQuery;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Receiver};
@@ -22,6 +24,8 @@ use crate::service::RadarDelta;
 const DAY_MS: i64 = 86_400_000;
 const TICK: Duration = Duration::from_millis(200);
 const LINK_EVERY: Duration = Duration::from_secs(5);
+/// The Radar can take this long to read the history when it starts.
+const UNKNOWN_AFTER_MS: i64 = 600_000;
 const ROOTS_EVERY: Duration = Duration::from_secs(30);
 
 struct Source {
@@ -183,6 +187,56 @@ impl<'a> Reader<'a> {
             }
         }
         self.feed.send(changes);
+        self.sync_background();
+    }
+
+    /// The log does not always tell that a command goes on, nor its end, but the Radar saw it.
+    fn sync_background(&self) {
+        let now = now_ms();
+        let done = |session_id, call_id, status: &str, ended_at_ms| FeedUpdate::ToolDone {
+            session_id,
+            call_id,
+            status: status.into(),
+            ended_at_ms,
+            source: ToolSource::Radar,
+        };
+        let Ok(running) = self.feed.radar.db().running_events(now - DAY_MS) else {
+            return;
+        };
+        let mut updates: Vec<FeedUpdate> = running
+            .into_iter()
+            .filter(|ev| ev.is_background() && self.feed.is_enabled(ev.provider))
+            .filter_map(|ev| Some(done(ev.session_id, ev.call_id?, STATUS_BACKGROUND, None)))
+            .collect();
+        let open = lock(&self.feed.store).background_calls();
+        for (session_id, call_id, started) in open {
+            let known = self.feed.radar.db().query_events(&RadarHistoryQuery {
+                session_id: Some(session_id.clone()),
+                from_ms: Some(started - 1_000),
+                to_ms: Some(started + 1_000),
+                limit: 100,
+                ..Default::default()
+            });
+            let Ok(known) = known else { continue };
+            let call = known
+                .into_iter()
+                .find(|ev| ev.call_id.as_deref() == Some(call_id.as_str()));
+            match call {
+                Some(ev) if ev.ended_at_ms.is_some() => {
+                    let status = ev.status.as_deref().unwrap_or("ended");
+                    updates.push(done(session_id, call_id, status, ev.ended_at_ms));
+                }
+                // Its record was deleted: nobody can say that it still runs.
+                None if now - started > UNKNOWN_AFTER_MS => {
+                    updates.push(done(session_id, call_id, "ended", Some(started)));
+                }
+                _ => {}
+            }
+        }
+        if !updates.is_empty() {
+            let changes = lock(&self.feed.store).apply(updates);
+            self.feed.send(changes);
+        }
     }
 
     /// Distributions that started or stopped, and folders created after the start.

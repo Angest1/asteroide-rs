@@ -25,8 +25,8 @@ function patchAttributes(old, next) {
     if (old.getAttribute(name) !== value) old.setAttribute(name, value);
   }
   for (const { name } of [...old.attributes]) {
-    // A disclosure keeps being open after an update.
-    if (!next.hasAttribute(name) && name !== 'open') old.removeAttribute(name);
+    // A disclosure keeps being open after an update, unless its view decides it (`data-controlled`).
+    if (!next.hasAttribute(name) && (name !== 'open' || next.hasAttribute('data-controlled'))) old.removeAttribute(name);
   }
   if (kept.length) old.classList.add(...kept);
   old.onclick = next.onclick;

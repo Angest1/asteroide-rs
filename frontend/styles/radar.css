@@ -290,11 +290,10 @@ html.is-doc-hidden .ops-pod-avatar.pulse {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-soft);
@@ -310,19 +309,19 @@ html.is-doc-hidden .ops-pod-avatar.pulse {
 .radar-hud-zoom {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-md);
+  gap: 2px;
+  padding: 1px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
 }
 
 .radar-hud-btn {
-  min-width: 34px;
-  min-height: 34px;
+  min-width: 32px;
+  min-height: 26px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: calc(var(--radius-sm) - 2px);
   background: transparent;
   color: var(--text);
   font-size: 13px;
@@ -379,7 +378,6 @@ html.is-doc-hidden .ops-pod-avatar.pulse {
   color: var(--text);
   font-size: 12px;
   box-shadow: var(--shadow-2);
-  transform: translate(12px, 12px);
 }
 
 .radar-tooltip.hidden {
@@ -1088,47 +1086,6 @@ html.is-doc-hidden .ops-pod-avatar.pulse {
   font-size: 12px;
 }
 
-.telemetry-table-wrap {
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  overflow: auto;
-}
-
-.telemetry-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.telemetry-table th {
-  position: sticky;
-  top: 0;
-  text-align: left;
-  padding: 9px 10px;
-  background: var(--sidebar);
-  border-bottom: 1px solid var(--border);
-  color: var(--muted);
-  font-weight: 600;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.telemetry-table td {
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: middle;
-}
-
-.telemetry-row {
-  cursor: pointer;
-}
-
-.telemetry-row:hover {
-  background: var(--surface-hover);
-}
-
 .telemetry-prov {
   font-weight: 600;
   white-space: nowrap;
@@ -1137,9 +1094,6 @@ html.is-doc-hidden .ops-pod-avatar.pulse {
 @media (max-width: 1180px) {
   .opsfloor-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .telemetry-analytics {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -1213,18 +1167,20 @@ html.is-doc-hidden .ops-pod-avatar.pulse {
 .radar-window-btn,
 .radar-ins-tab,
 .radar-view-btn,
+.radar-focus-btn,
 .radar-hud-btn { position: relative; white-space: nowrap; }
 
 .radar-chip::after,
 .radar-ins-tab::after,
 .radar-view-btn::after { content: ''; position: absolute; inset: -6px 0; }
+.radar-focus-btn::after { content: ''; position: absolute; inset: -8px -4px; }
+.radar-hud-btn::after { content: ''; position: absolute; inset: -9px 0; }
 
 .radar-chip,
 .radar-search-input,
 .radar-window-btn { min-height: 36px; font-size: 13px; }
 .radar-window-btn { display: inline-flex; align-items: center; gap: 6px; min-width: 44px; justify-content: center; }
 .radar-ins-tab { min-height: 36px; font-size: 13px; }
-.radar-hud-btn { min-width: 44px; min-height: 44px; }
 .radar-hud-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); }
 
 .radar-workspace :is(button, input, summary, [tabindex="0"]):focus-visible {
@@ -1264,10 +1220,6 @@ html.is-doc-hidden .ops-pod-avatar.pulse {
 .radar-empty-actions .mode-switch-pill { min-height: 44px; }
 .ops-action-tag { white-space: nowrap; }
 .telemetry-toolbar { row-gap: var(--space-3); }
-.telemetry-table td { font-size: 12.5px; }
-.telemetry-table td.radar-mono { min-width: 260px; }
-.telemetry-target { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
-.telemetry-table .radar-provider-tag { white-space: nowrap; }
 .usage-notes { margin: var(--space-3) 0; display: grid; gap: var(--space-1); }
 
 @media (max-width: 720px) {
@@ -1288,7 +1240,6 @@ html.is-doc-hidden .ops-pod-avatar.pulse {
   .opsfloor-grid,
   .opsfloor-dock-grid { grid-template-columns: minmax(0, 1fr); }
   .radar-window-btn .radar-live-toggle-dot { display: none; }
-  .telemetry-analytics { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

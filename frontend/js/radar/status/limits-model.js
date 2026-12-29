@@ -94,6 +94,23 @@ export function windowPair(windows) {
   return { top, short: pick(family.filter(isShort)), long: pick(family.filter((w) => !isShort(w))) };
 }
 
+/** Name of a window where only a few letters fit: `5h`, `7d`, `30d`. A plan without a span is a monthly one. */
+export function spanTag(w) {
+  const minutes = w.windowMinutes || 0;
+  if (!minutes) return '30d';
+  return minutes >= 1440 ? `${Math.round(minutes / 1440)}d` : `${Math.max(1, Math.round(minutes / 60))}h`;
+}
+
+/** Narrowest room of a provider in the card over the canvas: its logo, a bar that can be read and its figure. */
+const STRIP_CELL_PX = 112;
+
+/** Columns of that card: one row while they fit, then even rows instead of one left alone. */
+export function stripColumns(width, count) {
+  if (!count) return 1;
+  const fit = Math.max(1, Math.min(count, Math.floor(width / STRIP_CELL_PX)));
+  return Math.ceil(count / Math.ceil(count / fit));
+}
+
 /** What needs attention goes first; providers with nothing to show are only named. */
 export function splitProviders(report) {
   const urgency = (p) => Math.max(-1, ...p.windows.filter((w) => !w.expired).map((w) => w.usedPct));

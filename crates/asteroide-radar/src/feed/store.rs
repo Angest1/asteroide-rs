@@ -2,7 +2,7 @@
 //! the whole text of truncated events.
 
 use asteroide_domain::feed::{ChatFeedEvent, FeedDraft, ToolSource};
-use asteroide_domain::radar::ProviderKind;
+use asteroide_domain::radar::{ProviderKind, STATUS_BACKGROUND};
 use asteroide_domain::sanitize::sanitize_chat_text;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -259,6 +259,22 @@ impl FeedStore {
             close(tool, status, ended_at_ms, source == ToolSource::Radar);
             if tool.status != before {
                 out.push((session.to_string(), id));
+            }
+        }
+        out
+    }
+
+    /// Commands said to go on in the background: session, call and start.
+    pub fn background_calls(&self) -> Vec<(String, String, i64)> {
+        let mut out = Vec::new();
+        for (id, ring) in &self.rings {
+            for ev in &ring.events {
+                let tool = ev.metadata.as_ref().and_then(|m| m.tool.as_ref());
+                if let Some(tool) = tool.filter(|t| t.status == STATUS_BACKGROUND) {
+                    if let Some(call) = &tool.call_id {
+                        out.push((id.clone(), call.clone(), ev.timestamp));
+                    }
+                }
             }
         }
         out

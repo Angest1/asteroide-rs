@@ -1,6 +1,5 @@
 /** Keeps the rows of the live chat in step with their blocks without losing the place of the reader. */
 import { getActiveLocale } from '../i18n.js';
-import { blockVersion, buildBlock } from './radar-feed-rows.js';
 import { patch } from './radar-morph.js';
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -8,10 +7,10 @@ const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.mat
 
 export class FeedRowList {
   /**
-   * `make` says how a block is built and when it changed; the live chat has its own.
+   * `make` says how a block is built and when it changed; each chat has its own.
    * With `make.inPlace(block)` a changed row is updated instead of replaced.
    */
-  constructor(scroller, list, view, make = { build: buildBlock, version: blockVersion }) {
+  constructor(scroller, list, view, make) {
     this.make = make;
     this.scroller = scroller;
     this.list = list;

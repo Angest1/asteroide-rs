@@ -13,7 +13,8 @@ use crate::feed::{ChatLogAdapter, FeedUpdate, SourceState, WatchPath};
 use crate::scanner::{file_meta_len_mtime, file_mtime_ms};
 
 const MAX_FILES: usize = 40;
-const TAIL_BYTES: u64 = 512 * 1024;
+/// The output of the commands fills most of a log, so with less the requests of the user are left out.
+const TAIL_BYTES: u64 = 4 * 1024 * 1024;
 const HEAD_BYTES: u64 = 128 * 1024;
 const LIST_EVERY: Duration = Duration::from_secs(10);
 /// Chunks of 2 MB read from one file per visit.

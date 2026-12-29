@@ -16,10 +16,12 @@ import {
   SmoothCamera,
   ActivityPulse,
   canvasSize,
+  changedInset,
   drawBeat,
   edgeColor,
   fitCanvas,
   fitText,
+  freeArea,
   hexToRgba,
   phaseColor,
   readRadarPalette,
@@ -49,6 +51,8 @@ export class RadarMindMapCanvas {
     this.pool = new AnimatedNodePool({ posSpeed: 8.5, fadeSpeed: 7.5 });
     this.cam = new SmoothCamera();
     this.frame = new AutoFrame(canvas);
+    // Room taken by the floating panels.
+    this.inset = { left: 0, right: 0, bottom: 0 };
     this.selectedId = null;
     this.hoveredId = null;
     this.hasInitialLayout = false;
@@ -160,8 +164,12 @@ export class RadarMindMapCanvas {
   }
 
   zoomBy(factor) {
-    const rect = canvasSize(this.canvas);
-    this.zoomAround(rect.width / 2, rect.height / 2, factor);
+    const free = this.free();
+    this.zoomAround(free.cx, free.cy, factor);
+  }
+
+  free() {
+    return freeArea(canvasSize(this.canvas), this.inset);
   }
 
   fitToView(immediate = false) {
@@ -175,13 +183,15 @@ export class RadarMindMapCanvas {
       box.minX = Math.min(box.minX, item.tx - 104);
       box.maxX = Math.max(box.maxX, item.tx + 104);
       box.minY = Math.min(box.minY, item.ty - 44);
-      box.maxY = Math.max(box.maxY, item.ty + 44);
+      // An agent has its name card underneath.
+      box.maxY = Math.max(box.maxY, item.ty + (item.data.kind === 'session' ? 80 : 44));
     }
-    const width = Math.max(120, rect.width - 48);
-    const height = Math.max(120, rect.height - 88);
+    const free = this.free();
+    const width = Math.max(120, free.width - 48);
+    const height = Math.max(120, free.height - 88);
     const zoom = Math.min(1.2, width / (box.maxX - box.minX), height / (box.maxY - box.minY));
-    const x = rect.width / 2 - ((box.minX + box.maxX) / 2) * zoom;
-    const y = 24 + height / 2 - ((box.minY + box.maxY) / 2) * zoom;
+    const x = free.cx - ((box.minX + box.maxX) / 2) * zoom;
+    const y = free.top + 24 + height / 2 - ((box.minY + box.maxY) / 2) * zoom;
     if (immediate || this.reducedMotion) this.cam.setImmediate(x, y, zoom);
     else this.cam.setTarget(x, y, zoom);
     this.loop.start();
@@ -193,26 +203,38 @@ export class RadarMindMapCanvas {
     this.loop.start();
   }
 
+  setInset(inset) {
+    const next = changedInset(this.inset, inset);
+    if (!next) return;
+    this.inset = next;
+    this.relayout();
+  }
+
+  /** The room changed: arrange for its new shape and frame again, unless the user is looking at something. */
   relayout() {
-    if (this.frame.on && this.hasInitialLayout) this.fitToView();
+    const { width, height } = canvasSize(this.canvas);
+    if (!this.frame.on || !this.hasInitialLayout || !width || !height) return;
+    this.pool.sync(this.computeRadialMindMap(), this.reducedMotion);
+    this.version += 1;
+    this.fitToView();
   }
 
   focusNode(nodeId) {
     const item = this.pool.get(nodeId);
     if (!item) return;
-    const rect = canvasSize(this.canvas);
+    const free = this.free();
     this.selectedId = nodeId;
     this.frame.set('focus');
     const z = Math.max(this.cam.tzoom, 1.0);
-    this.cam.setTarget(rect.width / 2 - item.tx * z, rect.height / 2 - item.ty * z, z);
+    this.cam.setTarget(free.cx - item.tx * z, free.cy - item.ty * z, z);
     this.loop.start();
   }
 
   resize() {
     if (!fitCanvas(this.canvas, this.ctx)) return;
-    const rect = canvasSize(this.canvas);
-    this.relayout?.();
-    if (!this.hasInitialLayout) this.cam.setImmediate(rect.width / 2, rect.height / 2, 1);
+    this.relayout();
+    const free = this.free();
+    if (!this.hasInitialLayout) this.cam.setImmediate(free.cx, free.cy, 1);
     this.draw(performance.now());
   }
 
@@ -262,9 +284,9 @@ export class RadarMindMapCanvas {
     const leaves = sortNodesStable(this.nodes.filter((n) => n.kind === 'file' || n.kind === 'command'));
     const targets = new Map();
 
-    // The finished layout is widened to the shape of the window.
-    const rect = canvasSize(this.canvas);
-    this.stretch = Math.max(1, Math.min(1.45, rect.width / Math.max(1, rect.height)));
+    // The finished layout is widened to the shape of the free room.
+    const free = this.free();
+    this.stretch = Math.max(1, Math.min(1.45, free.width / Math.max(1, free.height)));
 
     // Agents of one project stay together, and the project sits on their side.
     const projectOf = new Map(this.edges.filter((e) => e.kind === 'belongs_to').map((e) => [e.target, e.source]));

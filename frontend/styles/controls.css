@@ -122,7 +122,7 @@
   transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-spring);
   overflow-wrap: anywhere;
   word-break: break-word;
-  white-space: normal;
+  white-space: pre-line;
   box-sizing: border-box;
 }
 .swe-tooltip[data-placement="bottom"] { transform: translateY(-2px); }

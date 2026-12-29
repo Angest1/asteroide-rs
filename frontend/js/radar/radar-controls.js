@@ -28,6 +28,19 @@ const VIEW_ICONS = {
   code: 'file',
 };
 
+const TIP_GAP = 14;
+
+/** Where the tooltip goes: beside the pointer, on its other side when it does not fit, never outside. */
+export function tooltipPlace(point, box, stage) {
+  const side = (at, size, room) => {
+    const after = at + TIP_GAP;
+    const start = after + size <= room - 4 ? after : at - TIP_GAP - size;
+    return Math.round(Math.max(4, Math.min(start, room - size - 4)));
+  };
+  return { left: side(point.x, box.width, stage.width), top: side(point.y, box.height, stage.height) };
+}
+
+/** `sx`, `sy`: point inside the canvas of the view, which can start beside the floating panel. */
 export function renderNodeTooltip(node, sx, sy) {
   const tip = $('#radar-tooltip');
   if (!tip) return;
@@ -52,8 +65,10 @@ export function renderNodeTooltip(node, sx, sy) {
   );
   const stage = tip.parentElement.getBoundingClientRect();
   const box = tip.getBoundingClientRect();
-  tip.style.left = `${Math.round(Math.max(0, Math.min(sx, stage.width - box.width - 16)))}px`;
-  tip.style.top = `${Math.round(Math.max(0, Math.min(sy, stage.height - box.height - 16)))}px`;
+  const canvas = tip.parentElement.querySelector('.radar-view-panel:not(.hidden) .radar-canvas')?.getBoundingClientRect() || stage;
+  const at = tooltipPlace({ x: sx + canvas.left - stage.left, y: sy + canvas.top - stage.top }, box, stage);
+  tip.style.left = `${at.left}px`;
+  tip.style.top = `${at.top}px`;
 }
 
 export function decorateRadarChrome(R) {

@@ -349,7 +349,9 @@ pub fn parse_claude_line(
                 out.push(ctx.turn_done("completed"));
             }
         }
-        _ => match val.pointer("/message/content") {
+        // Only these are new: `api-request-blob` lines repeat old messages, and an old answer read
+        // again would end a command that still runs.
+        "user" => match val.pointer("/message/content") {
             Some(Value::String(text)) => out.extend(claude_prompt(&ctx, &val, text)),
             Some(Value::Array(blocks)) => {
                 for block in blocks {
@@ -379,6 +381,7 @@ pub fn parse_claude_line(
             }
             _ => {}
         },
+        _ => {}
     }
 
     if subagent.is_some() {
@@ -390,16 +393,20 @@ pub fn parse_claude_line(
     out
 }
 
-/// Traces of subagents only say in the text of the answer that the command goes on.
+/// Traces of subagents only say in the text of the answer that the command goes on. After a time
+/// limit, the notice comes behind what the command had printed: only the last lines are looked at.
 fn claude_went_to_background(result: &Value) -> bool {
     let content = result.get("content").unwrap_or(&Value::Null);
     let text = content
         .as_str()
         .or_else(|| content.pointer("/0/text").and_then(Value::as_str))
         .unwrap_or("");
+    let moved =
+        |line: &str| line.starts_with("Command ") && line.contains(" moved to the background (ID:");
     let first = text.lines().next().unwrap_or("");
     first.starts_with("Command running in background with ID:")
-        || (first.starts_with("Command ") && first.contains(" moved to the background (ID:"))
+        || moved(first)
+        || text.lines().rev().take(4).any(moved)
 }
 
 /// Calls and results of the `<task-notification>` blocks that start a text.
@@ -986,6 +993,17 @@ mod tests {
     }
 
     #[test]
+    fn a_repeated_copy_of_the_conversation_is_not_news() {
+        let line = |kind: &str| {
+            format!(
+                r#"{{"type":"{kind}","sessionId":"s","message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"t1","content":"[Result not shown]"}},{{"type":"text","text":"Hola"}}]}}}}"#
+            )
+        };
+        assert!(parse_claude_line(&line("api-request-blob"), "s", "", 1).is_empty());
+        assert_eq!(parse_claude_line(&line("user"), "s", "", 1).len(), 2);
+    }
+
+    #[test]
     fn a_subagent_tells_its_background_commands_only_in_the_text() {
         let line = |kind: &str, meta: bool, content: &str| {
             format!(
@@ -997,6 +1015,7 @@ mod tests {
             "Command running in background with ID: b1. Output is being written to: x",
             "Command did not complete within its 120s timeout and was moved to the background (ID: b1). x",
             "Command was moved to the background (ID: b1) after running for 180s. x",
+            "test a ok\\ntest b ok\\n\\nCommand did not complete within its 178s timeout and was moved to the background (ID: b1). x\\nmore",
         ] {
             let l = line("user", false, &format!(r#"[{{"type":"tool_result","tool_use_id":"t1","content":"{said}"}}]"#));
             let ev = parse(&l);
