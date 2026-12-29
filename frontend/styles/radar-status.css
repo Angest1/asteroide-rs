@@ -315,6 +315,31 @@
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
 }
+/* An orchestrator and, hanging from it, the agents it launched (`D-083`). Each block is placed by its
+   own parent, so the ones that slide do not add their moves. */
+.agent-group { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.agent-subs { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.agent-sub { --px: var(--accent); --phase-now: var(--px); --line: var(--border-light); position: relative; min-width: 0; padding-left: 30px; }
+.agent-sub::before, .agent-sub::after { content: ''; position: absolute; left: 17px; background: var(--line); }
+.agent-sub::before { top: 0; bottom: 0; width: 2px; }
+.agent-sub:last-child::before { bottom: auto; height: 23px; }
+.agent-sub::after { top: 21px; width: 11px; height: 2px; }
+.agent-done .agent-sub { padding-left: 0; }
+.agent-done .agent-sub::before, .agent-done .agent-sub::after { display: none; }
+.agent-sub-head { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px 4px 6px; border-radius: var(--radius-sm); font-size: 12.5px; cursor: pointer; list-style: none; }
+.agent-sub-head::-webkit-details-marker { display: none; }
+.agent-sub-head:hover { background: var(--surface-hover); }
+.agent-sub-head .mascot.is-mini { --mini: 0.52; }
+.agent-sub-head > .ui-icon { width: 14px; height: 14px; flex-shrink: 0; margin: 0 5px; color: var(--diff-add); }
+.agent-sub-title { flex: 1; min-width: 0; overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.agent-sub-head .agent-phase, .agent-sub-head .agent-call { flex-shrink: 0; }
+.agent-sub-head .agent-time { margin-left: 0; }
+.agent-sub.is-idle .agent-sub-title, .agent-done > .agent-more > summary .agent-sub-title { color: var(--text-soft); }
+.agent-sub.needs-you > .agent-more > summary { box-shadow: inset 0 0 0 1px var(--warning); }
+.agent-sub-more { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 8px; padding: 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--surface-raised) 88%, transparent); }
+.agent-sub-name { font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.agent-sub-more > .agent-phase { white-space: normal; }
+.agent-show { align-self: flex-start; }
 .agent-stage { display: grid; place-items: center; align-self: start; width: 78px; height: 58px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--px) 16%, transparent); }
 .agent-head { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
 .agent-who { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
@@ -335,7 +360,7 @@
 .phase-piece.is-review { background: var(--warning); }
 .agent-card { --phase-now: var(--px); }
 /* In the green of Codex a running phase would look finished. */
-.agent-card[data-provider="codex"] { --phase-now: var(--accent); }
+:is(.agent-card, .agent-sub)[data-provider="codex"] { --phase-now: var(--accent); }
 
 .agent-title {
   display: -webkit-box;
@@ -363,12 +388,12 @@
 .agent-steps li.is-completed .ui-icon, .roadmap-phase.is-done .ui-icon { color: var(--diff-add); }
 .agent-steps li.is-in_progress .ui-icon, .roadmap-phase.is-running .ui-icon { color: var(--accent); }
 
-.agent-card[data-provider="claude"] { --px: var(--claude); }
-.agent-card[data-provider="codex"] { --px: var(--codex); }
-.agent-card:is([data-provider="antigravity"], [data-provider="gemini_cli"]) { --px: var(--gemini); }
-.agent-card[data-provider="copilot"] { --px: #60a5fa; }
-.agent-card[data-provider="cursor"] { --px: #f472b6; }
-.agent-card[data-provider="opencode"] { --px: var(--opencode); }
+:is(.agent-card, .agent-sub)[data-provider="claude"] { --px: var(--claude); }
+:is(.agent-card, .agent-sub)[data-provider="codex"] { --px: var(--codex); }
+:is(.agent-card, .agent-sub):is([data-provider="antigravity"], [data-provider="gemini_cli"]) { --px: var(--gemini); }
+:is(.agent-card, .agent-sub)[data-provider="copilot"] { --px: #60a5fa; }
+:is(.agent-card, .agent-sub)[data-provider="cursor"] { --px: #f472b6; }
+:is(.agent-card, .agent-sub)[data-provider="opencode"] { --px: var(--opencode); }
 /* Character: the official logo, its accessory and what it is doing. Only `transform` and `opacity` move. */
 .mascot { position: relative; display: block; width: 78px; height: 58px; color: var(--text); }
 .mascot-body { position: absolute; bottom: 7px; left: 14px; width: 38px; height: 38px; transform-origin: 50% 100%; }
@@ -454,8 +479,9 @@
 .strip-move .ui-icon { width: 14px; height: 14px; }
 
 /* Motion of the cards (`agents-motion.js` moves them; here is what comes in and what opens). */
-.agent-card.is-entering, .status-card.is-entering > .agent-card { animation: agent-in 380ms var(--ease-out) backwards; }
-.status-card.is-entering > .agent-card { animation-delay: calc(min(var(--i, 0), 8) * 45ms); }
+.agent-sub.is-entering { animation: agent-line-in 320ms var(--ease-out) backwards; }
+.agent-group.is-entering, .status-card.is-entering > .agent-group { animation: agent-in 380ms var(--ease-out) backwards; }
+.status-card.is-entering > .agent-group { animation-delay: calc(min(var(--i, 0), 8) * 45ms); }
 @keyframes agent-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
 .agent-ghost { position: fixed; z-index: 30; pointer-events: none; }
 .agent-stage, .agent-name { transition: background 260ms var(--ease-out), color 260ms var(--ease-out); }
@@ -468,7 +494,7 @@
 .agent-steps li.is-completed .ui-icon { animation: step-done 320ms var(--ease-spring) backwards; }
 @keyframes step-done { from { opacity: 0; transform: scale(0.3); } }
 /* What unfolds comes down from its head; `agents-motion.js` slides what is under it. */
-:is(.agent-steps, .status-fold)[open]::details-content { animation: fold-in 260ms var(--ease-out) backwards; }
+:is(.agent-steps, .agent-more, .status-fold)[open]::details-content { animation: fold-in 260ms var(--ease-out) backwards; }
 @keyframes fold-in { from { opacity: 0; transform: translateY(-8px); } }
 .status-fold > summary::after { transition: transform 220ms var(--ease-out); }
 

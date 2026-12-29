@@ -3,7 +3,7 @@
 use asteroide_domain::feed::{ChatRole, ToolSource};
 use asteroide_domain::radar::ProviderKind;
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::jsonl::{JsonlAdapter, LineParser};
 use super::{push, str_of, text};
@@ -11,7 +11,7 @@ use crate::feed::tail::Line;
 use crate::feed::telemetry::push_telemetry;
 use crate::feed::FeedUpdate;
 use crate::parsers::{parse_codex_line, parse_ts_ms};
-use crate::scanner::{file_stem, find_recent_files};
+use crate::scanner::{file_stem, find_recent_files, link_codex_parent};
 
 pub fn adapter(home: &Path) -> JsonlAdapter {
     JsonlAdapter::new(
@@ -22,6 +22,7 @@ pub fn adapter(home: &Path) -> JsonlAdapter {
         |_, file| {
             Box::new(CodexLines {
                 stem: file_stem(file, "codex"),
+                file: file.to_path_buf(),
                 last_request: (String::new(), 0),
             })
         },
@@ -30,6 +31,7 @@ pub fn adapter(home: &Path) -> JsonlAdapter {
 
 struct CodexLines {
     stem: String,
+    file: PathBuf,
     /// Some versions write each request twice, in two formats.
     last_request: (String, i64),
 }
@@ -87,8 +89,10 @@ impl LineParser for CodexLines {
             }
             _ => {}
         }
+        let mut events = parse_codex_line(&line.text, &self.stem, "", mtime);
+        link_codex_parent(&self.file, &mut events);
         push_telemetry(
-            parse_codex_line(&line.text, &self.stem, "", mtime),
+            events,
             ToolSource::Log,
             &format!("line:{}", line.offset),
             out,
@@ -138,5 +142,29 @@ mod tests {
         let all = format!("{events:?}");
         assert!(!all.contains("OCULTO") && !all.contains("SALIDA"));
         assert_eq!(events[0].workspace, "E:\\demo");
+    }
+
+    #[test]
+    fn a_subagent_knows_the_conversation_that_launched_it() {
+        let home = tempfile::tempdir().unwrap();
+        let day = home.path().join(".codex/sessions/2026/12/25");
+        write(
+            &day.join("rollout-1-boss.jsonl"),
+            r#"{"timestamp":"2026-12-25T10:00:00Z","type":"session_meta","payload":{"cwd":"E:\\demo"}}
+"#,
+        );
+        write(
+            &day.join("rollout-2-kid.jsonl"),
+            r#"{"timestamp":"2026-12-25T10:00:01Z","type":"session_meta","payload":{"cwd":"E:\\demo","parent_thread_id":"boss"}}
+"#,
+        );
+        let mut store = FeedStore::default();
+        poll(&mut adapter(home.path()), &mut store);
+        let parent = |id: &str| store.session(id).unwrap().parent_session_id.clone();
+        assert_eq!(
+            parent("codex:rollout-2-kid").as_deref(),
+            Some("codex:rollout-1-boss")
+        );
+        assert_eq!(parent("codex:rollout-1-boss"), None);
     }
 }

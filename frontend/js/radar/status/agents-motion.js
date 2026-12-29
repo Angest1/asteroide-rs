@@ -17,7 +17,7 @@ function seenTop(el) {
   return el.offsetTop + left;
 }
 
-const BLOCKS = '.agent-card, .agent-body > *';
+const BLOCKS = '.agent-group, .agent-sub, .agent-body > *';
 
 /** The card goes out over the page, so the list can close the gap at once. */
 function leave(card, rect, view) {
@@ -49,7 +49,7 @@ export function slideBlocks(host, update, selector) {
   for (const [el, by] of slides) {
     if (Math.abs(by) < 1) continue;
     // The one that goes up passes over the others.
-    const zIndex = by > 0 && el.matches('.agent-card') ? 1 : 0;
+    const zIndex = by > 0 && el.matches('.agent-group') ? 1 : 0;
     el.animate([{ transform: `translateY(${by}px)`, zIndex }, { transform: 'none', zIndex }], { id: ID, duration: MOVE_MS, easing: EASE });
   }
 }
@@ -57,7 +57,7 @@ export function slideBlocks(host, update, selector) {
 /** `update` paints the new data. */
 export function moveAgents(host, update) {
   const view = host.getBoundingClientRect();
-  const cards = [...host.querySelectorAll('.agent-card')].map((el) => [el, el.getBoundingClientRect()]);
+  const cards = [...host.querySelectorAll('.agent-group')].map((el) => [el, el.getBoundingClientRect()]);
   slideBlocks(host, update, BLOCKS);
   if (still()) return;
   for (const [el, rect] of cards) if (!el.isConnected) leave(el, rect, view);
@@ -67,7 +67,7 @@ export function moveAgents(host, update) {
 export function bindFolds(host) {
   host.addEventListener('click', (e) => {
     const fold = e.target.closest('summary')?.parentElement;
-    if (!fold?.matches('.agent-steps, .status-fold')) return;
+    if (!fold?.matches('.agent-steps, .agent-more, .status-fold')) return;
     e.preventDefault();
     slideBlocks(host, () => { fold.open = !fold.open; }, `.status-card, ${BLOCKS}`);
   });

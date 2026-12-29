@@ -105,6 +105,23 @@ export function asAction(ev) {
   };
 }
 
+/** The command as a node of the graph, which is how the right panel shows it. */
+export function commandNode(ev, session) {
+  const action = asAction(ev);
+  const running = isRunning(action);
+  return {
+    id: `cmd:${session?.radarSessionId || session?.id || ev.sessionId}::${action.commandSummary}`,
+    kind: 'command',
+    label: action.commandSummary,
+    detail: action.detailRedacted || '',
+    provider: ev.provider,
+    phase: action.status === 'error' ? 'error' : 'running_command',
+    running,
+    active: running,
+    lastActivityMs: running ? action.timestampMs : action.endedAtMs || action.timestampMs,
+  };
+}
+
 export function toolState(action) {
   if (isRunning(action)) return t(action.status === 'background' ? 'feed.inBackground' : 'feed.running');
   const took = action.endedAtMs ? action.endedAtMs - action.timestampMs : 0;

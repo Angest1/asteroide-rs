@@ -59,12 +59,40 @@
   font-size: 13px;
   line-height: 1.5;
 }
+/* The rail has the color of the provider; the bubbles of a row are one piece (`D-080`, `D-087`). */
+.live-row { --thread: var(--thread-dark); position: relative; padding-left: 16px; }
+:root[data-theme="light"] .live-row { --thread: var(--thread-light); }
+.live-row::before {
+  content: '';
+  position: absolute;
+  inset: 8px auto 8px 6px;
+  width: 3px;
+  border-radius: var(--radius-full);
+  background: var(--thread);
+  transform-origin: 50% 50%;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.live-row.is-joined { margin-top: -7px; padding-top: 2px; border-top-color: transparent; border-top-left-radius: 0; border-top-right-radius: 0; }
+.live-row.is-joined::before { top: 0; }
+.live-row:has(+ .is-joined) { border-bottom-color: transparent; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.live-row:has(+ .is-joined)::before { bottom: -2px; }
+.live-row.is-helper { margin-left: 18px; }
+.live-row.is-hot { --edge: color-mix(in srgb, var(--thread) 55%, var(--border)); border-inline-color: var(--edge); }
+.live-row.is-hot:not(.is-joined) { border-top-color: var(--edge); }
+.live-row.is-hot:not(:has(+ .is-joined)) { border-bottom-color: var(--edge); }
+.live-row.is-hot::before { transform: scaleX(1.7); }
+/* The conversation that goes on, on its own line under the agent and its project. */
+.live-talk { display: flex; flex: 1 0 100%; gap: 5px; min-width: 0; margin: 1px 0 3px; padding-left: 21px; color: var(--text-soft); }
+.live-talk-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-user :is(.live-talk, .live-resumes) { color: inherit; }
+.live-resumes { flex-shrink: 0; color: var(--muted); }
 .live-user { background: var(--bubble-user-bg); color: var(--bubble-user-text); border-color: transparent; }
 .live-who {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 0 6px;
   width: 100%;
   min-height: 24px;
   margin-bottom: 2px;
@@ -80,7 +108,7 @@
 .live-who:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .live-who .brand-logo { width: 15px; height: 15px; flex-shrink: 0; }
 .live-who strong { flex-shrink: 0; color: var(--text); font-weight: 600; }
-.live-where { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.live-where { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .live-user .live-where { color: inherit; }
 .live-row .feed-message { font-size: 13px; line-height: 1.5; color: inherit; }
 .live-row :is(.feed-user, .feed-system) .feed-body,
@@ -93,8 +121,27 @@
 .live-thinking_summary .radar-icon { width: 14px; height: 14px; flex-shrink: 0; margin-top: 3px; color: var(--accent-purple); }
 .live-tool { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; }
 .live-tool .radar-event-icon { width: 20px; height: 20px; flex-shrink: 0; }
-.live-tool-text { min-width: 0; overflow-wrap: anywhere; }
-.live-state { margin-left: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.live-tool-text { display: -webkit-box; flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.live-earlier {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.live-earlier:hover { color: var(--text); }
+.live-earlier .ui-icon { width: 14px; height: 14px; margin: 0 3px; flex-shrink: 0; color: var(--muted); transition: transform var(--dur-2) var(--ease-out); }
+.live-earlier[aria-expanded="true"] .ui-icon { transform: rotate(90deg); }
+.live-failed { color: var(--diff-del); }
+.live-state { flex-shrink: 0; padding-top: 2px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .live-jump { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); background: var(--surface-raised); box-shadow: var(--shadow-1); }
 
@@ -115,6 +162,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .live-jump,
+  .live-row::before,
+  .live-earlier .ui-icon,
   .live-tool .radar-event-icon { transition: none; }
   .radar-live,
   .radar-live *,

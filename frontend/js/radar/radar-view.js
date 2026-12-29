@@ -587,6 +587,7 @@ export function initRadarMode({ onUpdate, onViewChange, onOpenFile, resolveFile,
       onAll: clearRadarSelection,
       onOpen: (sessionId) => { setRadarViewMode('feed'); if (sessionId) R.feed?.openSession(sessionId); },
       onOpenFile: (fullPath, opts) => openFileInRightDrawer(fullPath, opts),
+      onOpenCommand: (node) => R.rightDrawer?.openNode(R.snapshot?.nodes?.find((n) => n.id === node.id) || node),
       onInset: (inset) => {
         R.inset = { ...inset, right: R.rightInset };
         applyCanvasInsets();

@@ -6,14 +6,16 @@
 import { modelChip } from '../format.js';
 import { api } from '../api.js';
 import { element, icon, safeStorage } from '../dom.js';
-import { onLocaleChange, t } from '../i18n.js';
+import { onLocaleChange, t, tPlural } from '../i18n.js';
 import { agentMark } from './status/agent-mark.js';
+import { bindThreadHover, paintThread, splitRun, tie } from './chat/chat-threads.js';
 import { eventMatches, FeedModel, toBlocks } from './radar-feed-model.js';
 import { FeedRowList } from './radar-feed-list.js';
 import { FeedSource } from './radar-feed-source.js';
-import { actionLine, asAction, badge, buildMessage, clock, projectName, sessionTitle, toolState } from './radar-feed-rows.js';
+import { actionLine, asAction, badge, buildMessage, clock, commandNode, projectName, sessionTitle, toolState } from './radar-feed-rows.js';
 import { providerMeta } from './radar-graph.js';
 import { actionIcon } from './radar-icons.js';
+import { preview } from './radar-model.js';
 import { flash } from './radar-morph.js';
 
 const STORE_KEY = 'asteroide.graph.chat';
@@ -58,14 +60,19 @@ const rowMaker = {
     sessionTitle(session),
     session?.workspace,
     session?.model,
+    block.joined, block.resumes, block.speaker, block.root, block.nested, view.runs.has(block.key),
     ...block.events.map((e) => `${e.content.length}:${e.metadata?.tool?.status || ''}:${e.metadata?.tool?.endedAtMs || ''}:${view.full.has(e.id)}`),
   ].join('|'),
   build: (block, session, view) => {
-    const row = element('article', `live-row live-${block.role}`);
+    const row = element('article', `live-row live-${block.role}${block.joined ? ' is-joined' : ''}${block.nested ? ' is-helper' : ''}`);
     row.dataset.key = block.key;
-    row.append(buildHead(block, session, view));
+    paintThread(row, block.root, providerMeta(session?.provider || block.events[0].provider).tones);
+    if (block.speaker) row.append(buildHead(block, session, view));
     if (block.role === 'tool_event') {
-      for (const ev of block.events) row.append(toolLine(ev, view));
+      const { earlier, shown } = splitRun(block.events);
+      const open = view.runs.has(block.key);
+      if (earlier.length) row.append(earlierButton(block.key, earlier, open, view));
+      for (const ev of open ? block.events : shown) row.append(toolLine(ev, session, view));
     } else {
       const text = buildMessage(block.events[0], view);
       if (block.role === 'thinking_summary') text.prepend(actionIcon('brain'));
@@ -79,9 +86,11 @@ function buildHead(block, session, view) {
   const ev = block.events[0];
   const provider = session?.provider || ev.provider;
   const agent = providerMeta(provider).label;
+  const title = sessionTitle(session);
   const head = element('button', 'live-who');
   head.type = 'button';
-  head.title = t('chat.onlySessionTitle', { title: sessionTitle(session) });
+  // The card has no title unless it goes on, so it is said here, cut when it is a whole request.
+  head.title = block.resumes ? t('feed.onlyThis') : t('chat.onlySessionTitle', { title: preview(title, 60) });
   head.onclick = () => session && view.onPick(session);
   head.append(
     agentMark(session?.radarSessionId || session?.id || ev.sessionId, provider, { helper: Boolean(session?.parentSessionId) }),
@@ -90,29 +99,49 @@ function buildHead(block, session, view) {
     element('span', 'live-where', [session?.parentSessionId && t('feed.subagentBranch'), projectName(session?.workspace)].filter(Boolean).join(' · ')),
     clock(ev),
   );
+  if (block.resumes) {
+    const talk = element('span', 'live-talk');
+    talk.append(element('span', 'live-resumes', t('chat.resumes')), element('span', 'live-talk-name', title));
+    head.append(talk);
+  }
   return head;
 }
 
-function toolLine(ev, view) {
+/** The line that keeps the first actions of a long run, and says if any of them failed. */
+function earlierButton(key, earlier, open, view) {
+  const btn = element('button', 'live-earlier');
+  btn.type = 'button';
+  btn.dataset.key = 'earlier';
+  btn.setAttribute('aria-expanded', String(open));
+  btn.append(icon('chevron-right'), element('span', '', tPlural('chat.earlierActions', earlier.length)));
+  const failed = earlier.filter((ev) => ev.metadata?.tool?.status === 'error').length;
+  if (failed) btn.append(element('span', 'live-failed', t('feed.withError', { count: failed })));
+  btn.onclick = () => view.onRun(key, !open);
+  return btn;
+}
+
+function toolLine(ev, session, view) {
   const action = asAction(ev);
   const line = element('div', 'live-tool');
   line.dataset.key = ev.id;
   const text = element('span', 'live-tool-text', actionLine(action));
+  line.append(badge(action), text);
   const state = action.status === 'error' ? t('chat.failedTag') : toolState(action);
   if (state) {
     const small = element('small', 'live-state', state);
     small.dataset.key = state;
-    text.append(small);
+    line.append(small);
   }
-  line.append(badge(action), text);
-  if (action.targetPath && !action.commandSummary && view?.onOpenFile) {
+  const isFile = action.targetPath && !action.commandSummary;
+  if (isFile || action.commandSummary) {
     line.classList.add('is-clickable');
     line.setAttribute('role', 'button');
     line.tabIndex = 0;
-    line.title = `${t('inspector.openFile')}: ${action.targetPath}`;
+    line.title = t(isFile ? 'inspector.openFile' : 'chat.openCommand');
     const open = (e) => {
       e.stopPropagation();
-      view.onOpenFile(action.targetPath, { preferDiff: action.fileAction === 'edit' || action.fileAction === 'write' });
+      if (isFile) view.onOpenFile(action.targetPath, { preferDiff: action.fileAction === 'edit' || action.fileAction === 'write' });
+      else view.onOpenCommand(commandNode(ev, session));
     };
     line.onclick = open;
     line.onkeydown = (e) => {
@@ -123,7 +152,7 @@ function toolLine(ev, view) {
 }
 
 export class RadarLiveChat {
-  constructor(root, panel, toggle, { onPick, onAll, onOpen, onOpenFile, onInset, onMode }) {
+  constructor(root, panel, toggle, { onPick, onAll, onOpen, onOpenFile, onOpenCommand, onInset, onMode }) {
     Object.assign(this, { root, panel, toggle, onInset, onMode, body: panel.parentElement });
     const saved = safeStorage('get', STORE_KEY);
     // Migrate legacy `panel` -> `fixed` and `0` -> `off` cleanly (`D-024`).
@@ -152,7 +181,7 @@ export class RadarLiveChat {
         this.draw();
       },
     });
-    this.buildShell({ onPick, onAll, onOpen, onOpenFile });
+    this.buildShell({ onPick, onAll, onOpen, onOpenFile, onOpenCommand });
     toggle.onclick = () => {
       const names = Object.keys(MODE_KEYS);
       this.setMode(names[(names.indexOf(this.mode) + 1) % names.length]);
@@ -173,7 +202,7 @@ export class RadarLiveChat {
     this.setMode(this.mode);
   }
 
-  buildShell({ onPick, onAll, onOpen, onOpenFile }) {
+  buildShell({ onPick, onAll, onOpen, onOpenFile, onOpenCommand }) {
     const head = element('header', 'live-head');
     this.title = element('strong', 'radar-clip');
     this.all = element('button', 'radar-chip', t('feed.viewAll'));
@@ -199,7 +228,18 @@ export class RadarLiveChat {
     this.list = element('div', 'live-list');
     this.scroller.append(this.status, this.list);
     this.scroller.addEventListener('scroll', () => this.noteScroll(), { passive: true });
-    this.view = { whole: true, full: new Map(), open: new Set(), notes: new Map(), onPick, onOpenFile };
+    this.view = {
+      whole: true,
+      full: new Map(),
+      open: new Set(),
+      notes: new Map(),
+      runs: new Set(),
+      onPick,
+      onOpenFile,
+      onOpenCommand,
+      onRun: (key, open) => this.openRun(key, open),
+    };
+    this.paintHot = bindThreadHover(this.list);
     this.rows = new FeedRowList(this.scroller, this.list, this.view, rowMaker);
 
     this.jump = element('button', 'radar-chip live-jump hidden');
@@ -284,7 +324,7 @@ export class RadarLiveChat {
   }
 
   restart() {
-    this.settledSize = '';
+    this.settledTop = 0;
     this.following = true;
     this.unread = 0;
     this.newest = '';
@@ -343,16 +383,35 @@ export class RadarLiveChat {
   }
 
   noteScroll() {
-    const { scrollHeight, scrollTop, clientHeight } = this.scroller;
-    if (!clientHeight || this.settledSize !== `${scrollHeight}x${clientHeight}`) return;
-    this.following = scrollHeight - scrollTop - clientHeight < AT_END_PX;
-    if (this.following) this.unread = 0;
+    if (this.reachEnd()) return;
+    // When the content grows the place does not change: only the reader goes up.
+    if (!this.scroller.clientHeight || this.scroller.scrollTop >= this.settledTop) return;
+    this.following = false;
     this.drawJump();
   }
 
+  /** At the end there is nothing to jump to, whatever took the reader there. */
+  reachEnd() {
+    const { scrollHeight, scrollTop, clientHeight } = this.scroller;
+    if (!clientHeight || scrollHeight - scrollTop - clientHeight >= AT_END_PX) return false;
+    this.following = true;
+    this.unread = 0;
+    this.drawJump();
+    return true;
+  }
+
+  /** Opening a run to read it pauses the follow, or the end would take it out of sight. */
+  openRun(key, open) {
+    if (open) {
+      this.view.runs.add(key);
+      this.following = false;
+    } else this.view.runs.delete(key);
+    this.draw();
+  }
+
   settle() {
-    if (this.following) this.scroller.scrollTop = this.scroller.scrollHeight;
-    this.settledSize = `${this.scroller.scrollHeight}x${this.scroller.clientHeight}`;
+    if (this.following || this.reachEnd()) this.scroller.scrollTop = this.scroller.scrollHeight;
+    this.settledTop = this.scroller.scrollTop;
   }
 
   draw() {
@@ -360,8 +419,9 @@ export class RadarLiveChat {
     this.drawTimer = null;
     if (!this.panelOpen || !this.chatActive || !this.on) return;
     const events = this.model.events.filter((ev) => eventMatches(ev, this.model.sessions.get(ev.sessionId), this.filters));
-    const blocks = toBlocks(events).slice(-(SHOWN + this.unread));
+    const blocks = tie(toBlocks(events).slice(-(SHOWN + this.unread)), this.model.sessions);
     this.rows.draw(blocks, this.model.sessions, this.following);
+    this.paintHot();
     this.complete(blocks);
     const text = this.failed
       ? `${t('feed.failed')}. ${t('feed.retrying')}`
@@ -377,6 +437,7 @@ export class RadarLiveChat {
   complete(blocks) {
     const shown = new Set(blocks.map((b) => b.key));
     for (const id of this.view.full.keys()) if (!shown.has(id)) this.view.full.delete(id);
+    for (const key of this.view.runs) if (!shown.has(key)) this.view.runs.delete(key);
     for (const id of this.asked) if (!shown.has(id)) this.asked.delete(id);
     for (const { events: [ev], role } of blocks) {
       if (!ev.isTruncated || role === 'tool_event' || this.asked.has(ev.id)) continue;
@@ -399,7 +460,7 @@ export class RadarLiveChat {
 
   drawJump() {
     this.jump.classList.toggle('hidden', this.following);
-    const text = this.unread ? `${this.unread} ${this.unread === 1 ? 'nuevo' : 'nuevos'}` : 'Ir al final';
+    const text = this.unread ? tPlural('feed.newMessages', this.unread) : t('feed.toEnd');
     if (this.jump.dataset.text === text) return;
     this.jump.dataset.text = text;
     this.jump.replaceChildren(icon('arrow-down'), text);

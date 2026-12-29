@@ -522,9 +522,15 @@ pub fn parse_codex_line(
                     SessionOrigin::App
                 }
             });
-            if str_of(payload, "thread_source") == Some("subagent") {
+            // Its own reviewers say it only in `source`.
+            if str_of(payload, "thread_source") == Some("subagent")
+                || payload.pointer("/source/subagent").is_some()
+            {
                 ev.origin = Some(SessionOrigin::Subagent);
             }
+            // The id of the thread: `link_codex_parent` turns it into the session of its log.
+            ev.parent_session_id =
+                str_of(payload, "parent_thread_id").map(|id| format!("codex:{id}"));
             vec![ev]
         }
         ("turn_context", _) | ("event_msg", "task_started") | ("response_item", "reasoning") => {

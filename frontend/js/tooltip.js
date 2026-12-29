@@ -39,9 +39,16 @@ function placementFor(target) {
   node.style.left = `${Math.round(left)}px`;
 }
 
+/** A tooltip that says again what is already in sight, whole, only covers the screen. */
+function repeats(target, text) {
+  if (target.textContent.trim() !== text.trim()) return false;
+  return [target, ...target.querySelectorAll('*')].every((node) => !node.clientWidth
+    || (node.scrollWidth <= node.clientWidth + 1 && node.scrollHeight <= node.clientHeight + 1));
+}
+
 function show(target) {
   const text = tooltipText(target);
-  if (!text) return;
+  if (!text || repeats(target, text)) return;
   clearTimeout(hideTimer);
   const node = ensureTip();
   node.textContent = text;

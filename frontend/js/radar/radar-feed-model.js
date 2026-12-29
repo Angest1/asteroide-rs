@@ -71,17 +71,18 @@ export function eventMatches(ev, session, filters) {
 }
 
 /**
- * Blocks to draw: one per message, and one for each run of tool calls. `head` marks where another
- * conversation starts, or the same one after a long pause.
+ * Blocks to draw: one per message, and one for each run of tool calls. `pause` marks the ones that
+ * come long after the message before.
  */
 export function toBlocks(events) {
   const blocks = [];
   let last = null;
   for (const ev of events) {
-    const head = !last || last.sessionId !== ev.sessionId || ev.timestamp - last.timestamp > GAP_MS;
+    const pause = Boolean(last) && ev.timestamp - last.timestamp > GAP_MS;
+    const head = !last || last.sessionId !== ev.sessionId || pause;
     const block = blocks[blocks.length - 1];
     if (!head && ev.role === 'tool_event' && block.role === 'tool_event') block.events.push(ev);
-    else blocks.push({ key: ev.id, role: ev.role, sessionId: ev.sessionId, events: [ev] });
+    else blocks.push({ key: ev.id, role: ev.role, sessionId: ev.sessionId, events: [ev], pause });
     last = ev;
   }
   return blocks;

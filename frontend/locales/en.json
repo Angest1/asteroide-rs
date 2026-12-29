@@ -370,6 +370,10 @@
     "agentsCount_other": "{count} agents"
   },
   "chat": {
+    "resumes": "↳ continues:",
+    "earlierActions_one": "{count} earlier action",
+    "earlierActions_other": "{count} earlier actions",
+    "openCommand": "See the whole command",
     "liveTitle": "Live chat",
     "exitCanvas": "Exit · Esc",
     "modeFixed": "Fixed",
@@ -824,6 +828,10 @@
     "paceFast": "{left} of the usage left and {time} % of the time: you are spending too fast"
   },
   "agents": {
+    "helpers": "Subagents of {title}",
+    "finished_one": "{count} finished",
+    "finished_other": "{count} finished",
+    "showInGraph": "Show in the graph",
     "title": "Agents",
     "none": "No agents working right now.",
     "steps": "Show steps",
@@ -834,7 +842,6 @@
       "review": "In review:"
     },
     "progress": "{done} of {total} steps",
-    "since": "for {time}",
     "eta": "≈ {time} left",
     "tokens": "{n} tokens",
     "others_one": "and {count} more agent",

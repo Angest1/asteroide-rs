@@ -309,7 +309,8 @@ impl TraceScanner {
             let tail = self.tail(db, &file);
             for line in tail.head.iter().chain(&tail.lines) {
                 let ws = self.workspace_of(&session_id, "Codex Workspace");
-                let evs = parse_codex_line(line, &session_id, &ws, tail.mtime_ms);
+                let mut evs = parse_codex_line(line, &session_id, &ws, tail.mtime_ms);
+                link_codex_parent(&file, &mut evs);
                 self.remember_workspace(&session_id, &evs, "Codex Workspace");
                 out.extend(evs);
             }
@@ -759,6 +760,57 @@ pub(crate) fn file_stem(path: &Path, fallback: &str) -> String {
         .and_then(|s| s.to_str())
         .unwrap_or(fallback)
         .to_string()
+}
+
+/// Codex names the parent of a subagent by its thread, but a session is the name of its log
+/// (`rollout-<date>-<thread>.jsonl`). A parent without a log is no parent: nothing could show it.
+pub(crate) fn link_codex_parent(file: &Path, events: &mut [TelemetryEvent]) {
+    for ev in events {
+        ev.parent_session_id = ev
+            .parent_session_id
+            .take()
+            .and_then(|id| codex_log_of(file, id.trim_start_matches("codex:")))
+            .filter(|parent| parent != file)
+            .map(|parent| format!("codex:{}", file_stem(&parent, "codex")));
+    }
+}
+
+/// Log of a thread, searched from the log of one it launched: first its day, then all of them.
+fn codex_log_of(near: &Path, thread: &str) -> Option<PathBuf> {
+    if thread.is_empty() {
+        return None;
+    }
+    let suffix = format!("-{thread}.jsonl");
+    let day = near.parent()?;
+    find_by_suffix(day, &suffix, 0).or_else(|| {
+        // `sessions/YYYY/MM/DD`: any other layout is not walked, or it would leave the folder.
+        let dated = day.ancestors().take(3).all(|d| {
+            d.file_name()
+                .is_some_and(|n| n.to_string_lossy().bytes().all(|b| b.is_ascii_digit()))
+        });
+        let root = day.ancestors().nth(3).filter(|_| dated)?;
+        find_by_suffix(root, &suffix, 3)
+    })
+}
+
+fn find_by_suffix(dir: &Path, suffix: &str, depth: usize) -> Option<PathBuf> {
+    let mut folders = Vec::new();
+    for entry in fs::read_dir(dir).ok()?.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            folders.push(entry.path());
+        } else if entry.file_name().to_string_lossy().ends_with(suffix) {
+            return Some(entry.path());
+        }
+    }
+    // The newest first: a subagent starts soon after its parent.
+    folders.sort_unstable_by(|a, b| b.cmp(a));
+    folders
+        .iter()
+        .filter(|_| depth > 0)
+        .find_map(|d| find_by_suffix(d, suffix, depth - 1))
 }
 
 /// Workspace encoded in the folder right below `root`.

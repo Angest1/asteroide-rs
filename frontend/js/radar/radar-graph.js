@@ -52,7 +52,7 @@ const PROVIDER_META = {
 export function providerMeta(provider) {
   const meta = PROVIDER_META[provider] || { color: '#60a5fa', light: '#1d4ed8', emblem: 'AI', label: String(provider || t('common.agent')) };
   const isLight = document.documentElement.dataset.theme === 'light';
-  return { color: isLight ? meta.light : meta.color, emblem: meta.emblem, label: meta.label };
+  return { color: isLight ? meta.light : meta.color, tones: { dark: meta.color, light: meta.light }, emblem: meta.emblem, label: meta.label };
 }
 
 export function phaseLabel(phase) {

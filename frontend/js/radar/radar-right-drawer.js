@@ -17,7 +17,7 @@ import { elapsed, originLabel, phaseLabel, providerMeta } from './radar-graph.js
 import { actionIcon, nodeAction, nodeOps, phaseIcon } from './radar-icons.js';
 import { agentMark } from './status/agent-mark.js';
 import { LivePane, sectionHead } from './radar-live-pane.js';
-import { actionNow, ago, commandText, fileKey, fileNodeId, nodeName, oldestFirst } from './radar-model.js';
+import { actionNow, ago, commandText, fileKey, fileNodeId, isRunning, nodeName, oldestFirst } from './radar-model.js';
 import { morph } from './radar-morph.js';
 
 const kindLabel = (kind) => t(`graph.kind.${kind}`, {}, kind || '');
@@ -724,7 +724,10 @@ export class RadarRightDrawer {
 
   renderGenericNodeEntry(node) {
     const snap = this.snapshot;
-    const current = (snap?.nodes || []).find((n) => n.id === node.id) || node;
+    const found = (snap?.nodes || []).find((n) => n.id === node.id);
+    // Out of the graph, what the node said when it was opened is old: only a call still open says that it runs.
+    const running = !found && (snap?.recentEvents || []).some((ev) => isRunning(ev) && `cmd:${ev.sessionId}::${ev.commandSummary}` === node.id);
+    const current = found || { ...node, running, active: running };
     const act = nodeAction(current, nodeOps(snap?.edges).get(node.id));
     this.setHeader(act.icon, act.tone, nodeName(current), kindLabel(node.kind));
 

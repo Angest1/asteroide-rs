@@ -1,4 +1,6 @@
-use asteroide_domain::radar::{AgentPhase, GraphNodeKind, ProviderKind, RadarConfig};
+use asteroide_domain::radar::{
+    AgentPhase, GraphNodeKind, ProviderKind, RadarConfig, SessionOrigin,
+};
 use asteroide_radar::{ProviderRoots, RadarService};
 use asteroide_store::RadarDb;
 use chrono::Utc;
@@ -126,4 +128,56 @@ async fn scans_all_six_providers_detects_collision_and_ignores_credentials() {
     assert!(!snap_json.contains("sk-ant-topsecret"));
     assert!(!snap_json.contains("sk-opencode-secret"));
     assert!(snap.generated_at_ms >= now_ms);
+}
+
+#[tokio::test]
+async fn links_a_codex_subagent_with_the_log_of_its_parent() {
+    let tmp = tempdir().unwrap();
+    let codex = tmp.path().join("codex");
+    let now = Utc::now().to_rfc3339();
+    let log = |day: &str, name: &str, payload: &str| {
+        let dir = codex.join("2026").join("12").join(day);
+        fs::create_dir_all(&dir).unwrap();
+        let line = format!(
+            "{{\"type\":\"session_meta\",\"timestamp\":\"{now}\",\"payload\":{{\"cwd\":\"E:\\\\demo\"{payload}}}}}\n"
+        );
+        fs::write(dir.join(format!("{name}.jsonl")), line).unwrap();
+    };
+    log("28", "rollout-2026-12-28T23-59-00-boss", "");
+    log(
+        "28",
+        "rollout-2026-12-28T23-59-30-near",
+        r#","source":{"subagent":{"other":"guardian"}},"parent_thread_id":"boss""#,
+    );
+    log(
+        "29",
+        "rollout-2026-12-29T00-01-00-late",
+        r#","thread_source":"subagent","parent_thread_id":"boss""#,
+    );
+    log(
+        "29",
+        "rollout-2026-12-29T00-02-00-lost",
+        r#","thread_source":"subagent","parent_thread_id":"gone""#,
+    );
+
+    let roots = ProviderRoots {
+        codex_sessions: codex,
+        ..Default::default()
+    };
+    let db = RadarDb::open(tmp.path().join("radar.db")).unwrap();
+    let service = RadarService::start(db, roots, RadarConfig::default());
+    let snap = service.get_snapshot("1h", false, None, None).unwrap();
+    service.shutdown();
+
+    let parent = |end: &str| {
+        let session = snap.sessions.iter().find(|s| s.id.ends_with(end)).unwrap();
+        session.parent_session_id.as_deref()
+    };
+    let boss = Some("codex:rollout-2026-12-28T23-59-00-boss");
+    assert_eq!(parent("-boss"), None);
+    assert_eq!(parent("-near"), boss);
+    assert_eq!(parent("-late"), boss, "launched after midnight");
+    assert_eq!(parent("-lost"), None, "its log is not here");
+    let near = snap.sessions.iter().find(|s| s.id.ends_with("-near"));
+    assert_eq!(near.unwrap().origin, Some(SessionOrigin::Subagent));
 }
