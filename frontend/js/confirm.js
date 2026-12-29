@@ -1,4 +1,5 @@
 import { $, element, icon } from './dom.js';
+import { t } from './i18n.js';
 
 /**
  * Enterprise confirmation modal controller.
@@ -8,7 +9,7 @@ import { $, element, icon } from './dom.js';
  * @param {string} [options.title] - Modal heading
  * @param {string} [options.message] - Main explanatory message
  * @param {string} [options.detail] - Extra detail, caveat, or hint
- * @param {string} [options.eyebrow] - Category eyebrow (e.g. 'SEGURIDAD', 'REBOBINAR')
+ * @param {string} [options.eyebrow] - Category eyebrow (e.g. 'SECURITY')
  * @param {string} [options.confirmText] - Confirm button label
  * @param {string} [options.cancelText] - Cancel button label
  * @param {'warning'|'danger'|'info'|'accent'} [options.variant] - Visual theme variant
@@ -17,12 +18,12 @@ import { $, element, icon } from './dom.js';
  */
 export function confirmDialog(options = {}) {
   const {
-    title = '¿Estás seguro?',
-    message = 'Esta acción no se puede deshacer.',
+    title = t('dialog.confirmTitle'),
+    message = t('dialog.confirmMessage'),
     detail = '',
-    eyebrow = 'CONFIRMACIÓN',
-    confirmText = 'Confirmar',
-    cancelText = 'Cancelar',
+    eyebrow = t('dialog.confirmEyebrow'),
+    confirmText = t('common.confirm'),
+    cancelText = t('common.cancel'),
     variant = 'warning',
     iconName = 'alert',
   } = options;
@@ -160,14 +161,14 @@ export function confirmDialog(options = {}) {
  */
 export function promptDialog(options = {}) {
   const {
-    title = 'Introduce un valor',
+    title = t('dialog.promptTitle'),
     message = '',
     label = '',
     value = '',
     placeholder = '',
-    confirmText = 'Aceptar',
-    cancelText = 'Cancelar',
-    eyebrow = 'ENTRADA',
+    confirmText = t('common.accept'),
+    cancelText = t('common.cancel'),
+    eyebrow = t('dialog.promptEyebrow'),
     iconName = 'edit',
     variant = 'accent',
     selectBasename = false,
@@ -271,9 +272,9 @@ function createPromptDialogElement() {
   badge.append(icon('edit'));
 
   const titles = element('div');
-  const eyebrow = element('p', 'eyebrow', 'ENTRADA');
+  const eyebrow = element('p', 'eyebrow', t('dialog.promptEyebrow'));
   eyebrow.id = 'prompt-eyebrow';
-  const title = element('h2', '', 'Introduce un valor');
+  const title = element('h2', '', t('dialog.promptTitle'));
   title.id = 'prompt-title';
   titles.append(eyebrow, title);
   headerWithIcon.append(badge, titles);
@@ -281,7 +282,7 @@ function createPromptDialogElement() {
   const close = element('button', 'icon-button');
   close.id = 'close-prompt';
   close.type = 'button';
-  close.setAttribute('aria-label', 'Cerrar');
+  close.setAttribute('aria-label', t('common.close'));
   close.append(icon('close'));
   heading.append(headerWithIcon, close);
 
@@ -303,10 +304,10 @@ function createPromptDialogElement() {
   error.setAttribute('role', 'alert');
 
   const actions = element('div', 'dialog-actions');
-  const cancel = element('button', 'secondary-button', 'Cancelar');
+  const cancel = element('button', 'secondary-button', t('common.cancel'));
   cancel.id = 'cancel-prompt';
   cancel.type = 'button';
-  const accept = element('button', 'primary-button', 'Aceptar');
+  const accept = element('button', 'primary-button', t('common.accept'));
   accept.id = 'accept-prompt';
   accept.type = 'button';
   actions.append(cancel, accept);
@@ -327,8 +328,8 @@ function createConfirmDialogElement() {
 
   const titles = element('div');
   titles.append(
-    element('p', 'eyebrow', 'CONFIRMACIÓN'),
-    element('h2', '', '¿Estás seguro?'),
+    element('p', 'eyebrow', t('dialog.confirmEyebrow')),
+    element('h2', '', t('dialog.confirmTitle')),
   );
   titles.querySelector('p').id = 'confirm-eyebrow';
   titles.querySelector('h2').id = 'confirm-title';
@@ -338,7 +339,7 @@ function createConfirmDialogElement() {
   const close = element('button', 'icon-button');
   close.id = 'close-confirm';
   close.type = 'button';
-  close.setAttribute('aria-label', 'Cerrar');
+  close.setAttribute('aria-label', t('common.close'));
   close.append(icon('close'));
 
   heading.append(headerWithIcon, close);
@@ -350,14 +351,14 @@ function createConfirmDialogElement() {
   detail.id = 'confirm-detail';
 
   const actions = element('div', 'dialog-actions');
-  const cancel = element('button', 'secondary-button', 'Cancelar');
+  const cancel = element('button', 'secondary-button', t('common.cancel'));
   cancel.id = 'cancel-confirm';
   cancel.type = 'button';
 
   const accept = element('button', 'primary-button btn-warning');
   accept.id = 'accept-confirm';
   accept.type = 'button';
-  const span = element('span', '', 'Confirmar');
+  const span = element('span', '', t('common.confirm'));
   span.id = 'confirm-accept-text';
   accept.append(span);
 

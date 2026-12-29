@@ -2,6 +2,7 @@
  * Shared Animation (60 FPS while something moves), Theme Palette, Stable Ordering & Lightweight 3D Math.
  * Zero external dependencies — keeps the embedded Rust binary lean and CSP-safe.
  */
+import { t as tr } from '../i18n.js';
 
 let palette = null;
 
@@ -430,9 +431,9 @@ export function baseName(p) {
 export function dirName(p) {
   const s = String(p || '').replace(/\\/g, '/');
   const idx = s.lastIndexOf('/');
-  if (idx <= 0) return '(raíz)';
+  if (idx <= 0) return tr('common.rootDir');
   const parts = s.slice(0, idx).split('/').filter(Boolean);
-  return parts.slice(-2).join('/') || '(raíz)';
+  return parts.slice(-2).join('/') || tr('common.rootDir');
 }
 
 export function roundRectPath(ctx, x, y, w, h, r) {

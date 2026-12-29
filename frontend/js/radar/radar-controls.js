@@ -3,7 +3,10 @@ import { $, element } from '../dom.js';
 import { tPlural } from '../i18n.js';
 import { phaseLabel } from './radar-graph.js';
 import { actionIcon } from './radar-icons.js';
+import { getMediaThumbDataUrl } from './radar-media-thumbs.js';
 import { nodeName, preview } from './radar-model.js';
+import { initRadarHeader } from './radar-header.js';
+import { startSparkline } from './radar-kpi.js';
 import { bindSummaryDetail } from './radar-summary.js';
 
 export const VIEW_KEYS = ['graph', 'opsfloor', 'matrix', 'coupling', 'telemetry', 'mindmap', 'treemap', 'sankey', 'pulse', 'cortex3d', 'feed', 'code'];
@@ -30,7 +33,19 @@ export function renderNodeTooltip(node, sx, sy) {
   if (!tip) return;
   if (!node) { tip.classList.add('hidden'); return; }
   tip.classList.remove('hidden');
+  const thumbUrl = node.kind === 'file' ? getMediaThumbDataUrl(node.fullPath || node.label) : '';
+  let thumbNode = '';
+  if (thumbUrl) {
+    const img = document.createElement('img');
+    img.className = 'radar-tooltip-thumb';
+    img.src = thumbUrl;
+    img.width = 192;
+    img.height = 128;
+    img.alt = '';
+    thumbNode = img;
+  }
   tip.replaceChildren(
+    thumbNode,
     element('strong', '', nodeName(node)),
     element('div', 'muted', [node.phase ? phaseLabel(node.phase) : '', node.eventCount ? tPlural('graph.eventsCount', node.eventCount) : ''].filter(Boolean).join(' · ')),
     node.fullPath || node.subtitle ? element('div', 'radar-mono radar-clip-4', preview(node.fullPath || node.subtitle)) : '',
@@ -41,17 +56,23 @@ export function renderNodeTooltip(node, sx, sy) {
   tip.style.top = `${Math.round(Math.max(0, Math.min(sy, stage.height - box.height - 16)))}px`;
 }
 
-export function decorateRadarChrome() {
+export function decorateRadarChrome(R) {
   for (const tab of document.querySelectorAll('.radar-view-tabs [data-radar-view]')) {
     tab.prepend(actionIcon(VIEW_ICONS[tab.dataset.radarView]));
   }
   for (const item of document.querySelectorAll('.radar-more-item')) {
     item.querySelector('strong')?.prepend(actionIcon(VIEW_ICONS[item.dataset.radarView]));
   }
-  bindSummaryDetail($('#radar-kpi-strip'));
+  bindSummaryDetail($('#radar-kpi-strip'), startSparkline);
   for (const label of document.querySelectorAll('.radar-kpi-label[data-icon]')) {
-    label.prepend(actionIcon(label.dataset.icon));
+    const text = element('span', 'radar-kpi-label-text', label.textContent);
+    if (label.dataset.i18n) {
+      text.dataset.i18n = label.dataset.i18n;
+      delete label.dataset.i18n;
+    }
+    label.replaceChildren(actionIcon(label.dataset.icon), text);
   }
+  initRadarHeader(R, VIEW_KEYS);
 }
 
 export function bindArrowKeys(host, selector) {
@@ -117,21 +138,6 @@ export function bindRadarStageControls(R, { setRadarViewMode, refreshRadarNow, a
     clearTimeout(R.filterTimer);
     R.filterTimer = setTimeout(() => void refreshRadarNow(true), 250);
   });
-
-  const kpiStrip = $('#radar-kpi-strip');
-  const kpiToggle = $('#radar-kpi-toggle');
-  if (kpiStrip && kpiToggle) {
-    const apply = (vis) => {
-      kpiStrip.classList.toggle('is-kpi-hidden', !vis);
-      kpiToggle.setAttribute('aria-pressed', String(vis));
-    };
-    apply(localStorage.getItem('asteroide.radar.kpiHudVisible') !== '0');
-    kpiToggle.addEventListener('click', () => {
-      const next = kpiStrip.classList.contains('is-kpi-hidden');
-      apply(next);
-      try { localStorage.setItem('asteroide.radar.kpiHudVisible', next ? '1' : '0'); } catch { /* ignore */ }
-    });
-  }
 
   $('#radar-zoom-in')?.addEventListener('click', () => activeCanvasView()?.zoomBy?.(1.2));
   $('#radar-zoom-out')?.addEventListener('click', () => activeCanvasView()?.zoomBy?.(0.83));

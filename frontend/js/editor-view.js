@@ -8,7 +8,17 @@ import { expandTreePath, parentDirOf, renderSidebarTree, setTreeChangedOnly, set
 import { showNotice } from './ui.js';
 import { $, element, icon, safeStorage } from './dom.js';
 import { highlightCode, languageFor } from './editor-highlighter.js';
+import { isSvgPath, isTextPreviewPath, mediaKindFor, mountMediaViewer, renderTextDocument } from './media-viewer.js';
 import { t } from './i18n.js';
+
+let editorMediaHandle = null;
+
+function disposeEditorMedia() {
+  if (editorMediaHandle) {
+    editorMediaHandle.dispose();
+    editorMediaHandle = null;
+  }
+}
 
 export function savePinnedTabs() {
   safeStorage('set', 'swe-pinned-tabs', JSON.stringify([...S.pinnedTabPaths]));
@@ -73,7 +83,7 @@ export function renderEditorTabs() {
     pinBtn.type = 'button';
     pinBtn.dataset.action = 'pin-editor-tab';
     pinBtn.dataset.path = tab.path;
-    pinBtn.title = tab.pinned ? t('editor.unpin', null, 'Desfijar pestaña') : t('editor.pin', null, 'Fijar pestaña');
+    pinBtn.title = tab.pinned ? t('editor.unpin') : t('editor.pin');
     pinBtn.setAttribute('aria-label', pinBtn.title);
     pinBtn.append(icon('pin', 'editor-tab-pin-icon'));
     item.append(pinBtn);
@@ -158,19 +168,19 @@ export function updateEditorStatus() {
   const pinBtn = $('#editor-pin-toggle');
   if (status) {
     const kb = Math.max(1, Math.round(tab.content.length / 1024));
-    status.textContent = `${kb} KB · ${t('editor.readOnly', null, 'Solo lectura')}`;
+    status.textContent = `${kb} KB · ${t('editor.readOnly')}`;
   }
   if (pinBtn) {
     pinBtn.classList.toggle('active', Boolean(tab.pinned));
     const span = pinBtn.querySelector('span');
-    if (span) span.textContent = tab.pinned ? t('editor.pinned', null, 'Fijado') : t('editor.pin', null, 'Fijar');
+    if (span) span.textContent = tab.pinned ? t('editor.pinned') : t('editor.pin');
   }
 }
 
 export function renderUnifiedDiff(diffText) {
   const viewer = element('div', 'diff-code-viewer');
   if (!diffText || !diffText.trim()) {
-    viewer.append(element('div', 'diff-empty-viewer', t('editor.noDiff', null, 'Sin cambios respecto a HEAD.')));
+    viewer.append(element('div', 'diff-empty-viewer', t('editor.noDiff')));
     return viewer;
   }
   let oldLn = 0;
@@ -225,6 +235,7 @@ export function renderEditor() {
   const bar = $('.editor-bar');
   const body = $('.editor-body');
   if (!tab) {
+    disposeEditorMedia();
     empty?.classList.remove('hidden');
     bar?.classList.add('hidden');
     body?.classList.add('hidden');
@@ -241,10 +252,21 @@ export function renderEditor() {
   const gutter = $('#editor-gutter');
   const scroll = $('#editor-scroll');
   const diffPane = $('#editor-diff');
+  const mediaPane = $('#editor-media');
   const diffToggle = $('#editor-diff-toggle');
+  const previewToggle = $('#editor-preview-toggle');
+  const isMedia = Boolean(mediaKindFor(tab.path)) && !isSvgPath(tab.path);
+  const canPreview = isTextPreviewPath(tab.path) || isSvgPath(tab.path);
+  disposeEditorMedia();
+
+  if (previewToggle) {
+    previewToggle.classList.toggle('hidden', !canPreview);
+    previewToggle.classList.toggle('active', Boolean(canPreview && tab.preview && !tab.diff));
+  }
+
   if (notice) {
-    if (tab.binary) {
-      notice.textContent = t('editor.binaryNotice', null, 'Archivo binario: no se puede visualizar como texto.');
+    if (tab.binary && !isMedia) {
+      notice.textContent = t('editor.binaryNotice');
       notice.classList.remove('hidden');
     } else {
       notice.classList.add('hidden');
@@ -252,6 +274,26 @@ export function renderEditor() {
   }
   diffToggle?.classList.toggle('active', Boolean(tab.diff));
 
+  if ((isMedia || (canPreview && tab.preview)) && !tab.diff && mediaPane) {
+    clearEditorSearchTarget();
+    gutter?.classList.add('hidden');
+    scroll?.classList.add('hidden');
+    diffPane?.classList.add('hidden');
+    mediaPane.classList.remove('hidden');
+    updateEditorStatus();
+    updateTreeSelection();
+    if (isMedia || isSvgPath(tab.path)) {
+      editorMediaHandle = mountMediaViewer(mediaPane, {
+        url: `/api/workspace/media?path=${encodeURIComponent(tab.path)}`,
+        filePath: tab.path,
+      });
+    } else {
+      renderTextDocument(mediaPane, tab.content || '', tab.path);
+    }
+    return;
+  }
+
+  mediaPane?.classList.add('hidden');
   if (tab.diff) {
     clearEditorSearchTarget();
     gutter?.classList.add('hidden');
@@ -288,23 +330,38 @@ export async function openFileEditor(relPath, { quiet = false, revealLine = 0, r
   if (!target) return;
   let tab = S.editorTabs.find((item) => item.path === target);
   if (!tab) {
-    try {
-      const result = await api(`/api/workspace/file?path=${encodeURIComponent(target)}`);
-      const name = target.split('/').pop() || target;
+    const name = target.split('/').pop() || target;
+    if (mediaKindFor(target) && !isSvgPath(target)) {
       tab = {
         path: target,
         name,
-        content: result.content || '',
-        binary: result.binary === true,
-        language: languageFor(name),
+        content: '',
+        binary: true,
+        language: 'plaintext',
         diff: false,
         pinned: S.pinnedTabPaths.has(target),
       };
       S.editorTabs.push(tab);
       sortEditorTabs();
-    } catch (error) {
-      if (!quiet) showNotice(error.message, true);
-      return;
+    } else {
+      try {
+        const result = await api(`/api/workspace/file?path=${encodeURIComponent(target)}`);
+        tab = {
+          path: target,
+          name,
+          content: result.content || '',
+          binary: result.binary === true,
+          language: languageFor(name),
+          diff: false,
+          preview: isTextPreviewPath(target) || isSvgPath(target),
+          pinned: S.pinnedTabPaths.has(target),
+        };
+        S.editorTabs.push(tab);
+        sortEditorTabs();
+      } catch (error) {
+        if (!quiet) showNotice(error.message, true);
+        return;
+      }
     }
   }
   S.activeEditorPath = target;
@@ -368,7 +425,7 @@ export async function copyEditorPath(path) {
     await navigator.clipboard.writeText(path);
     showNotice(t('common.copied'));
   } catch {
-    showNotice(t('errors.copyFailed', null, 'No se pudo copiar al portapapeles.'), true);
+    showNotice(t('errors.copyFailed'), true);
   }
 }
 
@@ -379,17 +436,17 @@ function showEditorTabContextMenu(event, path) {
   event.stopPropagation();
   const parentDir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
   showContextMenu(event.clientX, event.clientY, [
-    { label: tab.pinned ? t('editor.unpin', null, 'Desfijar pestaña') : t('editor.pin', null, 'Fijar pestaña'), icon: tab.pinned ? 'pin-off' : 'pin', onSelect: () => togglePinEditorTab(path) },
-    { label: tab.diff ? t('editor.closeDiff', null, 'Ver código') : t('editor.diff', null, 'Ver diff'), icon: 'diff', onSelect: () => { S.activeEditorPath = path; tab.diff = !tab.diff; renderEditor(); } },
+    { label: tab.pinned ? t('editor.unpin') : t('editor.pin'), icon: tab.pinned ? 'pin-off' : 'pin', onSelect: () => togglePinEditorTab(path) },
+    { label: tab.diff ? t('editor.closeDiff') : t('editor.diff'), icon: 'diff', onSelect: () => { S.activeEditorPath = path; tab.diff = !tab.diff; renderEditor(); } },
     null,
     { label: t('common.close'), icon: 'close', onSelect: () => closeEditorTab(path) },
-    { label: t('editor.closeOthers', null, 'Cerrar otras'), icon: 'close', onSelect: () => closeEditorTabs(S.editorTabs.filter((i) => i.path !== path && !i.pinned).map((i) => i.path)) },
-    { label: t('editor.closeAll', null, 'Cerrar todas'), icon: 'close', onSelect: () => closeAllEditorTabs() },
+    { label: t('editor.closeOthers'), icon: 'close', onSelect: () => closeEditorTabs(S.editorTabs.filter((i) => i.path !== path && !i.pinned).map((i) => i.path)) },
+    { label: t('editor.closeAll'), icon: 'close', onSelect: () => closeAllEditorTabs() },
     null,
-    { label: t('inspector.revealInTree', null, 'Revelar en Explorador'), icon: 'tree', onSelect: () => void openInTree(path) },
-    parentDir ? { label: t('inspector.searchInDir', null, 'Buscar en carpeta contenedora…'), icon: 'search', onSelect: () => searchInDirectory(parentDir) } : null,
+    { label: t('inspector.revealInTree'), icon: 'tree', onSelect: () => void openInTree(path) },
+    parentDir ? { label: t('inspector.searchInDir'), icon: 'search', onSelect: () => searchInDirectory(parentDir) } : null,
     null,
-    { label: t('inspector.copyPath', null, 'Copiar ruta'), icon: 'copy', onSelect: () => void copyEditorPath(editorAbsolutePath(path)) },
-    { label: t('inspector.copyRelPath', null, 'Copiar ruta relativa'), icon: 'copy', onSelect: () => void copyEditorPath(path) },
+    { label: t('inspector.copyPath'), icon: 'copy', onSelect: () => void copyEditorPath(editorAbsolutePath(path)) },
+    { label: t('inspector.copyRelPath'), icon: 'copy', onSelect: () => void copyEditorPath(path) },
   ]);
 }

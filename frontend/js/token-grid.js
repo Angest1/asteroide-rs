@@ -3,6 +3,7 @@
  * The cells are built once and patched, so a day that grows lights up instead of repainting all.
  */
 import { fmtTokens } from './format.js';
+import { t } from './i18n.js';
 
 const pad = (value) => String(value).padStart(2, '0');
 
@@ -16,6 +17,20 @@ export function heatLevel(value, max) {
   if (ratio > 0.33) return 3;
   if (ratio > 0.1) return 2;
   return 1;
+}
+
+/** The last `days` days without dates or totals, for a corner with no room for the whole grid. */
+export function paintRecentDays(grid, byDay = {}, days = 14) {
+  const today = new Date();
+  const values = Array.from({ length: days }, (_, i) => byDay[dayKey(
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - i)),
+  )] || 0);
+  const max = Math.max(1, ...values);
+  if (grid.childElementCount !== days) grid.replaceChildren(...values.map(() => document.createElement('span')));
+  values.forEach((value, i) => {
+    const className = `heatmap-cell${value > 0 ? ` lvl-${heatLevel(value, max)}` : ''}`;
+    if (grid.children[i].className !== className) grid.children[i].className = className;
+  });
 }
 
 /** Draws `weeks` columns ending today into `grid` and returns the totals of the range. */
@@ -37,7 +52,7 @@ export function paintTokenGrid(grid, byDay = {}, weeks = 20) {
     total += value;
     if (value > 0) activeDays += 1;
     const className = `heatmap-cell${value > 0 ? ` lvl-${heatLevel(value, max)}` : ''}${key === dayKey(end) ? ' is-today' : ''}`;
-    cell.title = inRange ? `${key} · ${value > 0 ? fmtTokens(value) : 'sin uso'}` : `${key} · futuro`;
+    cell.title = inRange ? `${key} · ${value > 0 ? fmtTokens(value) : t('metrics.noUsage')}` : `${key} · ${t('metrics.future')}`;
     const changed = !first && cell.dataset.value !== String(value);
     cell.dataset.value = String(value);
     if (first) {

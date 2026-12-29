@@ -55,20 +55,46 @@ export function onLogoReady(redraw) {
   waiting.add(redraw);
 }
 
+function isCanvasValid(canvas) {
+  if (!canvas || canvas.width !== RASTER || canvas.height !== RASTER) return false;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+  if (typeof ctx.isContextLost === 'function' && ctx.isContextLost()) return false;
+  return true;
+}
+
+function rasterizeImage(img) {
+  const canvas = document.createElement('canvas');
+  canvas.width = RASTER;
+  canvas.height = RASTER;
+  // CPU-backed 2D surface prevents Chromium/WebView2 GPU texture eviction during long idle runs.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.clearRect(0, 0, RASTER, RASTER);
+  ctx.drawImage(img, 0, 0, RASTER, RASTER);
+  return canvas;
+}
+
 function bitmap(src) {
   let entry = images.get(src);
-  if (entry) return entry.canvas;
-  entry = { canvas: null };
+  if (entry) {
+    if (entry.img && (!entry.canvas || !isCanvasValid(entry.canvas))) {
+      entry.canvas = rasterizeImage(entry.img);
+      tinted.clear();
+    }
+    return entry.canvas;
+  }
+  entry = { canvas: null, img: null };
   images.set(src, entry);
   const img = new Image();
   img.onload = () => {
-    // Rasterized once: some logos carry blur filters that are too slow to repeat every frame.
-    const canvas = document.createElement('canvas');
-    canvas.width = RASTER;
-    canvas.height = RASTER;
-    canvas.getContext('2d').drawImage(img, 0, 0, RASTER, RASTER);
-    entry.canvas = canvas;
+    // Rasterized once onto a stable CPU-backed surface: some logos carry blur filters.
+    entry.img = img;
+    entry.canvas = rasterizeImage(img);
+    tinted.clear();
     for (const redraw of waiting) redraw();
+  };
+  img.onerror = () => {
+    if (images.get(src) === entry) images.delete(src);
   };
   img.src = src;
   return null;
@@ -77,11 +103,11 @@ function bitmap(src) {
 function tint(src, base, color) {
   const key = `${src}|${color}`;
   let canvas = tinted.get(key);
-  if (canvas) return canvas;
+  if (isCanvasValid(canvas)) return canvas;
   canvas = document.createElement('canvas');
   canvas.width = RASTER;
   canvas.height = RASTER;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(base, 0, 0);
   ctx.globalCompositeOperation = 'source-in';
   ctx.fillStyle = color;

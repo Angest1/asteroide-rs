@@ -1,0 +1,6 @@
+{
+  "name": "asteroide-limits",
+  "version": "0.1.0",
+  "description": "Sends this account's usage percentages to AsteroIDE on this computer (127.0.0.1). Nothing else.",
+  "license": "MIT"
+}

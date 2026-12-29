@@ -26,6 +26,7 @@ import {
   wrapText,
 } from './radar-anim.js';
 import { drawLogo, onLogoReady } from '../brand-logos.js';
+import { t as tr, tPlural } from '../i18n.js';
 import { phaseLabel, providerMeta } from './radar-graph.js';
 import { drawIcon, fileIcon, phaseIcon } from './radar-icons.js';
 import { fileNodeId, shortCommand } from './radar-model.js';
@@ -34,14 +35,14 @@ import { fileNodeId, shortCommand } from './radar-model.js';
 const SEP = '\u0000';
 
 const OPERATION = {
-  read: ['Lectura', 'file'],
-  search: ['Búsqueda', 'search'],
-  edit: ['Edición', 'pencil'],
-  write: ['Escritura', 'file-plus'],
-  delete: ['Borrado', 'trash'],
-  exec: ['Comando', 'terminal'],
-  tool: ['Herramienta', 'wrench'],
-  other: ['Razonamiento', 'brain'],
+  read: ['operation.read', 'file'],
+  search: ['operation.search', 'search'],
+  edit: ['operation.edit', 'pencil'],
+  write: ['operation.write', 'file-plus'],
+  delete: ['operation.delete', 'trash'],
+  exec: ['operation.exec', 'terminal'],
+  tool: ['operation.tool', 'wrench'],
+  other: ['operation.other', 'brain'],
 };
 
 const UI_FONT = '"Segoe UI", system-ui, sans-serif';
@@ -86,7 +87,7 @@ export class RadarSankeyCanvas {
           label: hit.label,
           phase: hit.phase || null,
           eventCount: hit.value,
-          subtitle: `${hit.colTitle} · peso ${hit.value} (${hit.pct} %)`,
+          subtitle: tr('operation.weight', { column: hit.colTitle, n: hit.value, pct: hit.pct }),
         }, sx, sy);
       } else {
         this.onHoverNode?.(null, 0, 0);
@@ -199,7 +200,7 @@ export class RadarSankeyCanvas {
 
     const cols = [
       {
-        title: 'Proveedor',
+        title: tr('common.provider'),
         items: byWeight(provCounts).map(([k, v]) => {
           const prov = k.slice(5);
           const meta = providerMeta(prov);
@@ -207,22 +208,22 @@ export class RadarSankeyCanvas {
         }),
       },
       {
-        title: 'Fase',
+        title: tr('common.phase'),
         items: byWeight(phaseCounts).slice(0, 7).map(([k, v]) => {
           const ph = k.slice(6);
           return { key: k, label: phaseLabel(ph), value: v, tone: ['phase', ph], icon: phaseIcon(ph), kind: 'phase', phase: ph };
         }),
       },
       {
-        title: 'Operación',
+        title: tr('operation.title'),
         items: byWeight(actionCounts).map(([k, v]) => {
           const act = k.slice(4);
           const [label, icon] = OPERATION[act] || [act, 'wrench'];
-          return { key: k, label, value: v, tone: ['action', act], icon, kind: 'action' };
+          return { key: k, label: tr(label), value: v, tone: ['action', act], icon, kind: 'action' };
         }),
       },
       {
-        title: narrow ? 'Destino' : 'Archivos y comandos',
+        title: narrow ? tr('operation.target') : tr('common.filesAndCommands'),
         items: topTargets.map(([k, v]) => {
           const isFile = k.startsWith('file:');
           const name = targetNames.get(k);
@@ -319,7 +320,7 @@ export class RadarSankeyCanvas {
         ctx.fillStyle = pal.muted;
         ctx.font = `500 13px ${UI_FONT}`;
         ctx.textAlign = 'center';
-        ctx.fillText('No hay actividad suficiente en este periodo.', rect.width / 2, rect.height / 2);
+        ctx.fillText(tr('operation.notEnough'), rect.width / 2, rect.height / 2);
       }
       return FPS.idle;
     }
@@ -342,7 +343,7 @@ export class RadarSankeyCanvas {
       ctx.fillText(b.colTitle, b.x, 24);
       ctx.fillStyle = pal.muted;
       ctx.font = `500 11px ${MONO_FONT}`;
-      ctx.fillText(`${b.colTotal} eventos`, b.x, 40);
+      ctx.fillText(tPlural('graph.eventsCount', b.colTotal), b.x, 40);
     }
 
     const hoverKey = this.hoveredBox?.key || null;
@@ -407,7 +408,7 @@ export class RadarSankeyCanvas {
       ctx.save();
       ctx.globalAlpha = (isConnected ? 1 : 0.34) * at.a;
       const age = this.flash.age(b.key, performance.now());
-      if (age !== null) drawRipple(ctx, at.x, at.y, at.w, at.h, 7, color, age);
+      if (age !== null) drawRipple(ctx, at.x, at.y, at.w, at.h, 9, color, age);
       paintCard(ctx, at.x, at.y, at.w, at.h, 9, pal, {
         accent: color,
         border: isHover ? pal.text : hexToRgba(color, 0.42),

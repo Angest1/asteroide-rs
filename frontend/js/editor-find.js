@@ -2,6 +2,7 @@
 import { S } from './state.js';
 import { editorTab, setEditorSearchTarget, syncEditorScroll } from './editor-view.js';
 import { $, element } from './dom.js';
+import { t } from './i18n.js';
 
 export function escapeRegex(string) {
   return String(string).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -193,7 +194,7 @@ export function runEditorFind({ keepIndex = false, selectMatch = false } = {}) {
     S.editorFindState.currentIndex = -1;
     markersContainer?.replaceChildren();
     wrap?.classList.add('has-error');
-    if (countEl) { countEl.textContent = 'Regex inválida'; countEl.classList.add('no-results'); }
+    if (countEl) { countEl.textContent = t('editor.badRegex'); countEl.classList.add('no-results'); }
     if (prevBtn) prevBtn.disabled = true;
     if (nextBtn) nextBtn.disabled = true;
     return;
@@ -244,7 +245,7 @@ export function runEditorFind({ keepIndex = false, selectMatch = false } = {}) {
   if (!matches.length) {
     S.editorFindState.currentIndex = -1;
     markersContainer?.replaceChildren();
-    if (countEl) { countEl.textContent = 'Sin resultados'; countEl.classList.add('no-results'); }
+    if (countEl) { countEl.textContent = t('editor.noResults'); countEl.classList.add('no-results'); }
     if (prevBtn) prevBtn.disabled = true;
     if (nextBtn) nextBtn.disabled = true;
     return;
@@ -327,10 +328,10 @@ export function updateEditorFindCount() {
   if (!countEl) return;
   const { matches, currentIndex } = S.editorFindState;
   if (!matches.length) {
-    countEl.textContent = 'Sin resultados';
+    countEl.textContent = t('editor.noResults');
     countEl.classList.add('no-results');
   } else {
-    countEl.textContent = `${currentIndex + 1} de ${matches.length}`;
+    countEl.textContent = t('common.nOfTotal', { n: currentIndex + 1, total: matches.length });
     countEl.classList.remove('no-results');
   }
 }

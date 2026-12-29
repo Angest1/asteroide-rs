@@ -1,10 +1,10 @@
 /**
- * Local Telemetry Hub & Hooks Settings Assistant (read-only, copy-only, opt-in) + ES/EN switcher.
+ * Local Telemetry Hub & Hooks Settings Assistant (read-only, copy-only, opt-in).
  * Never modifies third-party configuration files automatically (`ADR-0009`).
  */
 import { api, post } from './api.js';
 import { $, element } from './dom.js';
-import { getAvailableLocales, getLocalePref, onLocaleChange, setLocale, t } from './i18n.js';
+import { getLocalePref, onLocaleChange, setLocale, t } from './i18n.js';
 import { copyText, showNotice } from './ui.js';
 
 const PROVIDERS = ['claude', 'vscode', 'gemini', 'antigravity', 'codex', 'cursor'];
@@ -122,13 +122,6 @@ function renderStatus() {
     }
   }
 
-  for (const chip of document.querySelectorAll('[data-telemetry-open]')) {
-    chip.classList.toggle('active', Boolean(st?.listening));
-    chip.title = st?.listening
-      ? t('telemetry.statusActive', { addr: st.bindAddress })
-      : t('telemetry.statusInactive');
-  }
-
   if (countersEl && st?.counters) {
     const c = st.counters;
     const rows = [
@@ -180,33 +173,6 @@ function renderSnippets() {
   if (hooksCode) hooksCode.textContent = hooks;
 }
 
-function renderLanguagePicker() {
-  const host = $('#telemetry-lang-group');
-  const activePref = getLocalePref();
-  if (!host) return;
-  const options = [
-    { code: 'auto', label: t('settings.languageAuto') },
-    ...getAvailableLocales().map((loc) => ({ code: loc.code, label: loc.nativeName || loc.name || loc.code })),
-  ];
-  host.replaceChildren(...options.map((opt) => {
-    const on = opt.code === activePref;
-    const btn = element('button', `telemetry-lang-btn${on ? ' active' : ''}`, opt.label);
-    btn.type = 'button';
-    btn.dataset.localePick = opt.code;
-    btn.setAttribute('aria-pressed', String(on));
-    btn.addEventListener('click', async () => {
-      await setLocale(opt.code);
-      renderLanguagePicker();
-      renderStatus();
-      renderSnippets();
-      try {
-        await post('/api/telemetry/config', { locale: opt.code });
-      } catch { /* keep localStorage locale */ }
-    });
-    return btn;
-  }));
-}
-
 function syncFormFromStatus() {
   const st = state.status;
   if (!st) return;
@@ -237,48 +203,18 @@ export async function refreshTelemetryStatus() {
   } catch { /* offline / booting */ }
 }
 
-export function openTelemetryModal() {
-  const dlg = $('#telemetry-hub-dialog');
-  if (!dlg) return;
-  renderLanguagePicker();
-  renderSnippets();
-  if (!dlg.open) dlg.showModal();
-  void refreshTelemetryStatus();
+/** The figures are asked again only while the section is on screen. */
+export function watchTelemetry(on) {
   clearInterval(state.pollTimer);
-  state.pollTimer = setInterval(() => {
-    if (dlg.open) void refreshTelemetryStatus();
-  }, 3000);
-}
-
-export function buildTelemetryMenuItems() {
-  return [
-    {
-      id: 'telemetry-hub',
-      label: () => t('telemetry.menuItem'),
-      hint: () => (state.status?.listening ? `:${currentPort()}` : t('common.disabled')),
-      icon: 'activity',
-      run: () => openTelemetryModal(),
-    },
-  ];
+  state.pollTimer = null;
+  if (!on) return;
+  renderSnippets();
+  void refreshTelemetryStatus();
+  state.pollTimer = setInterval(() => void refreshTelemetryStatus(), 3000);
 }
 
 export function initTelemetryControls() {
-  const dlg = $('#telemetry-hub-dialog');
-  if (!dlg) return;
-
-  for (const btn of document.querySelectorAll('[data-telemetry-open]')) {
-    btn.addEventListener('click', () => openTelemetryModal());
-  }
-  $('#telemetry-close-btn')?.addEventListener('click', () => dlg.close());
-  dlg.addEventListener('close', () => {
-    clearInterval(state.pollTimer);
-    state.pollTimer = null;
-  });
-
-  renderLanguagePicker();
-
   onLocaleChange(() => {
-    renderLanguagePicker();
     renderStatus();
     renderSnippets();
   });

@@ -758,6 +758,8 @@ mod tests {
         assert_eq!(codex.prompt.as_deref(), Some("Do x"));
 
         assert!(classify_cli("agy.exe", &args(&["agy"])).is_none());
+        // AsteroIDE's own question about limits is not an agent (`D-051`).
+        assert!(classify_cli("agy.exe", &args(&["agy", "usage", "--json"])).is_none());
         assert!(classify_cli("codex.exe", &args(&["codex", "app-server"])).is_none());
         assert!(classify_cli("opencode.exe", &args(&["opencode", "serve"])).is_none());
         assert!(classify_cli("bash.exe", &args(&["bash", "-p", "agy"])).is_none());

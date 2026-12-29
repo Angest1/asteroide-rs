@@ -35,11 +35,11 @@ export function updateSearchControls() {
 
 function searchSummaryText(result) {
   if (!S.searchState.query.trim()) return '';
-  if (!result) return t('search.searching', null, 'Buscando…');
+  if (!result) return t('search.searching');
   const files = result.totalFiles || 0;
   const matches = result.totalMatches || 0;
-  const base = t('search.summary', { matches, files }, `${matches} resultado(s) en ${files} archivo(s)`);
-  return result.truncated ? `${base} · ${t('search.truncated', null, 'límite alcanzado')}` : base;
+  const base = t('search.summary', { matches, files });
+  return result.truncated ? `${base} · ${t('search.truncated')}` : base;
 }
 
 function renderSearchSummary(result, error = '') {
@@ -104,11 +104,11 @@ export function renderSearchResults(result, error = '') {
   root.replaceChildren();
   if (error || !result) return;
   if (!S.searchState.query.trim()) {
-    root.append(element('p', 'search-empty', t('search.prompt', null, 'Escribe para buscar en todo el proyecto.')));
+    root.append(element('p', 'search-empty', t('search.prompt')));
     return;
   }
   if (!result.files.length) {
-    root.append(element('p', 'search-empty', t('search.empty', null, 'Sin resultados.')));
+    root.append(element('p', 'search-empty', t('search.empty')));
     return;
   }
   for (const file of result.files) root.append(searchFileNode(file));
@@ -117,13 +117,13 @@ export function renderSearchResults(result, error = '') {
 export function showSearchFileContextMenu(event, filePath) {
   const parentDir = filePath.includes('/') ? filePath.slice(0, filePath.lastIndexOf('/')) : '';
   showContextMenu(event.clientX, event.clientY, [
-    { label: t('inspector.openFile', null, 'Abrir archivo'), icon: 'file', onSelect: () => void openFileEditor(filePath) },
-    { label: t('inspector.revealInTree', null, 'Revelar en Explorador'), icon: 'tree', onSelect: () => void openInTree(filePath) },
-    parentDir ? { label: t('inspector.searchInDir', null, 'Buscar en carpeta contenedora…'), icon: 'search', onSelect: () => searchInDirectory(parentDir) } : null,
+    { label: t('inspector.openFile'), icon: 'file', onSelect: () => void openFileEditor(filePath) },
+    { label: t('inspector.revealInTree'), icon: 'tree', onSelect: () => void openInTree(filePath) },
+    parentDir ? { label: t('inspector.searchInDir'), icon: 'search', onSelect: () => searchInDirectory(parentDir) } : null,
     null,
-    { label: t('inspector.copyName', null, 'Copiar nombre'), icon: 'copy', onSelect: () => void copyEditorPath(filePath.split('/').pop() || filePath) },
-    { label: t('inspector.copyPath', null, 'Copiar ruta'), icon: 'copy', onSelect: () => void copyEditorPath(editorAbsolutePath(filePath)) },
-    { label: t('inspector.copyRelPath', null, 'Copiar ruta relativa'), icon: 'copy', onSelect: () => void copyEditorPath(filePath) },
+    { label: t('inspector.copyName'), icon: 'copy', onSelect: () => void copyEditorPath(filePath.split('/').pop() || filePath) },
+    { label: t('inspector.copyPath'), icon: 'copy', onSelect: () => void copyEditorPath(editorAbsolutePath(filePath)) },
+    { label: t('inspector.copyRelPath'), icon: 'copy', onSelect: () => void copyEditorPath(filePath) },
   ]);
 }
 

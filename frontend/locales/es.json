@@ -28,7 +28,12 @@
     "controlPanel": "Panel de observabilidad",
     "controlPanelAria": "Mostrar u ocultar panel de observabilidad",
     "openSidebar": "Abrir panel de exploración",
-    "radarPanel": "Panel flotante del Radar"
+    "radarPanel": "Panel flotante del Radar",
+    "windowControls": "Controles de la ventana",
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "close": "Cerrar"
   },
   "center": {
     "liveGraph": "Grafo en vivo",
@@ -47,6 +52,7 @@
   "inspector": {
     "explorer": "Explorador",
     "project": "Proyecto",
+    "workingProjects": "Proyectos en curso",
     "activeProject": "PROYECTO ACTIVO",
     "chooseProject": "Elegir proyecto",
     "selectFolderTitle": "Seleccionar carpeta de proyecto a inspeccionar",
@@ -72,13 +78,16 @@
     "searchInDir": "Buscar en carpeta…",
     "copyName": "Copiar nombre",
     "copyPath": "Copiar ruta",
-    "copyRelPath": "Copiar ruta relativa"
+    "copyRelPath": "Copiar ruta relativa",
+    "explorationLabel": "Exploración del proyecto (solo lectura)",
+    "toolsLabel": "Herramientas de proyecto"
   },
   "git": {
     "title": "Control de versiones",
     "history": "Historial",
     "loadMore": "Cargar más",
     "notRepo": "Esta carpeta no es un repositorio Git.",
+    "changesFailed": "No se pudieron leer los cambios de este proyecto.",
     "clean": "Sin cambios en el área de trabajo.",
     "branches": "ramas",
     "groupConflicted": "Conflictos",
@@ -94,7 +103,10 @@
     "noVisibleChanges": "Este commit no tiene cambios visibles.",
     "noVisibleFiles": "Este commit no tiene archivos visibles.",
     "commitsCount_one": "1 commit",
-    "commitsCount_other": "{count} commits"
+    "commitsCount_other": "{count} commits",
+    "noMessage": "(sin mensaje)",
+    "refreshHistory": "Actualizar historial",
+    "commitHistory": "Historial de commits"
   },
   "search": {
     "placeholder": "Buscar en archivos…",
@@ -106,7 +118,10 @@
     "summary": "{matches} resultado(s) en {files} archivo(s)",
     "truncated": "límite alcanzado",
     "prompt": "Escribe para buscar en todo el proyecto.",
-    "empty": "Sin resultados."
+    "empty": "Sin resultados.",
+    "again": "Volver a buscar",
+    "inProject": "Buscar en el proyecto",
+    "options": "Opciones de búsqueda"
   },
   "editor": {
     "empty": "Selecciona un archivo desde el Explorador, Git o Buscador para inspeccionarlo en modo solo lectura.",
@@ -123,7 +138,14 @@
     "closeAll": "Cerrar todas",
     "matchCase": "Distinguir mayúsculas y minúsculas",
     "wholeWord": "Coincidir palabra completa",
-    "regex": "Usar expresión regular"
+    "regex": "Usar expresión regular",
+    "noDiffOrBinary": "Sin diferencias o archivo binario.",
+    "badRegex": "Regex inválida",
+    "noResults": "Sin resultados",
+    "viewer": "Visor de código y diff",
+    "content": "Contenido del archivo (solo lectura)",
+    "findInFile": "Buscar en archivo",
+    "emptyFile": "Archivo vacío."
   },
   "drawer": {
     "metrics": "Métricas",
@@ -155,7 +177,9 @@
     "detected": "Detectado",
     "notDetected": "No detectado",
     "noLocalTraces": "Sin trazas locales detectadas",
-    "observedPaths": "Rutas observadas (solo lectura)"
+    "observedPaths": "Rutas observadas (solo lectura)",
+    "liveOfTotal": "{live} en vivo · {total} (24 h)",
+    "obsSummary": "{files} archivos · {commands} comandos"
   },
   "metrics": {
     "allProviders": "Todos los proveedores",
@@ -171,17 +195,20 @@
     "byModel": "Por modelo",
     "topSessions": "Sesiones con mayor consumo",
     "less": "Menos",
-    "more": "Más"
+    "more": "Más",
+    "noUsage": "sin uso",
+    "future": "futuro",
+    "cacheReadWrite": "{read} leídos · {write} escritos",
+    "reasoning": "{n} de razonamiento"
   },
   "terminals": {
     "runningNote": "Comando en ejecución (salida cruda omitida por política de privacidad D-011).",
     "completedNote": "Registrado por telemetría local pasiva (sin lectura de stdout crudo)."
   },
   "settings": {
-    "openControlPanel": "Panel de observabilidad",
     "languageHeading": "Idioma",
     "languageAuto": "Automático (Sistema)",
-    "openLocalesFolder": "Abrir carpeta de idiomas…",
+    "openLocalesFolder": "Abrir carpeta",
     "localesFolderOpened": "Carpeta de idiomas abierta: {path}",
     "pipHeading": "Modo PiP",
     "pipOnMinimize": "Al minimizar",
@@ -190,14 +217,34 @@
     "pipOnBlurTitle": "Muestra la ventana flotante al cambiar a otra aplicación.",
     "pipManual": "Manual",
     "pipManualTitle": "Solo se abre con el botón PiP o {shortcut}.",
-    "pipIdleOpacity": "Opacidad en reposo ({pct}%)",
     "pipIdleOpacityTitle": "Atenúa la ventana flotante cuando el cursor está fuera.",
-    "pipChangeOpacity": "Cambiar nivel de opacidad",
-    "pipChangeOpacityTitle": "Alterna entre 70%, 85% y 95% de opacidad en reposo.",
-    "clearRadarHistory": "Borrar historial del radar",
+    "clearRadarHistory": "Borrar historial",
     "clearRadarHistoryMsg": "Se borran las sesiones y eventos guardados en radar.db. Nunca se modifican archivos de proyectos ni contadores de tokens.",
     "radarHistoryCleared": "Historial del radar borrado.",
-    "resetPrefs": "Restablecer preferencias de UI"
+    "resetPrefs": "Restablecer",
+    "nav": {
+      "general": "General",
+      "telemetry": "Telemetría y hooks",
+      "data": "Datos y privacidad"
+    },
+    "generalSub": "Aspecto e idioma de AsteroIDE.",
+    "pipSub": "Ventana flotante con lo que hacen los agentes.",
+    "dataSub": "Todo se guarda solo en este equipo.",
+    "look": "Aspecto",
+    "theme": {
+      "cosmic": "Cósmico",
+      "gray": "Gris oscuro",
+      "light": "Claro"
+    },
+    "themeHint": "También puedes cambiarlo con el botón de la barra superior.",
+    "localesTitle": "Traducciones propias",
+    "localesHint": "Añade o corrige idiomas con archivos JSON.",
+    "pipWhen": "Cuándo aparece",
+    "pipIdle": "Opacidad en reposo",
+    "dataLocal": "Datos locales",
+    "historyTitle": "Historial del radar",
+    "prefsTitle": "Preferencias de la interfaz",
+    "prefsHint": "Tema, idioma, paneles y vistas vuelven a su estado inicial. La página se recarga."
   },
   "status": {
     "connected": "Conectado",
@@ -243,7 +290,8 @@
     "waiting_input": "Espera respuesta",
     "waiting_human": "Espera aprobación",
     "idle": "En pausa",
-    "error": "Error"
+    "error": "Error",
+    "waiting_subagent": "Espera a un agente delegado"
   },
   "shortcuts": {
     "pipToggle": "Ctrl+Shift+P",
@@ -256,7 +304,18 @@
     "localesOpenFailed": "No se pudo abrir la carpeta de idiomas.",
     "invalidPort": "El puerto debe estar entre 1024 y 65535.",
     "radarDisconnected": "Sin conexión con el radar local.",
-    "copyFailed": "No se pudo copiar al portapapeles."
+    "copyFailed": "No se pudo copiar al portapapeles.",
+    "loadFailed": "No se pudo cargar el archivo.",
+    "tokenInvalid": "Token de acceso inválido.",
+    "tokenCheckFailed": "No se pudo validar el token.",
+    "tokenNeededReload": "Hace falta el token de acceso. Recarga la página para escribirlo.",
+    "tokenNeeded": "Hace falta el token de acceso.",
+    "requestFailed": "La petición falló ({status}).",
+    "server": {
+      "full_text_gone": "El texto completo ya no está en memoria.",
+      "file_not_found": "El archivo no se encontró en los proyectos inspeccionados (puede haber sido movido o eliminado).",
+      "file_gone": "El archivo ya no existe en disco (puede ser un archivo temporal eliminado)."
+    }
   },
   "common": {
     "appName": "AsteroIDE",
@@ -290,7 +349,25 @@
     "open": "Abrir",
     "you": "Tú",
     "agent": "Agente",
-    "system": "Sistema"
+    "system": "Sistema",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "accept": "Aceptar",
+    "ago": "hace {time}",
+    "showMore": "Ver más",
+    "showLess": "Ver menos",
+    "showAll": "Ver todo ({count})",
+    "rootDir": "(raíz)",
+    "live": "en vivo",
+    "liveCount": "{count} en vivo",
+    "nOfTotal": "{n} de {total}",
+    "noPeriodActivity": "No hay actividad en este periodo.",
+    "filesAndCommands": "Archivos y comandos",
+    "provider": "Proveedor",
+    "phase": "Fase",
+    "took": "duró {time}",
+    "agentsCount_one": "{count} agente",
+    "agentsCount_other": "{count} agentes"
   },
   "chat": {
     "liveTitle": "Chat en vivo",
@@ -303,7 +380,11 @@
     "modeOffDesc": "Oculta el panel flotante para ver todo el lienzo.",
     "onlySessionTitle": "Ver solo {title}",
     "youToAgent": "Tú → {agent}",
-    "failedTag": "falló"
+    "failedTag": "falló",
+    "lastMessages": "Últimos mensajes de los agentes",
+    "reading": "Leyendo las conversaciones…",
+    "empty": "Sin mensajes en las últimas 24 horas.",
+    "overGraph": "Chat en vivo sobre el grafo"
   },
   "graph": {
     "kind": {
@@ -355,6 +436,7 @@
     "eventsCount_other": "{count} eventos"
   },
   "kpi": {
+    "limit": "Queda",
     "agents": "Agentes",
     "agentsFull": "Agentes en vivo",
     "agentsOf": "de {total} en pantalla",
@@ -390,11 +472,12 @@
     "waitingHumanFull": "Tiempo esperando intervención humana",
     "waitingHumanActive": "{count} esperando ahora",
     "waitingHumanNone": "Sin pausas activas",
-    "health": "Salud",
-    "healthFull": "Salud de ejecución",
+    "health": "Fallos",
+    "healthFull": "Herramientas fallidas",
     "healthSummary": "{denials} denegados · {compactions} compactaciones",
     "healthFailures": "{failed}/{total} herramientas fallidas ({pct})",
-    "hudToggle": "KPIs"
+    "summaryLabel": "Resumen",
+    "total": "{n} en total"
   },
   "waterfall": {
     "title": "Cronología Waterfall",
@@ -440,11 +523,30 @@
       "waiting_human": "Esperando aprobación humana",
       "worktree_created": "Worktree creado",
       "worktree_removed": "Worktree cerrado"
-    }
+    },
+    "noProject": "Sin proyecto",
+    "conversationIn": "Conversación en {project}",
+    "approxTime": "hora aproximada: el proveedor no la guarda",
+    "onlyThis": "Ver solo esta conversación",
+    "thought": "Pensamiento",
+    "running": "en curso",
+    "actionsCount": "{count} acciones",
+    "withError": "{count} con error",
+    "showWhat": "Qué mostrar",
+    "messages": "Mensajes",
+    "earlier": "Mostrar anteriores",
+    "failed": "No se pudo leer el chat",
+    "retrying": "Se vuelve a intentar solo.",
+    "readingAgents": "Leyendo el historial de los agentes…",
+    "noneFiltered": "No hay mensajes con este filtro",
+    "none": "Sin conversaciones en las últimas 24 horas",
+    "changeFilter": "Cambia el proveedor, el proyecto o la conversación.",
+    "willAppear": "Cuando un agente escriba, aparecerá aquí.",
+    "allCount": "Todas ({count})",
+    "noHistory": "Sin historial en este equipo: {names}.",
+    "modelsOf": "Conversaciones con modelos de {name}"
   },
   "telemetry": {
-    "menuItem": "Telemetría y Hooks…",
-    "title": "Hub Local de Telemetría y Hooks",
     "subtitle": "Solo lectura en 127.0.0.1 · Nunca modifica configuraciones de terceros automáticamente",
     "listenerCard": "Receptores locales (127.0.0.1)",
     "statusActive": "Activo en {addr}",
@@ -466,7 +568,6 @@
     "saveConfig": "Guardar cambios",
     "savedNotice": "Configuración del Hub de Telemetría guardada.",
     "restartHint": "El cambio de puerto se aplicará en el próximo arranque.",
-    "languageCard": "Idioma de la interfaz",
     "languageHint": "Se aplica al instante en la ventana principal y en PiP.",
     "snippetsTitle": "Asistente de configuración (copiar y pegar, opt-in)",
     "snippetsNote": "AsteroIDE nunca sobrescribe archivos de configuración externos.",
@@ -502,9 +603,10 @@
     },
     "inspector": {
       "chat": "Chat",
+      "agents": "Agentes",
+      "usage": "Uso",
       "detail": "Actividad",
-      "nodes": "Lista",
-      "sources": "Fuentes"
+      "nodes": "Lista"
     },
     "openInCode": "Abrir en Código",
     "windows": {
@@ -516,7 +618,15 @@
       "30d": "30 d"
     },
     "filterWorkspace": "Filtrar proyecto",
-    "shortcuts": "Teclas: 1–0 vistas · C chat · E código · L en vivo · F lienzo · F11 pantalla completa"
+    "filters": "Filtros",
+    "filtersNow": "Filtros: {value}",
+    "viewsLabel": "Vistas del radar",
+    "filterProvider": "Filtrar por proveedor",
+    "period": "Periodo",
+    "canvasLabel": "Grafo en vivo de agentes y archivos",
+    "fit": "Encuadre automático",
+    "zoom": "Zoom",
+    "sidePanel": "Panel lateral del Radar"
   },
   "pip": {
     "title": "AsteroIDE — Mini-HUD PiP",
@@ -550,6 +660,367 @@
       "thinking_summary": "Idea",
       "tool_event": "Acción",
       "system": "Sistema"
+    },
+    "controlsLabel": "Controles de ventana flotante",
+    "canvasLabel": "Lienzo del grafo en vivo",
+    "featured": "Agente destacado",
+    "recentActivity": "Actividad reciente"
+  },
+  "rightDrawer": {
+    "resizeHint": "Redimensionar panel derecho",
+    "codeTab": "Código",
+    "diffTab": "Diff",
+    "searchInFile": "Buscar en este archivo…",
+    "fileOutsideWorkspace": "Este archivo está fuera del proyecto inspeccionado.",
+    "relatedAgents": "Relacionado en el grafo",
+    "openChat": "Ver conversación",
+    "touchedFiles": "Archivos tocados",
+    "noTouchedFiles": "Sin archivos registrados en esta sesión.",
+    "gitChanges": "Cambios Git del proyecto",
+    "inspectorTab": "Inspector (archivo, multimedia, nodo)"
+  },
+  "media": {
+    "previewTab": "Vista previa",
+    "fit": "Ajustar",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "prevImage": "Imagen anterior (←)",
+    "nextImage": "Imagen siguiente (→)",
+    "loadError": "No se pudo cargar el archivo multimedia."
+  },
+  "limits": {
+    "title": "Uso restante",
+    "window": {
+      "fiveHours": "5 horas",
+      "week": "Semana",
+      "month": "Mes",
+      "premium": "Peticiones premium del mes"
+    },
+    "left": "queda {pct}",
+    "leftWord": "queda",
+    "official": "Oficial",
+    "estimated": "Estimado",
+    "source": {
+      "trace": "Dato que el proveedor guardó en su propia sesión",
+      "cli": "Respuesta de la herramienta de terminal del proveedor",
+      "plugin": "Enviado por el complemento de AsteroIDE en Claude",
+      "estimate": "Calculado con tus tokens locales; puede fallar"
+    },
+    "range": "≈ {min}–{max} %",
+    "justNow": "ahora mismo",
+    "ago": "hace {time}",
+    "timeLeft": "Queda el {pct} % del tiempo de la ventana",
+    "full": "Límite alcanzado",
+    "lasts": "Alcanza hasta el reinicio",
+    "fillsIn": "A este ritmo se agota en ≈ {time}",
+    "resets": "Reinicio en {time}",
+    "restarted": "Se reinició hace {time}. Aún no hay una lectura nueva.",
+    "old": "La última lectura ya no vale.",
+    "noData": "Todavía no hay lecturas.",
+    "noHistory": "Aún faltan lecturas para la gráfica.",
+    "failed": "No se pudieron leer los límites. Se intentará de nuevo.",
+    "weekTokens": "{n} tokens en 7 días",
+    "estimateHint": "Cálculo con los tokens de este equipo. No ve lo que gastas en la web ni en otros equipos.",
+    "more": "Evolución y fuente",
+    "period": "Periodo de la gráfica",
+    "days": "{n} días",
+    "chartLabel": "{window}, últimos {days} días: quedaba entre {min} % y {max} %, ahora {last} %",
+    "tokens": "Tokens locales: {h5} en 5 h, {d7} en 7 días",
+    "probe": "Consultar {name} cada 5 min",
+    "probeHint": "Usa su herramienta oficial, con tu sesión y sin gastar tokens. Solo mientras ves los límites.",
+    "refresh": "Actualizar límites",
+    "refreshing": "Consultando los límites…",
+    "refreshWait": "Acabas de actualizar. Espera unos segundos.",
+    "chip": "Lo que menos queda: {name}, {window}, {pct}. Abrir Uso",
+    "error": {
+      "not_installed": "No se encontró su herramienta de terminal.",
+      "timeout": "Su herramienta tardó demasiado. Se reintentará.",
+      "failed": "Su herramienta devolvió un error. Se reintentará.",
+      "bad_output": "Su respuesta cambió de formato y no se pudo leer."
+    },
+    "plugin": {
+      "not_installed": "Instala el complemento para ver el porcentaje exacto de Claude. No gasta tokens ni lee tus mensajes.",
+      "outdated": "Hay una versión nueva del complemento de Claude.",
+      "disabled": "El complemento está desactivado en Claude.",
+      "no_cli": "Para ver el porcentaje exacto hace falta el comando «claude» de Claude Code.",
+      "waiting": "Complemento instalado. El dato llegará con la próxima respuesta de una sesión nueva de Claude.",
+      "blocked": "El receptor de telemetría exige una clave y el complemento no la tiene. Quita la clave en Telemetría para recibir el dato.",
+      "install": "Instalar complemento",
+      "update": "Actualizar complemento",
+      "remove": "Quitar complemento",
+      "installTitle": "¿Instalar el complemento de Claude?",
+      "installMessage": "Claude Code lo añadirá a su configuración de usuario. Enviará a AsteroIDE, solo dentro de este equipo, el porcentaje usado y la hora de reinicio.",
+      "installDetail": "No envía mensajes, rutas ni datos de tu cuenta. Puedes quitarlo en Ajustes, «Fuentes y límites».",
+      "installDone": "Complemento instalado. Abre una sesión nueva de Claude para empezar.",
+      "removeTitle": "¿Quitar el complemento de Claude?",
+      "removeMessage": "Claude dejará de enviar su límite y AsteroIDE volverá a estimarlo.",
+      "removeDone": "Complemento quitado."
+    },
+    "noneFor": "Sin datos de límite: {names}",
+    "noReading": "Sin lectura vigente",
+    "view": {
+      "label": "Forma de ver el uso",
+      "rings": "Anillos",
+      "bars": "Barras"
+    },
+    "back": "Volver a todos los proveedores",
+    "pct": "{pct} % hecho",
+    "probeFailed": "Sin respuesta",
+    "fillsShort": "{window}: acaba en ≈ {time}",
+    "fullShort": "{window}: límite alcanzado",
+    "nearShort": "{window}: cerca del límite",
+    "markLegend": "La línea vertical marca el tiempo que queda. Si la barra no la alcanza, gastas más rápido de lo que pasa el tiempo.",
+    "paceOk": "Queda {left} del uso y {time} % del tiempo: a este ritmo alcanza",
+    "paceFast": "Queda {left} del uso y {time} % del tiempo: gastas demasiado rápido"
+  },
+  "agents": {
+    "title": "Agentes",
+    "none": "No hay agentes trabajando ahora.",
+    "steps": "Ver pasos",
+    "step": {
+      "completed": "Hecho:",
+      "in_progress": "En curso:",
+      "pending": "Pendiente:",
+      "review": "En revisión:"
+    },
+    "progress": "{done} de {total} pasos",
+    "since": "desde hace {time}",
+    "eta": "faltan ≈ {time}",
+    "tokens": "{n} tokens",
+    "others_one": "y {count} agente más",
+    "others_other": "y {count} agentes más",
+    "needsYou": "Te espera",
+    "waiting_one": "{count} agente te espera",
+    "waiting_other": "{count} agentes te esperan",
+    "paused": "Has dejado de observar: {names}.",
+    "openSources": "Abrir fuentes",
+    "phases": "Fases del plan"
+  },
+  "roadmap": {
+    "title": "Hoja de ruta",
+    "error": "No se pudo leer docs/roadmap.json.",
+    "steps": "{done} de {total} pasos",
+    "hours": "{min}–{max} h previstas",
+    "state": {
+      "done": "Hecha",
+      "review": "En revisión",
+      "running": "En curso",
+      "open": "Pendiente"
     }
+  },
+  "gallery": {
+    "title": "Imágenes que vio este agente",
+    "seen": "vista {ago}",
+    "prev": "Imágenes anteriores",
+    "next": "Imágenes más recientes"
+  },
+  "sources": {
+    "title": "Fuentes y límites",
+    "subtitle": "Solo lee el historial local de cada proveedor. No lee credenciales ni la salida de los comandos.",
+    "watch": "Observar {name}",
+    "counts": "{live} en vivo · {total} en 24 h",
+    "folders": "Carpetas",
+    "missing": "No instalados: {names}",
+    "plugin": "Complemento de Claude",
+    "pluginWorks": "Funciona: Claude envía aquí su porcentaje exacto."
+  },
+  "command": {
+    "read": "Lee {target}",
+    "readAny": "Lee archivos",
+    "search": "Busca «{target}»",
+    "searchAny": "Busca texto",
+    "list": "Lista {target}",
+    "listAny": "Lista archivos",
+    "remove": "Borra {target}",
+    "removeAny": "Borra archivos",
+    "copy": "Copia {target}",
+    "copyAny": "Copia archivos",
+    "write": "Escribe {target}",
+    "writeAny": "Escribe archivos",
+    "fetch": "Consulta {target}",
+    "fetchAny": "Consulta una URL",
+    "run": "Ejecuta {target}",
+    "runAny": "Ejecuta un programa",
+    "script": "Ejecuta un script de {target}",
+    "more": "{text} y {n} más"
+  },
+  "dialog": {
+    "accessEyebrow": "ACCESO",
+    "tokenTitle": "Token de acceso",
+    "tokenLabel": "Token",
+    "tokenMessage": "Abre la dirección que muestra la consola de AsteroIDE al iniciar, o pega aquí su token. Cambia en cada inicio.",
+    "continue": "Continuar",
+    "confirmEyebrow": "CONFIRMACIÓN",
+    "confirmTitle": "¿Estás seguro?",
+    "confirmMessage": "Esta acción no se puede deshacer.",
+    "promptEyebrow": "ENTRADA",
+    "promptTitle": "Introduce un valor"
+  },
+  "markdown": {
+    "apply": "Aplicar",
+    "applyTitle": "Escribir este bloque en {path}",
+    "plainText": "texto",
+    "tooLong": "Respuesta muy larga ({count} caracteres): se muestra como texto plano."
+  },
+  "action": {
+    "read": "Lee",
+    "edit": "Edita",
+    "write": "Escribe",
+    "delete": "Borra",
+    "search": "Busca",
+    "command": "Comando",
+    "background": "En segundo plano",
+    "image": "Ve imagen",
+    "error": "Error",
+    "interrupted": "Interrumpido",
+    "turn": "Turno terminado",
+    "request": "Petición",
+    "subagent": "Subagente",
+    "web": "Consulta la web",
+    "mcp": "Conector",
+    "skill": "Habilidad",
+    "plan": "Planifica",
+    "question": "Pregunta",
+    "tool": "Herramienta",
+    "think": "Piensa",
+    "file": "Archivo",
+    "failed": "{label} · falló"
+  },
+  "leaf": {
+    "background": "En segundo plano",
+    "running": "Ejecutando",
+    "failed": "Falló",
+    "command": "Comando",
+    "collision": "Colisión",
+    "editing": "Editando",
+    "reading": "Leyendo",
+    "deleted": "Borrado",
+    "edited": "Editado",
+    "created": "Creado",
+    "searched": "Buscado",
+    "imageSeen": "Imagen vista",
+    "read": "Leído",
+    "file": "Archivo"
+  },
+  "operation": {
+    "read": "Lectura",
+    "search": "Búsqueda",
+    "edit": "Edición",
+    "write": "Escritura",
+    "delete": "Borrado",
+    "exec": "Comando",
+    "tool": "Herramienta",
+    "other": "Razonamiento",
+    "title": "Operación",
+    "target": "Destino",
+    "weight": "{column} · peso {n} ({pct} %)",
+    "notEnough": "No hay actividad suficiente en este periodo."
+  },
+  "views": {
+    "projects": "Proyectos",
+    "agents": "Agentes",
+    "dragHint": "Arrastra para girar · Rueda para acercar",
+    "couplingTitle": "{agents} agentes × {targets} archivos y comandos",
+    "couplingCollided": "{count} en colisión",
+    "couplingEmpty": "Ningún agente ha tocado archivos en este periodo.",
+    "agentsShown": "{n} de {total} agentes",
+    "heatmapEmpty": "Sin archivos ni comandos registrados en la ventana actual.",
+    "projectAgents_one": "Proyecto · {count} agente",
+    "projectAgents_other": "Proyecto · {count} agentes",
+    "pulseTitle": "Actividad en el tiempo",
+    "phaseChanges": "Cambios de fase",
+    "commandsGroup": "Terminal y comandos",
+    "treemapSummary": "{tiles} archivos y comandos · {folders} carpetas · {touches} toques · el tamaño indica las veces que se tocó",
+    "treemapEmpty": "No hay archivos ni comandos en este periodo.",
+    "runningFor": "En curso {time}",
+    "andMore": "y {count} más",
+    "recentActivity": "Actividad reciente",
+    "touches": "×{n} toques"
+  },
+  "ops": {
+    "read": "lecturas",
+    "search": "búsquedas",
+    "edit": "ediciones",
+    "write": "creaciones",
+    "delete": "borrados",
+    "exec": "ejecuciones"
+  },
+  "stations": {
+    "exploringSub": "lee y busca",
+    "planningSub": "o espera a otro agente",
+    "runningSub": "comandos",
+    "reviewing": "Revisa o espera",
+    "reviewingSub": "también errores",
+    "paused": "En pausa ({count})",
+    "noActivityNow": "Sin actividad ahora",
+    "noAgent": "Ningún agente",
+    "live": "● En vivo"
+  },
+  "log": {
+    "searchPlaceholder": "Buscar archivo, comando o proyecto",
+    "searchLabel": "Buscar en el registro",
+    "filterLabel": "Filtrar por acción",
+    "all": "Todo",
+    "commands": "Comandos",
+    "edits": "Ediciones",
+    "reads": "Lecturas",
+    "errors": "Errores",
+    "writes": "Escrituras",
+    "deletes": "Borrados",
+    "collisions": "Colisiones",
+    "time": "Hora",
+    "action": "Acción",
+    "target": "Archivo o comando",
+    "duration": "Duración",
+    "byPhase": "Por fase",
+    "operations": "Operaciones",
+    "nothing": "Nada coincide con estos filtros.",
+    "running": "En curso"
+  },
+  "detail": {
+    "pick": "Haz clic en cualquier nodo del grafo, archivo, imagen o agente para inspeccionarlo aquí.",
+    "loadingActivity": "Cargando actividad…",
+    "collisions": "Colisiones",
+    "recentActivity": "Actividad reciente",
+    "agentFailed": "No se pudo cargar este agente. Vuelve a seleccionarlo.",
+    "loadingAgent": "Cargando agente…",
+    "now": "Ahora",
+    "folder": "Carpeta",
+    "model": "Modelo",
+    "process": "Proceso",
+    "ended": "{pid} (terminado)",
+    "start": "Inicio",
+    "launchedBy": "Lo lanzó",
+    "delegated": "Agentes delegados ({count})",
+    "cursorNoCounters": "Cursor no guarda contadores en este equipo.",
+    "noCounters": "Todavía no hay contadores de esta sesión.",
+    "historyFailed": "No se pudo cargar el historial de este agente.",
+    "loadingHistory": "Cargando historial…",
+    "filesFailed": "No se pudo cargar el historial de archivos.",
+    "files": "Archivos",
+    "commands": "Comandos",
+    "requests": "Peticiones",
+    "tools": "Herramientas",
+    "history": "Historial",
+    "noActions": "Sin acciones registradas.",
+    "newInput": "Entrada nueva",
+    "cacheWritten": "Caché escrita",
+    "output": "Salida",
+    "cacheReadApart": "Caché leída (aparte)",
+    "cacheRead": "Caché leída",
+    "context": "Contexto actual",
+    "contextUsed": "Contexto usado",
+    "left": "Ya terminó y salió de la vista en vivo. Sigue en el historial.",
+    "state": "Estado",
+    "runningSince": "En curso desde hace {time}",
+    "recent": "Reciente",
+    "finished": "Terminado",
+    "lastActivity": "Última actividad",
+    "times": "Veces",
+    "collisionNote": "Varios agentes están editando este archivo.",
+    "related": "Relacionado",
+    "nothingHere": "No hay elementos en este periodo.",
+    "inactive": "Inactivo",
+    "running": "en curso · {time}"
   }
 }

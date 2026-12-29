@@ -118,6 +118,47 @@ impl RadarDb {
         Ok(out)
     }
 
+    /// Returns true if `canonical` matches a file path recorded in `radar_file_touches`
+    /// or `radar_events` (case-insensitive, normalized `/` separators, stripping Windows `\\?\`).
+    pub fn has_observed_file(&self, canonical: &Path) -> StoreResult<bool> {
+        let raw = canonical.to_string_lossy();
+        let stripped = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+        let norm = stripped.replace('\\', "/").to_ascii_lowercase();
+        if norm.is_empty() {
+            return Ok(false);
+        }
+        let conn = self.writer.lock().expect("radar db lock poisoned");
+        let in_touches = match conn
+            .prepare_cached(
+                "SELECT 1 FROM radar_file_touches
+                 WHERE LOWER(REPLACE(file_path, '\\', '/')) = ?1
+                 LIMIT 1",
+            )?
+            .query_row(params![norm], |r| r.get::<_, i64>(0))
+        {
+            Ok(_) => true,
+            Err(rusqlite::Error::QueryReturnedNoRows) => false,
+            Err(e) => return Err(e.into()),
+        };
+        if in_touches {
+            return Ok(true);
+        }
+        let in_events = match conn
+            .prepare_cached(
+                "SELECT 1 FROM radar_events
+                 WHERE target_path IS NOT NULL
+                   AND LOWER(REPLACE(target_path, '\\', '/')) = ?1
+                 LIMIT 1",
+            )?
+            .query_row(params![norm], |r| r.get::<_, i64>(0))
+        {
+            Ok(_) => true,
+            Err(rusqlite::Error::QueryReturnedNoRows) => false,
+            Err(e) => return Err(e.into()),
+        };
+        Ok(in_events)
+    }
+
     fn migrate(&self) -> StoreResult<()> {
         let conn = self.writer.lock().expect("radar db lock poisoned");
         conn.execute_batch(
@@ -243,6 +284,12 @@ impl RadarDb {
         )?;
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, applied_at_ms) VALUES (2, ?1)",
+            params![now],
+        )?;
+        // Version 3 (`ADR-0011`) only adds a table and an index.
+        conn.execute_batch(crate::limits_db::SCHEMA)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at_ms) VALUES (3, ?1)",
             params![now],
         )?;
         // Titles saved by older versions with the provider's tag.
@@ -739,6 +786,10 @@ impl RadarDb {
             "DELETE FROM radar_sessions WHERE last_activity_ms < ?1",
             params![cutoff_ms],
         )?;
+        tx.execute(
+            "DELETE FROM limit_readings WHERE observed_at_ms < ?1",
+            params![cutoff_ms],
+        )?;
         tx.commit()?;
         Ok(deleted_events)
     }
@@ -750,6 +801,7 @@ impl RadarDb {
         tx.execute("DELETE FROM radar_events", [])?;
         tx.execute("DELETE FROM radar_file_touches", [])?;
         tx.execute("DELETE FROM radar_sessions", [])?;
+        tx.execute("DELETE FROM limit_readings", [])?;
         // The token ledger is kept, so its read positions are kept too.
         tx.execute(
             "DELETE FROM radar_cursor_offsets WHERE source_path NOT LIKE 'usage:%'",
@@ -1084,5 +1136,23 @@ mod tests {
         assert!(db.try_acquire_lease("b", 10_001, 5_000).unwrap());
         db.release_lease("b").unwrap();
         assert!(db.try_acquire_lease("a", 10_002, 5_000).unwrap());
+    }
+
+    #[test]
+    fn has_observed_file_matches_recorded_touches_case_insensitively() {
+        let dir = tempdir().unwrap();
+        let db = RadarDb::open(dir.path().join("radar.db")).unwrap();
+        let mut ev = running_command("s1", "read-img", 5000);
+        ev.command_summary = None;
+        ev.target_path = Some(r"C:\Users\Demo\shot.png".into());
+        ev.file_action = Some(asteroide_domain::radar::FileAction::Read);
+        db.record_events(&[ev]).unwrap();
+
+        assert!(db
+            .has_observed_file(Path::new(r"\\?\c:\users\demo\shot.png"))
+            .unwrap());
+        assert!(!db
+            .has_observed_file(Path::new(r"C:\Users\Demo\other.png"))
+            .unwrap());
     }
 }

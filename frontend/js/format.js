@@ -139,7 +139,7 @@ export function modelChip(id) {
 
 export function workspaceLabel(value) {
   const parts = String(value || '').replace(/[\\/]+$/, '').split(/[\\/]/);
-  return parts.at(-1) || value || t('inspector.chooseProject', null, 'Choose project');
+  return parts.at(-1) || value || t('inspector.chooseProject');
 }
 
 export function statusClass(status) {

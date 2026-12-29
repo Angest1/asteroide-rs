@@ -28,7 +28,7 @@ export function renderDetectedAgents() {
   if (countEl) countEl.textContent = `${detected.length}/${sources.length}`;
 
   if (!sources.length) {
-    host.replaceChildren(element('p', 'empty-copy', t('drawer.noSources', null, 'Consultando fuentes locales de telemetría…')));
+    host.replaceChildren(element('p', 'empty-copy', t('drawer.noSources')));
     return;
   }
 
@@ -41,21 +41,21 @@ export function renderDetectedAgents() {
       'span',
       `state-pill ${src.detected ? (src.activeSessions > 0 ? 'running' : 'safe') : 'bypassed'}`,
       src.detected
-        ? (src.activeSessions > 0 ? `${src.activeSessions} live` : t('drawer.detected', null, 'Detectado'))
-        : t('drawer.notDetected', null, 'No detectado'),
+        ? (src.activeSessions > 0 ? t('common.liveCount', { count: src.activeSessions }) : t('drawer.detected'))
+        : t('drawer.notDetected'),
     );
     head.append(title, pill);
     card.append(head);
 
     const meta = element('p', 'muted agent-card-meta');
     meta.textContent = src.detected
-      ? `${src.activeSessions || 0} live · ${src.totalSessions || 0} (24h)`
-      : t('drawer.noLocalTraces', null, 'Sin trazas locales detectadas');
+      ? t('drawer.liveOfTotal', { live: src.activeSessions || 0, total: src.totalSessions || 0 })
+      : t('drawer.noLocalTraces');
     card.append(meta);
 
     if (src.watchPaths?.length) {
       const details = element('details', 'radar-paths');
-      details.append(element('summary', '', t('drawer.observedPaths', null, 'Rutas observadas (solo lectura)')));
+      details.append(element('summary', '', t('drawer.observedPaths')));
       for (const p of src.watchPaths) details.append(element('div', 'radar-mono muted', p));
       card.append(details);
     }
@@ -72,8 +72,8 @@ export function renderActivityTab() {
   backBtn?.classList.toggle('hidden', !hasNode);
   if (titleEl) {
     titleEl.textContent = hasNode
-      ? t('drawer.nodeDetail', null, 'Detalle del nodo')
-      : t('drawer.activityTitle', null, 'Actividad y eventos');
+      ? t('drawer.nodeDetail')
+      : t('drawer.activityTitle');
   }
 
   renderInspectorContent(host, {
@@ -90,11 +90,10 @@ export function renderActivityTab() {
       if (sessionId) S.selectedSessionId = sessionId;
       setCenterView('chat');
     },
-    onToggleProvider: async () => {},
     onClearHistory: async () => {
       const ok = await confirmDialog({
-        title: t('settings.clearRadarHistory', null, 'Borrar el historial del radar'),
-        message: t('settings.clearRadarHistoryMsg', null, 'Se borran las sesiones y la actividad guardadas en radar.db. No se tocan archivos de proyectos ni contadores de tokens.'),
+        title: t('settings.clearRadarHistory'),
+        message: t('settings.clearRadarHistoryMsg'),
         confirmText: t('common.confirm'),
         cancelText: t('common.cancel'),
         variant: 'danger',
@@ -104,7 +103,7 @@ export function renderActivityTab() {
         await post('/api/radar/clear', { confirm: true });
         clearRadarSelection();
         await refreshRadarNow(true);
-        showNotice(t('settings.radarHistoryCleared', null, 'Historial del radar borrado.'));
+        showNotice(t('settings.radarHistoryCleared'));
       } catch (err) {
         showNotice(err.message, true);
       }
@@ -123,7 +122,7 @@ export async function showLogs() {
     return;
   }
   if (!S.logBuffer.length) {
-    host.replaceChildren(element('p', 'empty-copy', t('drawer.logsEmpty', null, 'Sin logs internos registrados aún.')));
+    host.replaceChildren(element('p', 'empty-copy', t('drawer.logsEmpty')));
     return;
   }
   host.replaceChildren(...[...S.logBuffer].reverse().map((entry) => {
@@ -175,7 +174,7 @@ export function renderCombinedObservability() {
   }
   empty?.classList.add('hidden');
   if (pill) {
-    pill.textContent = `${(S.workspaceChanges?.files || []).length} files · ${(S.workspaceTerminals || []).length} cmds`;
+    pill.textContent = t('drawer.obsSummary', { files: (S.workspaceChanges?.files || []).length, commands: (S.workspaceTerminals || []).length });
     pill.classList.remove('hidden');
   }
   timeline.replaceChildren(...items.map((it) => (

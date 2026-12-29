@@ -202,14 +202,12 @@
   font-size: 0.76rem;
 }
 
-.telemetry-lang-group,
 .telemetry-provider-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.telemetry-lang-btn,
 .telemetry-tab-btn {
   min-height: 36px;
   padding: 6px 12px;
@@ -223,7 +221,6 @@
   transition: opacity 120ms ease, transform 120ms ease;
 }
 
-.telemetry-lang-btn.active,
 .telemetry-tab-btn.active {
   background: var(--accent-soft);
   border-color: var(--accent);
@@ -371,7 +368,6 @@
 @media (prefers-reduced-motion: reduce) {
   .telemetry-dialog[open],
   .feed-mcp-fill,
-  .telemetry-lang-btn,
   .telemetry-tab-btn {
     animation: none;
     transition: none;

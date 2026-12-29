@@ -1,5 +1,6 @@
 /** Cards of the side panel: one for each type of item, with the rest of a long list behind a button. */
 import { element } from '../dom.js';
+import { t } from '../i18n.js';
 import { actionIcon } from './radar-icons.js';
 
 /** Every item needs its own key so it is kept between updates. */
@@ -44,7 +45,7 @@ export function listSection(out, { iconName, title, items, max, redraw }) {
   out.append(titled(iconName, `${title} (${items.length})`));
   for (const make of open ? items : items.slice(0, max)) out.append(make());
   if (items.length <= max) return;
-  const more = element('button', 'radar-chip radar-ins-more', open ? 'Ver menos' : `Ver todo (${items.length})`);
+  const more = element('button', 'radar-chip radar-ins-more', open ? t('common.showLess') : t('common.showAll', { count: items.length }));
   more.type = 'button';
   more.dataset.key = 'more';
   more.setAttribute('aria-expanded', String(open));
@@ -57,18 +58,18 @@ export function listSection(out, { iconName, title, items, max, redraw }) {
 }
 
 const EVENT_TYPES = [
-  { iconName: 'terminal', title: 'Comandos', is: (ev) => Boolean(ev.commandSummary) },
-  { iconName: 'file', title: 'Archivos', is: (ev) => Boolean(ev.targetPath) },
-  { iconName: 'message', title: 'Peticiones', is: (ev) => ['session_started', 'turn_completed'].includes(ev.kind) },
-  { iconName: 'wrench', title: 'Herramientas', is: () => true },
+  { id: 'commands', iconName: 'terminal', is: (ev) => Boolean(ev.commandSummary) },
+  { id: 'files', iconName: 'file', is: (ev) => Boolean(ev.targetPath) },
+  { id: 'requests', iconName: 'message', is: (ev) => ['session_started', 'turn_completed'].includes(ev.kind) },
+  { id: 'tools', iconName: 'wrench', is: () => true },
 ];
 
-/** The activity, one section for each type. */
+/** The activity, one section for each type. `skip` has ids of types, not their translated titles. */
 export function eventSections(out, events, { row, max, skip = [], redraw }) {
   const byType = new Map(EVENT_TYPES.map((type) => [type, []]));
   for (const ev of events) byType.get(EVENT_TYPES.find((type) => type.is(ev))).push(() => row(ev));
   for (const [type, items] of byType) {
-    if (!skip.includes(type.title)) listSection(out, { ...type, items, max, redraw });
+    if (!skip.includes(type.id)) listSection(out, { iconName: type.iconName, title: t(`detail.${type.id}`), items, max, redraw });
   }
 }
 

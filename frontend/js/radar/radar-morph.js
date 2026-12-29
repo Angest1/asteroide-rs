@@ -46,16 +46,29 @@ export function patch(old, next) {
   return changed;
 }
 
+/** A node that only changes its place keeps its scroll and does not play its animations again. */
+function place(host, node, before) {
+  if (host.moveBefore && host.isConnected && node.parentNode === host) host.moveBefore(node, before);
+  else host.insertBefore(node, before);
+}
+
 function patchChildren(host, nodes) {
   const old = [...host.childNodes];
   const keyed = new Map();
-  for (const node of old) if (keyOf(node)) keyed.set(keyOf(node), node);
+  // The same key can come twice: each one is matched in turn, or the second would be made again on every update.
+  for (const node of old) {
+    const key = keyOf(node);
+    if (key) keyed.set(key, [...(keyed.get(key) || []), node]);
+  }
   const used = new Set();
-  let changed = false;
+  // First out what is gone: otherwise all that follows would be put in again, and would blink.
+  const wanted = new Set(nodes.map(keyOf));
+  for (const [key, same] of keyed) if (!wanted.has(key)) for (const node of same) node.remove();
+  let changed = host.childNodes.length !== old.length;
 
   nodes.forEach((next, index) => {
     const key = keyOf(next);
-    let match = key ? keyed.get(key) : old[index];
+    let match = key ? keyed.get(key)?.shift() : old[index];
     if (match && (used.has(match) || match.nodeName !== next.nodeName || keyOf(match) !== key)) match = null;
     if (match) {
       used.add(match);
@@ -65,7 +78,7 @@ function patchChildren(host, nodes) {
       changed = true;
       if (next.nodeType === 1 && key && old.length && !still()) next.classList.add('is-entering');
     }
-    if (host.childNodes[index] !== match) host.insertBefore(match, host.childNodes[index] || null);
+    if (host.childNodes[index] !== match) place(host, match, host.childNodes[index] || null);
   });
 
   while (host.childNodes.length > nodes.length) {

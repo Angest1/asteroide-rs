@@ -3,6 +3,7 @@
 pub mod changes;
 pub mod error;
 pub mod feed;
+pub mod limits;
 pub mod radar;
 pub mod sanitize;
 pub mod security;

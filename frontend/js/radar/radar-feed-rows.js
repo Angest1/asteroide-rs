@@ -3,7 +3,7 @@ import { modelChip } from '../format.js';
 import { element, icon } from '../dom.js';
 import { t } from '../i18n.js';
 import { renderMarkdown } from '../markdown.js';
-import { providerLogo } from '../brand-logos.js';
+import { agentMark } from './status/agent-mark.js';
 import { elapsed, providerMeta } from './radar-graph.js';
 import { actionIcon, eventAction } from './radar-icons.js';
 import { ago, actionTarget, commandPurpose, isRunning, preview, shortCommand } from './radar-model.js';
@@ -12,14 +12,14 @@ const LONG_REQUEST = 900;
 const API_LABEL = { deepseek: 'DeepSeek', openrouter: 'OpenRouter' };
 
 export const apiLabel = (id) => API_LABEL[id] || id;
-export const projectName = (path) => String(path || '').split(/[\\/]/).filter(Boolean).pop() || 'Sin proyecto';
-export const sessionTitle = (s) => s?.title || `Conversación en ${projectName(s?.workspace)}`;
+export const projectName = (path) => String(path || '').split(/[\\/]/).filter(Boolean).pop() || t('feed.noProject');
+export const sessionTitle = (s) => s?.title || t('feed.conversationIn', { project: projectName(s?.workspace) });
 
 export function clock(ev) {
   const at = new Date(ev.timestamp);
   const node = element('time', 'feed-time', at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
   node.dateTime = at.toISOString();
-  node.title = `${at.toLocaleString()}${ev.metadata?.approximateTime ? ' (hora aproximada: el proveedor no la guarda)' : ''}`;
+  node.title = `${at.toLocaleString()}${ev.metadata?.approximateTime ? ` (${t('feed.approxTime')})` : ''}`;
   return node;
 }
 
@@ -44,7 +44,7 @@ export function buildBlock(block, session, view) {
     row.dataset.subagent = 'true';
   }
   row.append(buildHead(ev, session, view));
-  if (block.role === 'tool_event') row.append(buildTools(block.events));
+  if (block.role === 'tool_event') row.append(buildTools(block.events, view));
   else if (block.role === 'thinking_summary') row.append(buildThought(ev, view));
   else row.append(buildMessage(ev, view));
   return row;
@@ -69,15 +69,15 @@ function buildHead(ev, session, view) {
   const meta = providerMeta(session?.provider || ev.provider);
   const pick = element('button', 'feed-head-title', sessionTitle(session));
   pick.type = 'button';
-  pick.title = 'Ver solo esta conversación';
+  pick.title = t('feed.onlyThis');
   pick.onclick = () => view.onPick(ev.sessionId);
   const facts = [
     meta.label,
     session?.apiProvider && API_LABEL[session.apiProvider],
-    session?.parentSessionId && 'Subagente',
+    session?.parentSessionId && t('feed.subagentBranch'),
     projectName(session?.workspace),
   ];
-  head.append(providerLogo(session?.provider || ev.provider), pick, modelChip(ev.metadata?.model || session?.model), element('span', 'feed-head-facts', facts.filter(Boolean).join(' · ')));
+  head.append(agentMark(session?.radarSessionId || ev.sessionId, session?.provider || ev.provider, { helper: Boolean(session?.parentSessionId) }), pick, modelChip(ev.metadata?.model || session?.model), element('span', 'feed-head-facts', facts.filter(Boolean).join(' · ')));
   return head;
 }
 
@@ -85,7 +85,9 @@ function buildHead(ev, session, view) {
 export function buildMessage(ev, view) {
   const box = element('div', 'feed-message');
   const full = view.whole || view.open.has(ev.id);
-  const text = (full && view.full.get(ev.id)) || ev.content;
+  const raw = (full && view.full.get(ev.id)) || ev.content;
+  // A note of the provider arrives as a code of the catalog.
+  const text = ev.role === 'system' ? t(`feed.milestone.${raw}`, null, raw) : raw;
   const body = element('div', 'feed-body');
   const rich = ev.role === 'assistant' || ev.role === 'thinking_summary';
   if (rich) {
@@ -116,7 +118,7 @@ export function buildMessage(ev, view) {
 
 function moreButton(ev, full, view) {
   const size = ev.isTruncated && ev.fullBytes ? ` (${Math.ceil(ev.fullBytes / 1024)} KB)` : '';
-  const more = element('button', 'feed-more', full ? 'Ver menos' : `Ver más${size}`);
+  const more = element('button', 'feed-more', full ? t('common.showLess') : `${t('common.showMore')}${size}`);
   more.type = 'button';
   more.setAttribute('aria-expanded', String(full));
   more.onclick = () => void view.onExpand(ev, more);
@@ -141,7 +143,7 @@ function disclosure(className, summary, fill) {
 
 function buildThought(ev, view) {
   const first = element('span', 'feed-summary-text', preview(ev.content.replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim(), 160));
-  return disclosure('feed-thought', [actionIcon('brain'), element('strong', '', 'Pensamiento'), first], (body) => {
+  return disclosure('feed-thought', [actionIcon('brain'), element('strong', '', t('feed.thought')), first], (body) => {
     body.append(buildMessage(ev, view));
   });
 }
@@ -210,7 +212,7 @@ export function asAction(ev) {
 }
 
 export function toolState(action) {
-  if (isRunning(action)) return 'en curso';
+  if (isRunning(action)) return t('feed.running');
   const took = action.endedAtMs ? action.endedAtMs - action.timestampMs : 0;
   return took >= 1000 ? elapsed(took) : '';
 }
@@ -222,12 +224,12 @@ export function badge(action) {
   return box;
 }
 
-function buildTools(events) {
+function buildTools(events, view) {
   const actions = events.map(asAction);
   const last = actions[actions.length - 1];
   const failed = actions.filter((a) => a.status === 'error').length;
-  const label = events.length === 1 ? eventAction(last).label : `${events.length} acciones`;
-  const state = [failed && events.length > 1 ? `${failed} con error` : '', toolState(last)].filter(Boolean).join(' · ');
+  const label = events.length === 1 ? eventAction(last).label : t('feed.actionsCount', { count: events.length });
+  const state = [failed && events.length > 1 ? t('feed.withError', { count: failed }) : '', toolState(last)].filter(Boolean).join(' · ');
   const summary = [
     badge(last),
     element('strong', '', label),
@@ -236,7 +238,7 @@ function buildTools(events) {
   if (state) summary.push(element('span', `feed-state${failed ? ' tone-del' : ''}`, state));
   const box = disclosure('feed-tools', summary, (body) => {
     const list = element('ul', 'feed-tool-list');
-    events.forEach((ev, i) => list.append(toolLine(ev, actions[i])));
+    events.forEach((ev, i) => list.append(toolLine(ev, actions[i], view)));
     body.append(list);
   });
   box.classList.toggle('is-running', isRunning(last));
@@ -259,7 +261,7 @@ function buildTools(events) {
   return box;
 }
 
-function toolLine(ev, action) {
+function toolLine(ev, action, view) {
   const line = element('li', 'feed-tool');
   const head = element('div', 'feed-tool-head');
   const facts = [action.toolName, toolState(action)].filter(Boolean).join(' · ');
@@ -268,16 +270,27 @@ function toolLine(ev, action) {
   if (action.detailRedacted) line.append(element('div', 'feed-tool-purpose', action.detailRedacted));
   const target = action.commandSummary || action.targetPath;
   if (target) {
-    const row = element('div', 'radar-mono feed-tool-target');
     if (action.commandSummary) {
+      const row = element('div', 'radar-mono feed-tool-target');
       row.append(element('span', 'feed-path-prefix', '$ '), action.commandSummary);
+      line.append(row);
+    } else if (view?.onOpenFile) {
+      const btn = element('button', 'radar-mono feed-tool-target is-clickable');
+      btn.type = 'button';
+      const { prefix, name } = pathDisplayParts(target);
+      if (prefix) btn.append(element('span', 'feed-path-prefix', prefix));
+      btn.append(name);
+      btn.title = `${t('inspector.openFile')}: ${target}`;
+      btn.onclick = () => view.onOpenFile(target, { preferDiff: action.fileAction === 'edit' || action.fileAction === 'write' });
+      line.append(btn);
     } else {
+      const row = element('div', 'radar-mono feed-tool-target');
       const { prefix, name } = pathDisplayParts(target);
       if (prefix) row.append(element('span', 'feed-path-prefix', prefix));
       row.append(name);
       row.title = target;
+      line.append(row);
     }
-    line.append(row);
   }
   return line;
 }
@@ -290,7 +303,7 @@ export function sessionButton(session, selected, onPick) {
   btn.setAttribute('aria-pressed', String(selected));
   const facts = [
     ago(session.lastActivityMs),
-    session.parentSessionId && 'Subagente',
+    session.parentSessionId && t('feed.subagentBranch'),
     API_LABEL[session.apiProvider],
     projectName(session.workspace),
   ];
@@ -298,7 +311,7 @@ export function sessionButton(session, selected, onPick) {
   text.append(element('strong', 'radar-clip', sessionTitle(session)), element('small', 'muted radar-clip', facts.filter(Boolean).join(' · ')));
   const chip = modelChip(session.model);
   if (chip) text.append(chip);
-  btn.append(providerLogo(session.provider), text);
+  btn.append(agentMark(session.radarSessionId || session.id, session.provider, { live: true, helper: Boolean(session.parentSessionId) }), text);
   btn.title = `${providerMeta(session.provider).label}: ${sessionTitle(session)}`;
   btn.onclick = () => onPick(session.id);
   return btn;

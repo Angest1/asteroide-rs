@@ -1,3 +1,6 @@
+import { commandTitle } from '../command-title.js';
+import { t } from '../i18n.js';
+
 /**
  * Single adapter between the Radar API and the views.
  * The API names a session `{ id, currentPhase, totalEvents, lastActivityMs }`; the views share the
@@ -24,7 +27,16 @@ export function fileKey(path) {
   return String(path || '').trim().replaceAll('\\', '/').toLowerCase();
 }
 
-const ACTION_LABEL = { read: 'Lee', edit: 'Edita', write: 'Escribe', delete: 'Borra', search: 'Busca' };
+/** `{ path, seenMs }` in the order they are shown everywhere: the oldest on the left, the latest on the right. */
+export function oldestFirst(images) {
+  const latest = new Map();
+  for (const img of images) {
+    const key = fileKey(img.path);
+    const known = latest.get(key);
+    if (!known || (img.seenMs || 0) > (known.seenMs || 0)) latest.set(key, img);
+  }
+  return [...latest.values()].sort((a, b) => (a.seenMs || 0) - (b.seenMs || 0));
+}
 
 export function isRunning(ev) {
   return (ev.status === 'running' || ev.status === 'background') && !ev.endedAtMs;
@@ -59,29 +71,9 @@ export function actionKind(ev) {
   return 'think';
 }
 
-const KIND_LABEL = {
-  command: 'Comando',
-  background: 'En segundo plano',
-  image: 'Ve imagen',
-  error: 'Error',
-  interrupted: 'Interrumpido',
-  turn: 'Turno terminado',
-  request: 'Petición',
-  subagent: 'Subagente',
-  web: 'Consulta la web',
-  mcp: 'Conector',
-  skill: 'Habilidad',
-  plan: 'Planifica',
-  question: 'Pregunta',
-  search: 'Busca',
-  tool: 'Herramienta',
-  think: 'Piensa',
-};
-
 /** Verb of an event: what the agent does with its target. */
 export function actionLabel(ev) {
-  const kind = actionKind(ev);
-  return KIND_LABEL[kind] || ACTION_LABEL[kind] || 'Archivo';
+  return t(`action.${actionKind(ev)}`, null, t('action.file'));
 }
 
 /**
@@ -97,6 +89,12 @@ export function actionTarget(ev) {
   return preview(ev.commandSummary || ev.targetPath || ev.toolName || ev.title);
 }
 
+/** What an agent does now. The server gives a code when it is not the text of a tool. */
+export function actionNow(session) {
+  const now = session?.currentAction || '';
+  return now === 'waiting_subagent' ? t('phase.waiting_subagent') : now;
+}
+
 /** The server cuts the label of a command node; its id keeps the whole command. */
 export function commandText(node) {
   const id = String(node?.id || '');
@@ -106,7 +104,7 @@ export function commandText(node) {
 
 /** Name of a node: a command is named by what the agent says it is for, when it says it. */
 export function nodeName(node) {
-  return node.kind === 'command' ? node.detail || shortCommand(commandText(node)) : node.label;
+  return node.kind === 'command' ? node.detail || commandTitle(commandText(node)) : node.label;
 }
 
 /** Purpose of a command. For a file, its detail is only an addition. */
@@ -117,11 +115,9 @@ export function commandPurpose(ev) {
 /** How long ago, in the short form used across the radar. */
 export function ago(ms) {
   const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diff < 5) return 'ahora';
-  if (diff < 60) return `hace ${diff} s`;
-  if (diff < 3600) return `hace ${Math.floor(diff / 60)} min`;
-  if (diff < 86400) return `hace ${Math.floor(diff / 3600)} h`;
-  return `hace ${Math.floor(diff / 86400)} d`;
+  if (diff < 5) return t('common.now');
+  const time = diff < 60 ? `${diff} s` : diff < 3600 ? `${Math.floor(diff / 60)} min` : diff < 86400 ? `${Math.floor(diff / 3600)} h` : `${Math.floor(diff / 86400)} d`;
+  return t('common.ago', { time });
 }
 
 /** One line of a command without the folder change it starts with, which hides the useful part. */

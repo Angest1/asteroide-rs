@@ -1,6 +1,6 @@
 use crate::pip_manager::snapshot::{build_pip_snapshot, PipSnapshot};
 use crate::pip_manager::state_machine::PipEvent;
-use crate::pip_manager::PipStatusPayload;
+use crate::pip_manager::{PipStatusPayload, MAIN_WINDOW_LABEL};
 use crate::DesktopRuntime;
 use asteroide_store::{sanitize_locale_pref, PipTriggerMode, PrefsStore};
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,17 @@ pub(crate) struct PipPrefsPatch {
     pub trigger_mode: Option<PipTriggerMode>,
     pub idle_opacity_pct: Option<u8>,
     pub idle_dim_enabled: Option<bool>,
+}
+
+/// What the window buttons of our own title bar can ask for (`D-061`). Closed list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum WindowAction {
+    /// Changes nothing: only reads whether the window is maximized.
+    State,
+    Minimize,
+    ToggleMaximize,
+    Close,
 }
 
 /// Narrow IPC Command 1 (`DSK-01.4`): return ephemeral loopback URL, session token, and locale.
@@ -217,4 +228,55 @@ pub(crate) fn pip_sync_theme(
     state: State<'_, DesktopRuntime>,
 ) -> Result<(), String> {
     state.pip.sync_theme(&app, &theme)
+}
+
+/// Narrow IPC Command 16 (`DSK-01.4`, `D-061`): the buttons of the title bar. Only the main window has them.
+/// Returns whether the window is maximized afterwards.
+#[tauri::command]
+pub(crate) fn window_control(
+    window: tauri::WebviewWindow,
+    action: WindowAction,
+) -> Result<bool, String> {
+    if window.label() != MAIN_WINDOW_LABEL {
+        return Err("window_control_forbidden".into());
+    }
+    let failed = |_| "window_control_failed".to_string();
+    let maximized = window.is_maximized().map_err(failed)?;
+    match action {
+        WindowAction::State => Ok(maximized),
+        WindowAction::Minimize => window.minimize().map(|()| maximized).map_err(failed),
+        WindowAction::ToggleMaximize if maximized => {
+            window.unmaximize().map(|()| false).map_err(failed)
+        }
+        WindowAction::ToggleMaximize => window.maximize().map(|()| true).map_err(failed),
+        // Same path as the system button: `CloseRequested` stops the services first.
+        WindowAction::Close => window.close().map(|()| maximized).map_err(failed),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_title_bar_accepts_only_its_four_actions() {
+        let parse = |raw: &str| serde_json::from_str::<WindowAction>(raw).ok();
+        assert_eq!(parse("\"state\""), Some(WindowAction::State));
+        assert_eq!(parse("\"minimize\""), Some(WindowAction::Minimize));
+        assert_eq!(
+            parse("\"toggle_maximize\""),
+            Some(WindowAction::ToggleMaximize)
+        );
+        assert_eq!(parse("\"close\""), Some(WindowAction::Close));
+        for hostile in [
+            "\"destroy\"",
+            "\"Close\"",
+            "\"\"",
+            "3",
+            "null",
+            "[\"close\"]",
+        ] {
+            assert_eq!(parse(hostile), None, "{hostile}");
+        }
+    }
 }

@@ -23,21 +23,23 @@ import {
   wrapText,
 } from './radar-anim.js';
 import { drawLogo, onLogoReady } from '../brand-logos.js';
+import { t as tr } from '../i18n.js';
 import { elapsed, providerMeta } from './radar-graph.js';
 import { drawIcon, eventAction, nodeAction, nodeOps, toneColor } from './radar-icons.js';
 import { ago, fileNodeId, nodeName } from './radar-model.js';
 
 const UI_FONT = '"Segoe UI", system-ui, sans-serif';
 const MONO_FONT = '"JetBrains Mono", Consolas, monospace';
-const COMMANDS = 'Terminal y comandos';
+/** Id of the group of the commands: no folder can have this name. */
+const COMMANDS = '::commands';
 
 const OPS = [
-  ['read', 'file', 'read', 'lecturas'],
-  ['search', 'search', 'read', 'búsquedas'],
-  ['edit', 'pencil', 'write', 'ediciones'],
-  ['write', 'file-plus', 'write', 'creaciones'],
-  ['delete', 'trash', 'del', 'borrados'],
-  ['exec', 'terminal', 'exec', 'ejecuciones'],
+  ['read', 'file', 'read', 'ops.read'],
+  ['search', 'search', 'read', 'ops.search'],
+  ['edit', 'pencil', 'write', 'ops.edit'],
+  ['write', 'file-plus', 'write', 'ops.write'],
+  ['delete', 'trash', 'del', 'ops.delete'],
+  ['exec', 'terminal', 'exec', 'ops.exec'],
 ];
 
 export class RadarTreemapCanvas {
@@ -75,7 +77,7 @@ export class RadarTreemapCanvas {
       if (hit) {
         this.onHoverNode?.({
           ...hit.node,
-          subtitle: `${hit.dir} · ×${hit.node.eventCount || 1} toques · ${hit.providers.map((p) => providerMeta(p).label).join(', ') || 'agente'}`,
+          subtitle: `${hit.dir === COMMANDS ? tr('views.commandsGroup') : hit.dir} · ${tr('views.touches', { n: hit.node.eventCount || 1 })} · ${hit.providers.map((p) => providerMeta(p).label).join(', ') || tr('common.agent')}`,
         }, sx, sy);
       } else {
         this.onHoverNode?.(null, 0, 0);
@@ -214,13 +216,13 @@ export class RadarTreemapCanvas {
     ctx.font = `600 11.5px ${UI_FONT}`;
     ctx.textAlign = 'left';
     const touches = this.tiles.reduce((sum, t) => sum + t.weight, 0);
-    ctx.fillText(fitText(ctx, `${this.tiles.length} archivos y comandos · ${this.groups.length} carpetas · ${touches} toques · el tamaño indica las veces que se tocó`, rect.width - 32), 16, 22);
+    ctx.fillText(fitText(ctx, tr('views.treemapSummary', { tiles: this.tiles.length, folders: this.groups.length, touches }), rect.width - 32), 16, 22);
 
     if (!this.tiles.length) {
       if (this.snapshot?.sessions?.length || this.snapshot?.nodes?.length) {
         ctx.font = `500 13px ${UI_FONT}`;
         ctx.textAlign = 'center';
-        ctx.fillText('No hay archivos ni comandos en este periodo.', rect.width / 2, rect.height / 2);
+        ctx.fillText(tr('views.treemapEmpty'), rect.width / 2, rect.height / 2);
       }
       return FPS.idle;
     }
@@ -251,7 +253,7 @@ export class RadarTreemapCanvas {
         const countW = at.w > 220 ? ctx.measureText(count).width : 0;
         if (countW) ctx.fillText(count, at.x + at.w - countW - 9, at.y + 19);
         ctx.fillStyle = pal.text;
-        ctx.fillText(fitMiddle(ctx, g.item.dir, at.w - 36 - countW - (countW ? 14 : 0)), at.x + 27, at.y + 19);
+        ctx.fillText(fitMiddle(ctx, commands ? tr('views.commandsGroup') : g.item.dir, at.w - 36 - countW - (countW ? 14 : 0)), at.x + 27, at.y + 19);
       }
       ctx.restore();
     }
@@ -326,7 +328,7 @@ export class RadarTreemapCanvas {
     ctx.font = `500 11px ${UI_FONT}`;
     if (fits(13)) {
       ctx.fillStyle = color;
-      const state = n.collision ? 'Colisión' : n.running ? `En curso ${elapsed(Date.now() - n.lastActivityMs)}` : ago(n.lastActivityMs);
+      const state = n.collision ? tr('leaf.collision') : n.running ? tr('views.runningFor', { time: elapsed(Date.now() - n.lastActivityMs) }) : ago(n.lastActivityMs);
       ctx.fillText(fitText(ctx, `×${n.eventCount || 1} · ${state}`, room), x, y + 10);
       y += 17;
     }
@@ -349,7 +351,7 @@ export class RadarTreemapCanvas {
         const count = t.weights.get(kind);
         if (!count) continue;
         ctx.font = `700 11px ${MONO_FONT}`;
-        const label = room > 300 ? `${count} ${plural}` : String(count);
+        const label = room > 300 ? `${count} ${tr(plural)}` : String(count);
         const w = ctx.measureText(label).width + 26;
         if (px + w > x + room) break;
         roundRectPath(ctx, px, y, w, 19, 6);
@@ -375,7 +377,7 @@ export class RadarTreemapCanvas {
     }
     if (t.agents.length > rows && fits(15)) {
       ctx.fillStyle = pal.muted;
-      ctx.fillText(`y ${t.agents.length - rows} más`, x + 19, y + 10);
+      ctx.fillText(tr('views.andMore', { count: t.agents.length - rows }), x + 19, y + 10);
       y += 16;
     }
 
@@ -391,7 +393,7 @@ export class RadarTreemapCanvas {
       y += 6;
       ctx.fillStyle = pal.muted;
       ctx.font = `700 11px ${UI_FONT}`;
-      ctx.fillText('Actividad reciente', x, y + 10);
+      ctx.fillText(tr('views.recentActivity'), x, y + 10);
       y += 18;
       for (const ev of t.events) {
         if (!fits(17)) break;
@@ -403,7 +405,7 @@ export class RadarTreemapCanvas {
         const whenW = ctx.measureText(when).width;
         ctx.fillText(when, x + room - whenW, y + 11);
         ctx.fillStyle = pal.text;
-        const took = ev.endedAtMs && ev.endedAtMs - ev.timestampMs >= 1000 ? ` · duró ${elapsed(ev.endedAtMs - ev.timestampMs)}` : '';
+        const took = ev.endedAtMs && ev.endedAtMs - ev.timestampMs >= 1000 ? ` · ${tr('common.took', { time: elapsed(ev.endedAtMs - ev.timestampMs) })}` : '';
         ctx.fillText(fitText(ctx, `${done.label} · ${providerMeta(ev.provider).label}${took}`, room - whenW - 26), x + 17, y + 11);
         y += 18;
       }

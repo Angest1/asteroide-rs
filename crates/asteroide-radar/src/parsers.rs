@@ -123,16 +123,13 @@ fn describe_input(input: &Value) -> Option<String> {
     let end = num(input, &["EndLine", "end_line", "endLine"]);
     let limit = num(input, &["limit"]);
     match (start, end, limit) {
-        (Some(a), Some(b), _) => parts.push(format!("líneas {a}–{b}")),
-        (Some(a), None, Some(n)) => parts.push(format!("líneas {a}–{}", a + n - 1)),
-        (Some(a), None, None) => parts.push(format!("desde la línea {a}")),
+        (Some(a), Some(b), _) => parts.push(format!("L{a}–{b}")),
+        (Some(a), None, Some(n)) => parts.push(format!("L{a}–{}", a + n - 1)),
+        (Some(a), None, None) => parts.push(format!("L{a}+")),
         _ => {}
     }
     if let Some(p) = first_str(input, &["pattern", "query", "Query", "regex"]) {
-        parts.push(format!(
-            "busca: {}",
-            bounded_chars(&redact_secrets(&p), 200)
-        ));
+        parts.push(format!("“{}”", bounded_chars(&redact_secrets(&p), 200)));
     }
     let added = line_count(
         input,
@@ -140,16 +137,16 @@ fn describe_input(input: &Value) -> Option<String> {
     );
     let removed = line_count(input, &["old_string", "oldString", "Target", "old_str"]);
     if let (Some(a), Some(r)) = (added, removed) {
-        parts.push(format!("+{a} −{r} líneas"));
+        parts.push(format!("+{a} −{r}"));
     } else if let Some(n) = line_count(input, &["content", "Content", "file_text"]) {
-        parts.push(format!("{n} líneas"));
+        parts.push(format!("+{n}"));
     }
     if let Some(edits) = input
         .get("edits")
         .or_else(|| input.get("Edits"))
         .and_then(Value::as_array)
     {
-        parts.push(format!("{} cambios", edits.len()));
+        parts.push(format!("×{}", edits.len()));
     }
     if let Some(d) = first_str(input, &["description", "toolSummary", "justification"]) {
         parts.push(bounded_chars(&redact_secrets(&d), 200));
@@ -912,8 +909,8 @@ mod tests {
         assert!(call.iter().all(TelemetryEvent::is_running));
         assert_eq!(call[0].command_summary.as_deref(), Some("cargo test"));
         assert_eq!(call[0].detail_redacted.as_deref(), Some("Run tests"));
-        assert_eq!(call[1].detail_redacted.as_deref(), Some("líneas 10–29"));
-        assert_eq!(call[2].detail_redacted.as_deref(), Some("+1 −2 líneas"));
+        assert_eq!(call[1].detail_redacted.as_deref(), Some("L10–29"));
+        assert_eq!(call[2].detail_redacted.as_deref(), Some("+1 −2"));
 
         let done = parse_claude_line(
             r#"{"type":"user","sessionId":"s","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"SECRET OUTPUT"}]}}"#,
@@ -971,7 +968,7 @@ mod tests {
             r#"{"type":"PLANNER_RESPONSE","step_index":4,"tool_calls":[{"name":"read_file","args":{"Path":"\"Z:/none/a.rs\"","StartLine":"3","EndLine":"9"}},{"name":"run_command","args":{"CommandLine":"\"cargo build\""}}]}"#,
         );
         assert_eq!(calls[0].target_path.as_deref(), Some("Z:/none/a.rs"));
-        assert_eq!(calls[0].detail_redacted.as_deref(), Some("líneas 3–9"));
+        assert_eq!(calls[0].detail_redacted.as_deref(), Some("L3–9"));
         assert_eq!(calls[1].command_summary.as_deref(), Some("cargo build"));
 
         let read = feed(r#"{"type":"GENERIC","step_index":5,"status":"DONE"}"#);

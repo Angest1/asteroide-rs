@@ -7,13 +7,15 @@ import { S } from './state.js';
 import { onLocaleChange, t } from './i18n.js';
 import { nativeFullscreen } from './runtime-bridge.js';
 import { showNotice } from './ui.js';
+import { setWindowFullscreen } from './window-controls.js';
 
 let screen = false;
 let canvas = false;
 let screenBefore = false;
 
 function paint() {
-  const fsKey = t('shortcuts.fullscreen', null, 'F11');
+  setWindowFullscreen(screen);
+  const fsKey = t('shortcuts.fullscreen');
   for (const button of document.querySelectorAll('[data-app-fullscreen]')) {
     button.setAttribute('aria-pressed', String(screen));
     const tip = screen

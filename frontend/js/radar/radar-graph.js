@@ -27,10 +27,13 @@ import {
   roundRectPath,
   sortNodesStable,
 } from './radar-anim.js';
-import { drawLogo, onLogoReady } from '../brand-logos.js';
-import { onLocaleChange, t, tPhase } from '../i18n.js';
+import { hasLogo, onLogoReady } from '../brand-logos.js';
+import { agentOf, drawMascot } from './status/mascot-canvas.js';
+import { onLocaleChange, t, tPhase, tPlural } from '../i18n.js';
+import { mediaKindFor } from '../media-viewer.js';
 import { drawIcon, eventAction, isImagePath, nodeAction, nodeOps, phaseIcon, toneColor } from './radar-icons.js';
-import { ago, nodeName, shortCommand } from './radar-model.js';
+import { drawMediaThumb, getMediaThumbDataUrl, onMediaThumbReady } from './radar-media-thumbs.js';
+import { actionNow, ago, nodeName, shortCommand } from './radar-model.js';
 
 // `light` keeps the same hue with enough contrast on the light theme.
 const PROVIDER_META = {
@@ -44,33 +47,19 @@ const PROVIDER_META = {
   orchestrator: { color: '#a855f7', light: '#7e22ce', emblem: 'OR', label: 'AsteroIDE' },
 };
 
-const PHASE_LABEL = {
-  thinking: 'Pensando',
-  exploring: 'Explorando',
-  planning: 'Planificando',
-  editing: 'Editando',
-  running_command: 'Ejecutando',
-  reviewing: 'Revisando',
-  waiting_input: 'Espera respuesta',
-  idle: 'En pausa',
-  error: 'Error',
-};
-
-const ORIGIN_LABEL = { cli: 'CLI', subagent: 'Subagente' };
-
 export function providerMeta(provider) {
-  const meta = PROVIDER_META[provider] || { color: '#60a5fa', light: '#1d4ed8', emblem: 'AI', label: String(provider || 'Agente') };
+  const meta = PROVIDER_META[provider] || { color: '#60a5fa', light: '#1d4ed8', emblem: 'AI', label: String(provider || t('common.agent')) };
   const isLight = document.documentElement.dataset.theme === 'light';
   return { color: isLight ? meta.light : meta.color, emblem: meta.emblem, label: meta.label };
 }
 
 export function phaseLabel(phase) {
-  return tPhase(phase, PHASE_LABEL[phase] || PHASE_LABEL.idle);
+  return tPhase(phase || 'idle', t('phase.idle'));
 }
 
 export function originLabel(origin) {
-  if (origin === 'subagent') return t('graph.kind.subagent', null, 'Subagente');
-  return ORIGIN_LABEL[origin] || '';
+  if (origin === 'subagent') return t('graph.kind.subagent');
+  return origin === 'cli' ? 'CLI' : '';
 }
 
 export function elapsed(ms) {
@@ -87,12 +76,31 @@ const SESSION_W = 292;
 const SESSION_H = 92;
 const LEAF_W = 284;
 const LEAF_ICON_X = 24;
+/** Same shape as the stored picture, so nothing looks squeezed. */
+const THUMB_W = 54;
+const THUMB_X = 7;
 const LEAF_H = 48;
+/** Size and corner of the card of a node. What is drawn around a card asks here, so it always fits it. */
+export function cardBox(kind) {
+  if (kind === 'workspace' || kind === 'worktree') return { w: WS_W, h: WS_H, r: 12 };
+  if (kind === 'session' || kind === 'subagent') return { w: SESSION_W, h: SESSION_H, r: 14 };
+  return { w: LEAF_W, h: LEAF_H, r: 11 };
+}
+/** Box of a video or a sound, which have no picture. */
+const MEDIA_BOX = 34;
+const MEDIA_BOX_X = 8;
 const LEAF_STEP = 58;
 /** Columns of the graph, from the centre of the project card. */
 const COL_SESS = 380;
 const COL_LEAF = 850;
 const ROW_GAP = 24;
+
+/** Centre of what a leaf card shows on its left, where its spinner also turns. */
+export function leafMarkX(mediaKind, hasThumb) {
+  if (mediaKind === 'image' && hasThumb) return THUMB_X + THUMB_W / 2;
+  if (mediaKind === 'video' || mediaKind === 'audio') return MEDIA_BOX_X + MEDIA_BOX / 2;
+  return LEAF_ICON_X;
+}
 
 const UI_FONT = '"Segoe UI", system-ui, sans-serif';
 const MONO_FONT = '"JetBrains Mono", Consolas, monospace';
@@ -119,8 +127,8 @@ export class RadarGraphCanvas {
     this.pool = new AnimatedNodePool({ posSpeed: 9.5, fadeSpeed: 7.5 });
     this.cam = new SmoothCamera();
     this.frame = new AutoFrame(canvas);
-    // Room taken by the live chat, so the cards are not framed under it.
-    this.inset = { left: 0, bottom: 0 };
+    // Room taken by the floating left chat and right contextual drawer.
+    this.inset = { left: 0, right: 0, bottom: 0 };
     this.targets = new Map();
     this.arrangement = { rows: 8, columns: 1 };
     this.columnX = [0];
@@ -155,7 +163,25 @@ export class RadarGraphCanvas {
       this.version += 1;
       this.loop.start();
     });
+    onMediaThumbReady(() => {
+      this.version += 1;
+      this.loop.start();
+    });
     onLocaleChange(() => {
+      this.version += 1;
+      this.loop.start();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.visible) {
+        this.edgesKey = '';
+        this.cardsKey = '';
+        this.version += 1;
+        this.loop.start();
+      }
+    });
+    this.canvas.addEventListener('contextrestored', () => {
+      this.edgesKey = '';
+      this.cardsKey = '';
       this.version += 1;
       this.loop.start();
     });
@@ -270,12 +296,15 @@ export class RadarGraphCanvas {
     const rect = canvasSize(this.canvas);
     if (!rect.width || !rect.height || !targets.size) return null;
     const box = this.boundsOf(targets);
-    const width = Math.max(80, rect.width - this.padSide - this.inset.left);
-    const height = Math.max(60, rect.height - this.padTop - this.padBottom - this.inset.bottom);
+    const left = this.inset.left || 0;
+    const right = this.inset.right || 0;
+    const bottom = this.inset.bottom || 0;
+    const width = Math.max(80, rect.width - this.padSide - left - right);
+    const height = Math.max(60, rect.height - this.padTop - this.padBottom - bottom);
     const zoom = Math.min(1.12, width / (box.maxX - box.minX), height / (box.maxY - box.minY));
     return {
       zoom,
-      x: (rect.width + this.inset.left) / 2 - ((box.minX + box.maxX) / 2) * zoom,
+      x: left + (rect.width - left - right) / 2 - ((box.minX + box.maxX) / 2) * zoom,
       y: this.padTop + height / 2 - ((box.minY + box.maxY) / 2) * zoom,
     };
   }
@@ -302,7 +331,10 @@ export class RadarGraphCanvas {
     this.selectedId = nodeId;
     this.frame.set('focus');
     const z = Math.max(this.cam.tzoom, 1.0);
-    this.cam.setTarget((rect.width + this.inset.left) / 2 - item.tx * z, (rect.height - this.inset.bottom) / 2 - item.ty * z, z);
+    const left = this.inset.left || 0;
+    const right = this.inset.right || 0;
+    const bottom = this.inset.bottom || 0;
+    this.cam.setTarget(left + (rect.width - left - right) / 2 - item.tx * z, (rect.height - bottom) / 2 - item.ty * z, z);
     this.loop.start();
   }
 
@@ -362,14 +394,16 @@ export class RadarGraphCanvas {
     // Whether anything keeps moving between updates: otherwise the view stays still.
     this.running = this.nodes.some((n) => n.running);
     this.alive = this.running
+      || this.nodes.some((n) => n.active && (n.kind === 'session' || n.kind === 'subagent'))
       || this.edges.some((e) => e.active);
     this.version += 1;
     this.loop.start();
   }
 
   setInset(inset) {
-    if (inset.left === this.inset.left && inset.bottom === this.inset.bottom) return;
-    this.inset = inset;
+    const next = { left: inset.left || 0, right: inset.right || 0, bottom: inset.bottom || 0 };
+    if (next.left === this.inset.left && next.right === this.inset.right && next.bottom === this.inset.bottom) return;
+    this.inset = next;
     this.relayout();
   }
 
@@ -391,6 +425,7 @@ export class RadarGraphCanvas {
       rect.width,
       rect.height,
       Math.round(this.inset.left || 0),
+      Math.round(this.inset.right || 0),
       Math.round(this.inset.bottom || 0),
       this.nodes.map((n) => `${n.id}:${n.kind}:${n.workspacePath || ''}`).join(','),
       this.edges.map((e) => `${e.source}>${e.target}:${e.kind}`).join(','),
@@ -687,10 +722,10 @@ export class RadarGraphCanvas {
         ctx.textAlign = 'center';
         const wtShift = this.wtShift || 0;
         const headers = [
-          ['folder', t('graph.kind.workspace', null, 'Proyectos'), 0],
-          ...(wtShift ? [['layers', t('graph.kind.worktree', null, 'Worktrees'), 235]] : []),
-          ['bot', t('kpi.agents', null, 'Agentes'), COL_SESS + wtShift],
-          ['layers', `${t('graph.kind.file', null, 'Archivos')} · ${t('graph.kind.mcp_server', null, 'MCP')}`, COL_LEAF + wtShift],
+          ['folder', t('graph.kind.workspace'), 0],
+          ...(wtShift ? [['layers', t('graph.kind.worktree'), 235]] : []),
+          ['bot', t('kpi.agents'), COL_SESS + wtShift],
+          ['layers', `${t('graph.kind.file')} · ${t('graph.kind.mcp_server')}`, COL_LEAF + wtShift],
         ];
         for (const x of this.columnX) {
           for (const [name, title, dx] of headers) {
@@ -882,28 +917,47 @@ export class RadarGraphCanvas {
       if (item.opacity <= 0.02) continue;
       const node = item.data;
       const dim = connected && !connected.has(node.id) ? 0.3 : 1;
-      const isSession = node.kind === 'session';
-      const [w, h] = node.kind === 'workspace' ? [WS_W, WS_H] : isSession ? [SESSION_W, SESSION_H] : [LEAF_W, LEAF_H];
-      const x = item.x - w / 2;
-      const y = item.y - h / 2;
+      const { w, h, r } = cardBox(node.kind);
+      const x = -w / 2;
+      // Same place and size as its card, also while it grows into view.
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.scale(item.scale, item.scale);
 
       const age = this.flash.age(node.id, now);
       if (age !== null) {
         ctx.globalAlpha = item.opacity * dim;
-        const color = isSession ? phaseColor(node.phase, pal) : pal.accent;
-        drawBeat(ctx, x, y, w, h, 12, color, age);
+        const color = node.kind === 'session' || node.kind === 'subagent' ? phaseColor(node.phase, pal) : pal.accent;
+        drawBeat(ctx, x, -h / 2, w, h, r, color, age);
+      }
+
+      if (node.active && (node.kind === 'session' || node.kind === 'subagent')) {
+        ctx.globalAlpha = item.opacity * dim;
+        drawMascot(ctx, agentOf(node), x + 24, -h / 2 + 31, 26, { now, color: pal.text, propColor: pal.muted });
       }
 
       if (node.running && (node.kind === 'file' || node.kind === 'command')) {
         const spin = now / 240;
         ctx.globalAlpha = item.opacity * dim;
+        const path = node.kind === 'file' ? node.fullPath || node.label : '';
+        const mediaKind = path ? mediaKindFor(path) : null;
+        const hasThumb = mediaKind === 'image' && Boolean(getMediaThumbDataUrl(path, node.lastActivityMs));
+        const markX = x + leafMarkX(mediaKind, hasThumb);
+        if (hasThumb) {
+          // Over a picture of any colour the arc needs its own background.
+          ctx.beginPath();
+          ctx.arc(markX, 0, 15, 0, Math.PI * 2);
+          ctx.fillStyle = hexToRgba(pal.bgAlt, 0.72);
+          ctx.fill();
+        }
         ctx.beginPath();
-        ctx.arc(x + LEAF_ICON_X, item.y, 11, spin, spin + Math.PI * 1.35);
+        ctx.arc(markX, 0, 11, spin, spin + Math.PI * 1.35);
         ctx.strokeStyle = this.leafAccent(node, pal);
         ctx.lineWidth = 1.7;
         ctx.lineCap = 'round';
         ctx.stroke();
       }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -925,7 +979,7 @@ export class RadarGraphCanvas {
     ctx.fillStyle = pal.muted;
     ctx.font = `500 11px ${UI_FONT}`;
     const agents = this.edges.filter((e) => e.source === node.id && e.kind === 'belongs_to').length;
-    ctx.fillText(agents === 1 ? 'Proyecto · 1 agente' : `Proyecto · ${agents} agentes`, x + 48, 15);
+    ctx.fillText(tPlural('views.projectAgents', agents), x + 48, 15);
   }
 
   drawSessionNode(ctx, node, pal, isSelected, isHovered) {
@@ -952,7 +1006,11 @@ export class RadarGraphCanvas {
       lineWidth: isWaitingHuman || isSelected ? 2.2 : 1.1,
     });
 
-    if (!drawLogo(ctx, node.provider, x + 27, y + 29, 26, pal.text)) {
+    // At work it moves, so it is drawn with the motion and not in the layer that is kept.
+    const moves = node.active && !this.reducedMotion;
+    if (hasLogo(node.provider)) {
+      if (!moves) drawMascot(ctx, agentOf(node), x + 24, y + 31, 26, { color: pal.text });
+    } else {
       ctx.fillStyle = meta.color;
       ctx.font = `700 12px ${MONO_FONT}`;
       ctx.textAlign = 'center';
@@ -1003,7 +1061,7 @@ export class RadarGraphCanvas {
     // What it is doing right now, with the icon of that action.
     const last = this.latest.get(sess?.sessionId);
     const action = last ? eventAction(last) : null;
-    const text = shortCommand(sess?.currentAction || node.subtitle);
+    const text = shortCommand(actionNow(sess) || node.subtitle);
     if (text) {
       ctx.beginPath();
       ctx.moveTo(x + 14, y + 59);
@@ -1020,16 +1078,16 @@ export class RadarGraphCanvas {
 
   leafState(node, ops) {
     if (node.kind === 'command') {
-      if (node.running) return node.subtitle === 'background' ? 'En segundo plano' : 'Ejecutando';
-      return node.subtitle === 'error' ? 'Falló' : node.subtitle === 'background' ? 'En segundo plano' : 'Comando';
+      if (node.running) return node.subtitle === 'background' ? t('leaf.background') : t('leaf.running');
+      return node.subtitle === 'error' ? t('leaf.failed') : node.subtitle === 'background' ? t('leaf.background') : t('leaf.command');
     }
-    if (node.collision) return 'Colisión';
-    if (node.running) return ops?.has('edit') || ops?.has('write') ? 'Editando' : 'Leyendo';
-    if (ops?.has('delete')) return 'Borrado';
-    if (ops?.has('edit')) return 'Editado';
-    if (ops?.has('write')) return 'Creado';
-    if (ops?.has('search') && !ops.has('read')) return 'Buscado';
-    return isImagePath(node.fullPath || node.label) ? 'Imagen vista' : 'Leído';
+    if (node.collision) return t('leaf.collision');
+    if (node.running) return ops?.has('edit') || ops?.has('write') ? t('leaf.editing') : t('leaf.reading');
+    if (ops?.has('delete')) return t('leaf.deleted');
+    if (ops?.has('edit')) return t('leaf.edited');
+    if (ops?.has('write')) return t('leaf.created');
+    if (ops?.has('search') && !ops.has('read')) return t('leaf.searched');
+    return isImagePath(node.fullPath || node.label) ? t('leaf.imageSeen') : t('leaf.read');
   }
 
   leafAccent(node, pal) {
@@ -1067,15 +1125,28 @@ export class RadarGraphCanvas {
       lineWidth: isSelected || node.collision ? 2 : 1,
       tint: node.collision ? 0.14 : 0,
     });
-    // A running call leaves room around its icon for the spinner.
-    drawIcon(ctx, action.icon, x + LEAF_ICON_X, 0, node.running ? 12 : 18, accent);
-
-    const room = w - 54;
+    // Live image thumbnail preview right inside the graph card; fallback to stroke icon while loading.
+    const mediaPath = !isCmd ? (node.fullPath || node.label) : '';
+    const mediaKind = mediaPath ? mediaKindFor(mediaPath) : null;
+    const drewThumb = mediaKind === 'image'
+      && drawMediaThumb(ctx, mediaPath, x + THUMB_X, y + 6, THUMB_W, 36, 7, hexToRgba(accent, 0.55), node.lastActivityMs);
+    if (!drewThumb) {
+      if (mediaKind === 'video' || mediaKind === 'audio') {
+        roundRectPath(ctx, x + MEDIA_BOX_X, y + 7, MEDIA_BOX, MEDIA_BOX, 7);
+        ctx.fillStyle = hexToRgba(accent, 0.15);
+        ctx.fill();
+        drawIcon(ctx, mediaKind === 'video' ? 'sparkles' : 'activity', x + leafMarkX(mediaKind, false), 0, node.running ? 12 : 16, accent);
+      } else {
+        drawIcon(ctx, action.icon, x + LEAF_ICON_X, 0, node.running ? 12 : 18, accent);
+      }
+    }
+    const textX = drewThumb ? x + THUMB_X + THUMB_W + 8 : mediaKind === 'video' || mediaKind === 'audio' ? x + 50 : x + 44;
+    const room = w - (textX - x) - 10;
     ctx.textAlign = 'left';
     if (isCmd) {
       ctx.fillStyle = pal.text;
       ctx.font = `600 ${node.detail ? 12 : 11.5}px ${node.detail ? UI_FONT : MONO_FONT}`;
-      ctx.fillText(fitText(ctx, nodeName(node), room), x + 44, -3);
+      ctx.fillText(fitText(ctx, nodeName(node), room), textX, -3);
     } else {
       const { parent, file } = this.fileDisplayParts(node);
       const fileFont = `600 11.5px ${MONO_FONT}`;
@@ -1093,18 +1164,18 @@ export class RadarGraphCanvas {
           const prefix = `${shownParent}/`;
           const prefixW = ctx.measureText(prefix).width;
           ctx.fillStyle = pal.muted;
-          ctx.fillText(prefix, x + 44, -3);
+          ctx.fillText(prefix, textX, -3);
           ctx.font = fileFont;
           ctx.fillStyle = pal.text;
-          ctx.fillText(shownFile, x + 44 + prefixW, -3);
+          ctx.fillText(shownFile, textX + prefixW, -3);
         } else {
           ctx.fillStyle = pal.text;
-          ctx.fillText(fitMiddle(ctx, file, room), x + 44, -3);
+          ctx.fillText(fitMiddle(ctx, file, room), textX, -3);
         }
       } else {
         ctx.fillStyle = pal.text;
         ctx.font = fileFont;
-        ctx.fillText(fitMiddle(ctx, file, room), x + 44, -3);
+        ctx.fillText(fitMiddle(ctx, file, room), textX, -3);
       }
     }
 
@@ -1113,6 +1184,6 @@ export class RadarGraphCanvas {
     const count = (node.eventCount || 0) > 1 ? `×${node.eventCount}` : '';
     ctx.fillStyle = node.running || node.collision || failed ? accent : pal.muted;
     ctx.font = `500 11px ${UI_FONT}`;
-    ctx.fillText(fitText(ctx, [this.leafState(node, ops), count, when].filter(Boolean).join(' · '), room), x + 44, 14);
+    ctx.fillText(fitText(ctx, [this.leafState(node, ops), count, when].filter(Boolean).join(' · '), room), textX, 14);
   }
 }

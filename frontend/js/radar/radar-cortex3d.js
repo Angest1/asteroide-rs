@@ -26,7 +26,9 @@ import {
   rotate3D,
   sortNodesStable,
 } from './radar-anim.js';
-import { drawLogo, onLogoReady } from '../brand-logos.js';
+import { onLogoReady } from '../brand-logos.js';
+import { agentOf, drawMascot } from './status/mascot-canvas.js';
+import { t as tr } from '../i18n.js';
 import { drawIcon, nodeAction, nodeOps, toneColor } from './radar-icons.js';
 import { nodeName } from './radar-model.js';
 import { phaseLabel, providerMeta } from './radar-graph.js';
@@ -304,9 +306,9 @@ export class RadarCortex3DCanvas {
 
     // Draw subtle 3D layer reference planes (Input / Cognitive / Output)
     const layers = [
-      { x: -270, label: 'Proyectos', color: pal.accent },
-      { x: 0, label: 'Agentes', color: pal.think },
-      { x: 275, label: 'Archivos y comandos', color: pal.write },
+      { x: -270, label: tr('views.projects'), color: pal.accent },
+      { x: 0, label: tr('views.agents'), color: pal.think },
+      { x: 275, label: tr('common.filesAndCommands'), color: pal.write },
     ];
     for (const layer of layers) {
       this.drawLayerPlane(ctx, layer, cx, cy, fov, camDist, pal);
@@ -431,7 +433,7 @@ export class RadarCortex3DCanvas {
         ctx.strokeStyle = isSel ? pal.text : meta.color;
         ctx.stroke();
 
-        drawLogo(ctx, node.provider, p.sx, p.sy, p.radius * 1.15, pal.text);
+        drawMascot(ctx, agentOf(node), p.sx, p.sy + p.radius * 0.08, p.radius * 1.05, { now: node.active && !this.reducedMotion ? performance.now() : null, color: pal.text, propColor: pal.muted });
 
         labels.push({ p, text: node.label, note: [modelLabel(node.model), phaseLabel(node.phase)].filter(Boolean).join(' · '), noteColor: node.active ? pCol : pal.muted, rank: isSel ? 0 : node.active ? 1 : 3 });
       } else if (node.kind === 'workspace') {
@@ -505,7 +507,7 @@ export class RadarCortex3DCanvas {
     ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
     ctx.textAlign = 'left';
     ctx.globalAlpha = 0.72;
-    ctx.fillText('Arrastra para girar · Rueda para acercar', 14, 22);
+    ctx.fillText(tr('views.dragHint'), 14, 22);
     ctx.restore();
   }
 

@@ -7,7 +7,7 @@ import { modelChip } from '../format.js';
 import { api } from '../api.js';
 import { element, icon, safeStorage } from '../dom.js';
 import { onLocaleChange, t } from '../i18n.js';
-import { providerLogo } from '../brand-logos.js';
+import { agentMark } from './status/agent-mark.js';
 import { eventMatches, FeedModel, toBlocks } from './radar-feed-model.js';
 import { FeedRowList } from './radar-feed-list.js';
 import { FeedSource } from './radar-feed-source.js';
@@ -65,7 +65,7 @@ const rowMaker = {
     row.dataset.key = block.key;
     row.append(buildHead(block, session, view));
     if (block.role === 'tool_event') {
-      for (const ev of block.events) row.append(toolLine(ev));
+      for (const ev of block.events) row.append(toolLine(ev, view));
     } else {
       const text = buildMessage(block.events[0], view);
       if (block.role === 'thinking_summary') text.prepend(actionIcon('brain'));
@@ -84,7 +84,7 @@ function buildHead(block, session, view) {
   head.title = t('chat.onlySessionTitle', { title: sessionTitle(session) });
   head.onclick = () => session && view.onPick(session);
   head.append(
-    providerLogo(provider),
+    agentMark(session?.radarSessionId || session?.id || ev.sessionId, provider, { helper: Boolean(session?.parentSessionId) }),
     element('strong', '', block.role === 'user' ? t('chat.youToAgent', { agent }) : agent),
     modelChip(block.events.find((e) => e.metadata?.model)?.metadata.model || session?.model),
     element('span', 'live-where', [session?.parentSessionId && t('feed.subagentBranch'), projectName(session?.workspace)].filter(Boolean).join(' · ')),
@@ -93,7 +93,7 @@ function buildHead(block, session, view) {
   return head;
 }
 
-function toolLine(ev) {
+function toolLine(ev, view) {
   const action = asAction(ev);
   const line = element('div', 'live-tool');
   line.dataset.key = ev.id;
@@ -105,11 +105,25 @@ function toolLine(ev) {
     text.append(small);
   }
   line.append(badge(action), text);
+  if (action.targetPath && !action.commandSummary && view?.onOpenFile) {
+    line.classList.add('is-clickable');
+    line.setAttribute('role', 'button');
+    line.tabIndex = 0;
+    line.title = `${t('inspector.openFile')}: ${action.targetPath}`;
+    const open = (e) => {
+      e.stopPropagation();
+      view.onOpenFile(action.targetPath, { preferDiff: action.fileAction === 'edit' || action.fileAction === 'write' });
+    };
+    line.onclick = open;
+    line.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e); }
+    };
+  }
   return line;
 }
 
 export class RadarLiveChat {
-  constructor(root, panel, toggle, { onPick, onAll, onOpen, onInset, onMode }) {
+  constructor(root, panel, toggle, { onPick, onAll, onOpen, onOpenFile, onInset, onMode }) {
     Object.assign(this, { root, panel, toggle, onInset, onMode, body: panel.parentElement });
     const saved = safeStorage('get', STORE_KEY);
     // Migrate legacy `panel` -> `fixed` and `0` -> `off` cleanly (`D-024`).
@@ -138,7 +152,7 @@ export class RadarLiveChat {
         this.draw();
       },
     });
-    this.buildShell({ onPick, onAll, onOpen });
+    this.buildShell({ onPick, onAll, onOpen, onOpenFile });
     toggle.onclick = () => {
       const names = Object.keys(MODE_KEYS);
       this.setMode(names[(names.indexOf(this.mode) + 1) % names.length]);
@@ -159,7 +173,7 @@ export class RadarLiveChat {
     this.setMode(this.mode);
   }
 
-  buildShell({ onPick, onAll, onOpen }) {
+  buildShell({ onPick, onAll, onOpen, onOpenFile }) {
     const head = element('header', 'live-head');
     this.title = element('strong', 'radar-clip');
     this.all = element('button', 'radar-chip', t('feed.viewAll'));
@@ -178,13 +192,14 @@ export class RadarLiveChat {
     this.scroller.tabIndex = 0;
     this.scroller.setAttribute('role', 'log');
     this.scroller.setAttribute('aria-live', 'off');
-    this.scroller.setAttribute('aria-label', 'Últimos mensajes de los agentes');
+    this.scroller.setAttribute('aria-label', t('chat.lastMessages'));
+    this.scroller.dataset.i18nAriaLabel = 'chat.lastMessages';
     bindAutoHideScroll(this.scroller);
     this.status = element('p', 'live-status');
     this.list = element('div', 'live-list');
     this.scroller.append(this.status, this.list);
     this.scroller.addEventListener('scroll', () => this.noteScroll(), { passive: true });
-    this.view = { whole: true, full: new Map(), open: new Set(), notes: new Map(), onPick };
+    this.view = { whole: true, full: new Map(), open: new Set(), notes: new Map(), onPick, onOpenFile };
     this.rows = new FeedRowList(this.scroller, this.list, this.view, rowMaker);
 
     this.jump = element('button', 'radar-chip live-jump hidden');
@@ -321,11 +336,9 @@ export class RadarLiveChat {
     this.panel.classList.toggle('is-narrow', narrow);
     const shown = this.on && this.panelOpen && !this.faded;
     if (!width) return;
-    const side = this.on && this.panelOpen && !narrow ? this.panel.offsetLeft + this.panel.offsetWidth + 12 : 0;
-    const left = shown ? side : 0;
+    const left = shown && !narrow ? this.panel.offsetLeft + this.panel.offsetWidth + 12 : 0;
     const bottom = shown && narrow ? this.panel.offsetHeight + 12 : 0;
-    // `reserved` keeps the panel's room while `auto` has it faded, for what must not jump.
-    this.onInset?.({ left, bottom, reserved: side });
+    this.onInset?.({ left, bottom });
     this.settle();
   }
 
@@ -351,10 +364,10 @@ export class RadarLiveChat {
     this.rows.draw(blocks, this.model.sessions, this.following);
     this.complete(blocks);
     const text = this.failed
-      ? 'No se pudo leer el chat. Se vuelve a intentar solo.'
+      ? `${t('feed.failed')}. ${t('feed.retrying')}`
       : !this.model.ready
-        ? 'Leyendo las conversaciones…'
-        : events.length ? '' : 'Sin mensajes en las últimas 24 horas.';
+        ? t('chat.reading')
+        : events.length ? '' : t('chat.empty');
     if (this.status.textContent !== text) this.status.textContent = text;
     this.drawHead();
     this.drawJump();

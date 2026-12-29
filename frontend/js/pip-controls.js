@@ -1,5 +1,5 @@
 /**
- * Main-window Picture-in-Picture controls and Settings menu entries (`ADR-0007`, `D-023`).
+ * Main-window Picture-in-Picture controls and their settings (`ADR-0007`, `D-023`).
  * Renders only inside the Tauri v2 desktop runtime; hidden in browser-only sessions.
  */
 import { onLocaleChange, t } from './i18n.js';
@@ -13,8 +13,6 @@ import {
 } from './runtime-bridge.js';
 import { showNotice } from './ui.js';
 
-const OPACITY_LEVELS = [70, 85, 95];
-
 const pipState = {
   available: false,
   visible: false,
@@ -26,7 +24,7 @@ const pipState = {
 let onChangeCallback = null;
 
 function paintHeaderButtons() {
-  const shortcut = t('shortcuts.pipToggle', null, 'Ctrl+Shift+P');
+  const shortcut = t('shortcuts.pipToggle');
   const tip = pipState.visible
     ? t('header.pipHide', { shortcut })
     : t('header.pipShow', { shortcut });
@@ -68,76 +66,13 @@ export function syncPipTheme(theme) {
   void pipSyncTheme(theme);
 }
 
-/** Menu items appended to the main Settings menu (`#app-menu-btn`). */
-export function buildPipMenuItems() {
-  const hidden = () => !pipState.available;
-  const setMode = async (mode) => {
-    const next = await pipUpdatePrefs({ triggerMode: mode });
-    if (next) applyStatus(next);
-  };
-  const nextOpacityLevel = () => {
-    const idx = OPACITY_LEVELS.indexOf(pipState.idleOpacityPct);
-    return OPACITY_LEVELS[(idx + 1) % OPACITY_LEVELS.length];
-  };
+export const PIP_OPACITY = [70, 85, 95];
 
-  return [
-    { separator: true, hidden },
-    { heading: () => t('settings.pipHeading'), hidden },
-    {
-      id: 'pip-mode-minimize',
-      label: () => t('settings.pipOnMinimize'),
-      title: () => t('settings.pipOnMinimizeTitle'),
-      hidden,
-      radio: true,
-      checked: () => pipState.triggerMode === 'on_minimize',
-      set: () => setMode('on_minimize'),
-    },
-    {
-      id: 'pip-mode-blur',
-      label: () => t('settings.pipOnBlur'),
-      title: () => t('settings.pipOnBlurTitle'),
-      hidden,
-      radio: true,
-      checked: () => pipState.triggerMode === 'on_blur',
-      set: () => setMode('on_blur'),
-    },
-    {
-      id: 'pip-mode-manual',
-      label: () => t('settings.pipManual'),
-      title: () => t('settings.pipManualTitle', { shortcut: t('shortcuts.pipToggle', null, 'Ctrl+Shift+P') }),
-      hidden,
-      radio: true,
-      checked: () => pipState.triggerMode === 'manual',
-      set: () => setMode('manual'),
-    },
-    {
-      id: 'pip-idle-dim',
-      label: () => t('settings.pipIdleOpacity', { pct: pipState.idleOpacityPct }),
-      title: () => t('settings.pipIdleOpacityTitle'),
-      hidden,
-      checked: () => pipState.idleDimEnabled,
-      set: async (on) => {
-        const next = await pipUpdatePrefs({ idleDimEnabled: on });
-        if (next) applyStatus(next);
-      },
-    },
-    {
-      id: 'pip-idle-level',
-      label: () => t('settings.pipChangeOpacity'),
-      hint: () => `${pipState.idleOpacityPct}%`,
-      title: () => t('settings.pipChangeOpacityTitle'),
-      hidden,
-      checked: () => false,
-      stayOpen: true,
-      set: async () => {
-        const next = await pipUpdatePrefs({
-          idleOpacityPct: nextOpacityLevel(),
-          idleDimEnabled: true,
-        });
-        if (next) applyStatus(next);
-      },
-    },
-  ];
+export const pipSettings = () => ({ ...pipState });
+
+export async function changePip(prefs) {
+  const next = await pipUpdatePrefs(prefs);
+  if (next) applyStatus(next);
 }
 
 export function initPipControls({ onChange } = {}) {

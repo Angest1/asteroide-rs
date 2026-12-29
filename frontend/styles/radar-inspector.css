@@ -57,8 +57,11 @@
   pointer-events: auto;
 }
 
-.radar-inspector-tabs { padding: 4px; }
-.radar-ins-tab { padding-inline: 6px; }
+/* The cards leave room for the scrollbar: the tabs and the header end where the cards end. */
+.radar-inspector-tabs,
+.radar-inspector-head { margin-right: 8px; }
+.radar-inspector-tabs { gap: 2px; padding: 3px; }
+.radar-ins-tab { flex: 1 1 auto; min-width: 0; padding-inline: 4px; }
 
 /* The selected tab already says the title; the header is only for going back from a node detail. */
 .radar-inspector-head {
@@ -72,6 +75,8 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: 0 2px 0 0;
+  /* Same width with and without a scrollbar. */
+  scrollbar-gutter: stable;
   background: transparent;
   pointer-events: auto;
 }

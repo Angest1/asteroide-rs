@@ -120,11 +120,7 @@ fn user(content: &Value, sid: &str, uuid: &str, ts: i64, line: &Value, out: &mut
         );
     };
     if flag("isCompactSummary") {
-        return say(
-            0,
-            ChatRole::System,
-            "Conversación resumida por Claude Code.",
-        );
+        return say(0, ChatRole::System, "compacted");
     }
     match content {
         Value::String(body) => {

@@ -15,14 +15,14 @@ export function updateChangesBadge(count) {
   badge.classList.toggle('hidden', num <= 0);
 }
 
-function absoluteChangePath(file) {
-  const base = currentWorkspace();
+export function absoluteChangePath(file, base = currentWorkspace()) {
   const rel = String(file?.path || '').replaceAll('\\', '/');
   if (!base) return rel;
-  return `${base.replace(/[\\/]+$/, '').replaceAll('\\', '/')}/${rel}`;
+  // Windows gives some folders with the prefix of long paths, which is no part of their name.
+  return `${base.replace(/^\\\\\?\\/, '').replace(/[\\/]+$/, '').replaceAll('\\', '/')}/${rel}`;
 }
 
-export function createFileAccordion(file, isOpen = false) {
+export function createFileAccordion(file, isOpen = false, { onOpenFile = null, base = currentWorkspace() } = {}) {
   const details = element('details', 'file-change-accordion');
   details.dataset.path = file.path;
   details.dataset.predominant = diffPredominant(file);
@@ -36,7 +36,7 @@ export function createFileAccordion(file, isOpen = false) {
   const name = slash >= 0 ? file.path.slice(slash + 1) : file.path;
   if (dir) pathGroup.append(element('span', 'file-dir-text', dir));
   pathGroup.append(element('span', 'file-name-text', name));
-  const abs = element('span', 'file-abs-path', absoluteChangePath(file));
+  const abs = element('span', 'file-abs-path', absoluteChangePath(file, base));
   abs.title = abs.textContent;
   pathGroup.append(abs);
   left.append(pathGroup);
@@ -63,14 +63,19 @@ export function createFileAccordion(file, isOpen = false) {
 
   const actions = element('div', 'file-diff-actions');
   const openBtn = button([icon('external-link', 'ui-icon'), ` ${t('common.open')}`], 'open-change-file', 'small-button', { path: file.path });
-  openBtn.addEventListener('click', () => {
-    void openFileEditor(file.path);
-    void openInTree(file.path);
-  });
+  // As properties, so a list updated in place gets the ones of the new diff (`radar-morph.js`).
+  openBtn.onclick = () => {
+    if (onOpenFile) {
+      onOpenFile(file.path);
+    } else {
+      void openFileEditor(file.path);
+      void openInTree(file.path);
+    }
+  };
   const copyPathBtn = button([icon('link', 'ui-icon'), ` ${t('common.copyPath')}`], 'copy-change-path', 'small-button', { path: file.path });
-  copyPathBtn.addEventListener('click', (e) => void copyText(absoluteChangePath(file), e.currentTarget));
+  copyPathBtn.onclick = (e) => void copyText(absoluteChangePath(file, base), e.currentTarget);
   const copyDiffBtn = button([icon('copy', 'ui-icon'), ' Diff'], 'copy-change-diff', 'small-button', { path: file.path });
-  copyDiffBtn.addEventListener('click', (e) => void copyText(file.latestDiff || '', e.currentTarget));
+  copyDiffBtn.onclick = (e) => void copyText(file.latestDiff || '', e.currentTarget);
   actions.append(openBtn, copyPathBtn, copyDiffBtn);
   toolbar.append(actions);
   body.append(toolbar, createDiffCodeViewer(file));

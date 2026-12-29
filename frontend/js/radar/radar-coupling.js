@@ -20,7 +20,9 @@ import {
   releaseCanvas,
   roundRectPath,
 } from './radar-anim.js';
-import { drawLogo, onLogoReady } from '../brand-logos.js';
+import { onLogoReady } from '../brand-logos.js';
+import { drawMascot } from './status/mascot-canvas.js';
+import { t as tr } from '../i18n.js';
 import { drawIcon, nodeAction, nodeOps, phaseIcon, toneColor } from './radar-icons.js';
 import { nodeName } from './radar-model.js';
 import { phaseLabel, providerMeta } from './radar-graph.js';
@@ -61,7 +63,7 @@ export class RadarCouplingMatrixCanvas {
           label: hit.target.label,
           phase: hit.session.phase,
           eventCount: hit.weight,
-          subtitle: `${providerMeta(hit.session.provider).label} → ${hit.kind.toUpperCase()} ×${hit.weight}${hit.target.collision ? ' · ⚠ COLISIÓN' : ''}`,
+          subtitle: `${providerMeta(hit.session.provider).label} → ${tr(`graph.edge.${hit.kind}`, null, hit.kind)} ×${hit.weight}${hit.target.collision ? ` · ⚠ ${tr('leaf.collision')}` : ''}`,
         }, sx, sy);
       } else {
         this.onHoverNode?.(null, 0, 0);
@@ -157,13 +159,13 @@ export class RadarCouplingMatrixCanvas {
     ctx.font = `600 11.5px ${UI}`;
     ctx.textAlign = 'left';
     const collided = targets.filter((t) => t.collision).length;
-    ctx.fillText(`${sessions.length} agentes × ${targets.length} archivos y comandos${collided ? ` · ${collided} en colisión` : ''}`, 16, 22);
+    ctx.fillText(`${tr('views.couplingTitle', { agents: sessions.length, targets: targets.length })}${collided ? ` · ${tr('views.couplingCollided', { count: collided })}` : ''}`, 16, 22);
 
     if (!sessions.length || !targets.length) {
       if (this.snapshot?.sessions?.length || this.snapshot?.nodes?.length) {
         ctx.font = `500 13px ${UI}`;
         ctx.textAlign = 'center';
-        ctx.fillText('Ningún agente ha tocado archivos en este periodo.', rect.width / 2, rect.height / 2);
+        ctx.fillText(tr('views.couplingEmpty'), rect.width / 2, rect.height / 2);
       }
       return FPS.idle;
     }
@@ -220,7 +222,7 @@ export class RadarCouplingMatrixCanvas {
       // Provider strip + label
       ctx.fillStyle = meta.color;
       ctx.fillRect(12, y + 3, 3, cellH - 8);
-      drawLogo(ctx, sess.provider, 29, y + cellH / 2 - 1, 17, pal.text);
+      drawMascot(ctx, { id: sess.sessionId, provider: sess.provider, phase: sess.phase, active: sess.active, helper: sess.origin === 'subagent' }, 29, y + cellH / 2 + 1, 17, { color: pal.text });
 
       ctx.fillStyle = pal.text;
       ctx.font = `600 11.5px ${UI}`;
@@ -230,7 +232,7 @@ export class RadarCouplingMatrixCanvas {
       drawIcon(ctx, phaseIcon(sess.phase), 49, y + cellH / 2 + 7.5, 10, pal.muted);
       ctx.fillStyle = pal.muted;
       ctx.font = `500 10.5px ${UI}`;
-      ctx.fillText(fitText(ctx, `${meta.label} · ${phaseLabel(sess.phase)}${sess.active ? ' · en vivo' : ''}`, rowLabelW - 66), 58, y + cellH / 2 + 11);
+      ctx.fillText(fitText(ctx, `${meta.label} · ${phaseLabel(sess.phase)}${sess.active ? ` · ${tr('common.live')}` : ''}`, rowLabelW - 66), 58, y + cellH / 2 + 11);
 
       targets.forEach((t, cIdx) => {
         const x = this.tween.items.get(`col:${t.id}`).x;

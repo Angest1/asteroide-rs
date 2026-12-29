@@ -3,6 +3,7 @@
  * 24x24 stroke glyphs written as path data so `Path2D` can draw the same shapes.
  * Shapes follow Feather/Lucide (MIT/ISC).
  */
+import { t } from '../i18n.js';
 import { actionKind, actionLabel, isRunning } from './radar-model.js';
 
 const PATHS = {
@@ -34,6 +35,12 @@ const PATHS = {
   activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
   layers: 'M12 2 2 7l10 5 10-5z M2 17l10 5 10-5 M2 12l10 5 10-5',
   clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2',
+  gauge: 'M12 14l4-4 M3.34 19a10 10 0 1 1 17.32 0',
+  database: 'M12 8c4.97 0 9-1.34 9-3s-4.03-3-9-3-9 1.34-9 3 4.03 3 9 3z M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5 M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3',
+  dollar: 'M12 2v20 M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+  hourglass: 'M5 22h14 M5 2h14 M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22 M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2',
+  'x-circle': 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M15 9l-6 6 M9 9l6 6',
+  calendar: 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M16 2v4 M8 2v4 M3 10h18',
 };
 
 /** Icon and tone of each kind of action. The tone is a CSS class and a palette key. */
@@ -104,7 +111,7 @@ export function eventAction(ev) {
     kind,
     icon: kind === 'read' ? fileIcon(ev.targetPath) : icon,
     tone: failed ? 'del' : tone,
-    label: failed ? `${label} · falló` : label,
+    label: failed ? t('action.failed', { label }) : label,
   };
 }
 

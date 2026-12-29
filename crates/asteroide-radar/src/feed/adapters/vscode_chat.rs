@@ -344,10 +344,7 @@ fn segments(request: &Value) -> Vec<(ChatRole, String, Option<ToolInfo>)> {
                     part.pointer("/inlineReference/name")
                         .and_then(Value::as_str)
                 });
-                (
-                    ChatRole::Assistant,
-                    format!("`{}`", name.unwrap_or("archivo")),
-                )
+                (ChatRole::Assistant, format!("`{}`", name.unwrap_or("file")))
             }
             Some("thinking") => (
                 ChatRole::ThinkingSummary,

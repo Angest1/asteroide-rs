@@ -359,3 +359,59 @@ async fn otlp_protobuf_traces_endpoint_decodes_and_ingests() {
     assert_eq!(spans[0].model.as_deref(), Some("gemini-2.5-pro"));
     radar.shutdown();
 }
+
+async fn send_limits(
+    app: &axum::Router,
+    body: &str,
+    kind: &str,
+    token: Option<&str>,
+) -> StatusCode {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri("/limits/claude")
+        .header(header::CONTENT_TYPE, kind);
+    if let Some(token) = token {
+        request = request.header("x-asteroide-hook-token", token);
+    }
+    let request = request.body(Body::from(body.to_string())).unwrap();
+    app.clone().oneshot(request).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn claude_limits_are_saved_only_from_an_exact_json_message() {
+    const OK: &str = r#"{"version":1,"windows":[{"kind":"five_hour","percentUsed":42}]}"#;
+    let (app, radar, _feed, _rx, _dir) = build_test_telemetry_app(false, None);
+    // What a web page could send without asking, and anything with more fields than expected.
+    assert_eq!(
+        send_limits(&app, OK, "text/plain", None).await,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE
+    );
+    let extra = OK.replace("\"version\":1", "\"version\":1,\"prompt\":\"x\"");
+    assert_eq!(
+        send_limits(&app, &extra, "application/json", None).await,
+        StatusCode::BAD_REQUEST
+    );
+    assert!(radar.db().latest_limits().unwrap().is_empty());
+
+    assert_eq!(
+        send_limits(&app, OK, "application/json", None).await,
+        StatusCode::OK
+    );
+    let saved = radar.db().latest_limits().unwrap();
+    assert_eq!((saved.len(), saved[0].used_pct), (1, 42.0));
+}
+
+#[tokio::test]
+async fn claude_limits_respect_the_token_of_the_hub() {
+    const OK: &str = r#"{"version":1,"windows":[{"kind":"five_hour","percentUsed":42}]}"#;
+    let (app, radar, _feed, _rx, _dir) = build_test_telemetry_app(true, Some("abc".into()));
+    assert_eq!(
+        send_limits(&app, OK, "application/json", None).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert!(radar.db().latest_limits().unwrap().is_empty());
+    assert_eq!(
+        send_limits(&app, OK, "application/json", Some("abc")).await,
+        StatusCode::OK
+    );
+}

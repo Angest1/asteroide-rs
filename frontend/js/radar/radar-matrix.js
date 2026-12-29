@@ -7,9 +7,11 @@
 import { modelLabel } from '../format.js';
 import { element } from '../dom.js';
 import { canvasSize, createLoop, fitCanvas, fitText, hexToRgba, prefersReducedMotion, readRadarPalette, releaseCanvas } from './radar-anim.js';
-import { drawLogo, onLogoReady, providerLogo } from '../brand-logos.js';
+import { onLogoReady, providerLogo } from '../brand-logos.js';
+import { drawMascot } from './status/mascot-canvas.js';
 import { phaseLabel, providerMeta } from './radar-graph.js';
 import { actionIcon, drawIcon, eventAction, nodeAction, nodeOps, phaseIcon } from './radar-icons.js';
+import { t } from '../i18n.js';
 import { morph } from './radar-morph.js';
 import { ago, commandText, fileNodeId, nodeName } from './radar-model.js';
 import { WaterfallRenderer } from './radar-waterfall.js';
@@ -171,7 +173,7 @@ export class RadarMatrixView {
         ctx.fillStyle = pal.muted;
         ctx.font = '500 12.5px "Segoe UI", system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('No hay actividad en este periodo.', rect.width / 2, rect.height / 2);
+        ctx.fillText(t('common.noPeriodActivity'), rect.width / 2, rect.height / 2);
       }
       return;
     }
@@ -200,7 +202,7 @@ export class RadarMatrixView {
       ctx.fillStyle = pal.muted;
       ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(`${sessions.length} de ${all.length} agentes`, 14, 18);
+      ctx.fillText(t('views.agentsShown', { n: sessions.length, total: all.length }), 14, 18);
     }
 
     // Vertical time ticks
@@ -222,7 +224,7 @@ export class RadarMatrixView {
       ctx.fillStyle = i === ticks ? pal.accent : pal.muted;
       ctx.font = '600 11px "JetBrains Mono", Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(i === ticks ? 'ahora' : fmtClock(startMs + frac * spanMs), tx, 18);
+      ctx.fillText(i === ticks ? t('common.now') : fmtClock(startMs + frac * spanMs), tx, 18);
     }
     ctx.restore();
 
@@ -233,7 +235,7 @@ export class RadarMatrixView {
 
       ctx.fillStyle = meta.color;
       ctx.fillRect(4, y + 6, 3, rowH - 12);
-      drawLogo(ctx, sess.provider, 22, cy, 17, pal.text);
+      drawMascot(ctx, { id: sess.sessionId, provider: sess.provider, phase: sess.phase, active: sess.active, helper: sess.origin === 'subagent' }, 22, cy + 2, 17, { color: pal.text });
 
       ctx.fillStyle = pal.text;
       ctx.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
@@ -243,7 +245,7 @@ export class RadarMatrixView {
       drawIcon(ctx, phaseIcon(sess.phase), 42, cy + 7.5, 10, pal.muted);
       ctx.fillStyle = pal.muted;
       ctx.font = '500 10.5px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(fitText(ctx, `${modelLabel(sess.model) || meta.label} · ${phaseLabel(sess.phase)}${sess.active ? ' · en vivo' : ''}`, labelW - 60), 51, cy + 11);
+      ctx.fillText(fitText(ctx, `${modelLabel(sess.model) || meta.label} · ${phaseLabel(sess.phase)}${sess.active ? ` · ${t('common.live')}` : ''}`, labelW - 60), 51, cy + 11);
 
       ctx.beginPath();
       ctx.moveTo(labelW, cy);
@@ -323,7 +325,7 @@ export class RadarMatrixView {
       .slice(0, 48);
 
     if (!files.length) {
-      morph(this.heatmapHost, [element('p', 'muted', 'Sin archivos ni comandos registrados en la ventana actual.')]);
+      morph(this.heatmapHost, [element('p', 'muted', t('views.heatmapEmpty'))]);
       return;
     }
 
@@ -346,7 +348,7 @@ export class RadarMatrixView {
 
       const top = element('div', 'heatmap-tile-top');
       const kind = element('span', `heatmap-tile-kind tone-${action.tone}`);
-      kind.append(actionIcon(action.icon), node.collision ? 'Colisión' : isCmd ? 'Comando' : 'Archivo');
+      kind.append(actionIcon(action.icon), node.collision ? t('leaf.collision') : isCmd ? t('leaf.command') : t('leaf.file'));
       const count = element('span', 'heatmap-tile-count', `×${node.eventCount} · ${ago(node.lastActivityMs)}`);
       count.dataset.flash = '';
       top.append(kind, count);

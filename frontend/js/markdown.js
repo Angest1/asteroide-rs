@@ -3,6 +3,7 @@
  * so agent output and artifacts stay untrusted. Extracted from the app shell so it can be unit-tested in isolation.
  */
 import { element, button, icon } from './dom.js';
+import { getActiveLocale, t } from './i18n.js';
 
 const INLINE_PATTERN = /(`+)([\s\S]*?[^`])\1(?!`)|\*\*([^*]+?)\*\*|__([^_]+?)__|\*([^*\s][^*]*?)\*|(?<![\w])_([^_\s][^_]*?)_(?![\w])|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])/g;
 
@@ -49,15 +50,15 @@ function targetPath(code, hint) {
 function codeBlock(language, code, hint) {
   const wrapper = element('div', 'code-block');
   const head = element('div', 'code-head');
-  head.append(element('span', 'code-lang', language || 'texto'));
+  head.append(element('span', 'code-lang', language || t('markdown.plainText')));
   const path = targetPath(code, hint);
   if (path) {
-    const apply = button('Aplicar', 'apply-code', 'code-copy code-apply');
+    const apply = button(t('markdown.apply'), 'apply-code', 'code-copy code-apply');
     apply.dataset.path = path;
-    apply.title = `Escribir este bloque en ${path}`;
+    apply.title = t('markdown.applyTitle', { path });
     head.append(element('span', 'code-path', path), apply);
   }
-  head.append(button(typeof icon === 'function' ? [icon('copy'), ' Copiar'] : 'Copiar', 'copy-code', 'code-copy'));
+  head.append(button(typeof icon === 'function' ? [icon('copy'), ` ${t('common.copy')}`] : t('common.copy'), 'copy-code', 'code-copy'));
   const pre = element('pre'); const inner = element('code', '', code);
   pre.append(inner); wrapper.append(head, pre);
   return wrapper;
@@ -83,7 +84,7 @@ const MAX_MARKDOWN_CHARS = 60000;
 function renderMarkdown(source) {
   const fragment = document.createDocumentFragment();
   if (source.length > MAX_MARKDOWN_CHARS) {
-    fragment.append(element('p', 'md-paragraph', `Respuesta muy larga (${source.length.toLocaleString()} caracteres): se muestra como texto plano.`));
+    fragment.append(element('p', 'md-paragraph', t('markdown.tooLong', { count: source.length.toLocaleString(getActiveLocale()) })));
     fragment.append(element('pre', 'reasoning-content', source));
     return fragment;
   }

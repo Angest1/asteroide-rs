@@ -181,7 +181,8 @@ details[open] > .feed-summary .feed-chevron { transform: rotate(90deg); }
 .feed-jump:hover { background: var(--surface-hover); }
 
 /* The chat always covers 24 hours, so the periods of the radar do not apply. */
-.radar-workspace[data-view="feed"] .radar-window-group[aria-label="Periodo"] { display: none; }
+.radar-workspace[data-view="feed"] .radar-filter-bar .radar-window-group { visibility: hidden; }
+.radar-workspace[data-view="feed"] .radar-filter-bar[data-fit="4"] .radar-window-group { display: none; }
 .radar-workspace[data-view="feed"] .radar-hud-dock { inset: 4px var(--space-2) auto auto; }
 
 @media (max-width: 1360px) {
@@ -198,11 +199,6 @@ details[open] > .feed-summary .feed-chevron { transform: rotate(90deg); }
     width: min(320px, 100%);
     box-shadow: var(--shadow-2);
   }
-}
-
-/* Six names fit without their icons. */
-@media (min-width: 721px) and (max-width: 1400px) {
-  .radar-view-tabs .radar-icon { display: none; }
 }
 
 @media (max-width: 720px) {

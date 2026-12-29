@@ -114,10 +114,10 @@ export function renderHeatmap(byDay = {}) {
     const scroll = element('div', 'heatmap-scroll');
     scroll.append(element('div', 'heatmap'));
     const legend = element('div', 'heatmap-legend');
-    legend.append(element('span', 'heatmap-total'), element('span', 'spacer'), element('span', '', t('metrics.less', null, 'Menos')));
+    legend.append(element('span', 'heatmap-total'), element('span', 'spacer'), element('span', '', t('metrics.less')));
     for (const level of [1, 2, 3, 4]) legend.append(element('span', `heatmap-cell lvl-${level}`));
-    legend.append(element('span', '', t('metrics.more', null, 'Más')));
-    card.append(element('h3', 'metrics-title', t('kpi.tokensDayFull', null, 'Tokens por día')), scroll, legend);
+    legend.append(element('span', '', t('metrics.more')));
+    card.append(element('h3', 'metrics-title', t('kpi.tokensDayFull')), scroll, legend);
     root.replaceChildren(card);
   }
   const { total, activeDays } = paintTokenGrid(card.querySelector('.heatmap'), byDay);

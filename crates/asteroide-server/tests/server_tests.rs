@@ -1,4 +1,7 @@
-use asteroide_domain::radar::RadarConfig;
+use asteroide_domain::limits::{LimitReading, LimitSource};
+use asteroide_domain::radar::{
+    AgentPhase, FileAction, ProviderKind, RadarConfig, TelemetryEvent, TelemetryEventKind,
+};
 use asteroide_radar::feed::roots::Home;
 use asteroide_radar::feed::{FeedRoots, FeedService};
 use asteroide_radar::{ProviderRoots, RadarService};
@@ -203,6 +206,80 @@ async fn readonly_api_contracts_return_expected_shapes() {
 }
 
 #[tokio::test]
+async fn changes_are_those_of_the_asked_project_and_only_of_known_ones() {
+    let (app, radar, dir) = make_app(None);
+    let repo = |name: &str| {
+        let path = dir.path().join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        let ok = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&path)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok);
+        std::fs::write(path.join(format!("{name}.txt")), "hello\n").unwrap();
+        path.to_string_lossy().replace('\\', "/")
+    };
+    let (known, unknown) = (repo("known"), repo("unknown"));
+    let event = TelemetryEvent::new(
+        "s1",
+        ProviderKind::Claude,
+        &known,
+        chrono::Utc::now().timestamp_millis(),
+        AgentPhase::RunningCommand,
+        TelemetryEventKind::CommandExec,
+    );
+    radar.db().record_events(&[event]).unwrap();
+
+    let ask = |path: &str| format!("/api/workspace/changes?workspace={path}");
+    let res = json_of(get(&app, &ask(&known), None).await).await;
+    assert_eq!(res["isRepo"], true);
+    let files = res["files"].as_array().unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0]["path"], "known.txt");
+
+    for refused in [
+        unknown.clone(),
+        format!("{known}/.git"),
+        format!("{known}/../unknown"),
+    ] {
+        let status = get(&app, &ask(&refused), None).await.status();
+        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    }
+    radar.shutdown();
+}
+
+#[tokio::test]
+async fn terminals_come_latest_first_and_the_limit_drops_the_oldest() {
+    let (app, radar, _dir) = make_app(None);
+    let now = chrono::Utc::now().timestamp_millis();
+    let events: Vec<_> = (0..120)
+        .map(|i| {
+            let mut ev = TelemetryEvent::new(
+                "s1",
+                ProviderKind::Claude,
+                "E:/demo",
+                now - 200_000 + i * 1_000,
+                AgentPhase::RunningCommand,
+                TelemetryEventKind::CommandExec,
+            );
+            ev.command_summary = Some(format!("cmd {i}"));
+            ev.status = Some("ok".into());
+            ev.ended_at_ms = Some(ev.timestamp_ms + 10);
+            ev
+        })
+        .collect();
+    radar.db().record_events(&events).unwrap();
+    let res = json_of(get(&app, "/api/workspace/terminals", None).await).await;
+    let list = res["processes"].as_array().unwrap();
+    assert_eq!(list.len(), 100);
+    assert_eq!(list[0]["command"], "cmd 119");
+    assert_eq!(list[99]["command"], "cmd 20");
+    radar.shutdown();
+}
+
+#[tokio::test]
 async fn radar_snapshot_defaults_to_live_only_and_returns_telemetry_stats() {
     let (app, radar, _dir) = make_app(None);
     let snap = json_of(get(&app, "/api/radar/snapshot", None).await).await;
@@ -276,4 +353,175 @@ async fn the_chat_feed_needs_the_token_and_expands_long_messages() {
     let bad = get(&app, "/api/feed/snapshot?roles=user,boss", Some(TOKEN)).await;
     assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
     radar.shutdown();
+}
+
+async fn post_json(app: &axum::Router, uri: &str, body: &str, token: &str) -> StatusCode {
+    let request = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    app.clone().oneshot(request).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn limits_need_the_session_token_and_give_a_figure_or_a_reason() {
+    let (app, radar, dir) = make_app(Some("tok".into()));
+    std::fs::create_dir_all(dir.path().join("cursor")).unwrap();
+    std::fs::create_dir_all(dir.path().join("codex")).unwrap();
+    assert_eq!(
+        get(&app, "/api/limits", None).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let now = asteroide_radar::parsers::now_ms();
+    radar
+        .db()
+        .record_limit(&LimitReading {
+            provider: ProviderKind::Codex,
+            window_key: "codex:300".into(),
+            group: None,
+            window_minutes: Some(300),
+            used_pct: 80.0,
+            margin_pct: None,
+            resets_at_ms: Some(now + 3 * 3_600_000),
+            observed_at_ms: now,
+            source: LimitSource::Trace,
+        })
+        .unwrap();
+    let body = json_of(get(&app, "/api/limits", Some("tok")).await).await;
+    let providers = body["providers"].as_array().unwrap();
+    assert_eq!(providers.len(), 2);
+    assert_eq!(providers[0]["provider"], "codex");
+    assert_eq!(providers[0]["windows"][0]["usedPct"], 80.0);
+    assert_eq!(providers[0]["windows"][0]["forecast"]["kind"], "fillsIn");
+    assert_eq!(providers[1]["note"], "not_published");
+    let body = json_of(get(&app, "/api/limits/history?days=900", Some("tok")).await).await;
+    assert_eq!(body["days"], 30);
+    assert_eq!(body["series"][0]["points"][0][1], 80.0);
+}
+
+#[tokio::test]
+async fn the_claude_plugin_is_never_changed_without_confirmation() {
+    let (app, _radar, _dir) = make_app(Some("tok".into()));
+    for body in [
+        r#"{"action":"install"}"#,
+        r#"{"action":"install","confirm":false}"#,
+        r#"{"action":"run","confirm":true}"#,
+    ] {
+        assert_eq!(
+            post_json(&app, "/api/limits/claude-plugin", body, "tok").await,
+            StatusCode::BAD_REQUEST,
+            "{body}"
+        );
+    }
+    assert_eq!(
+        post_json(
+            &app,
+            "/api/limits/config",
+            r#"{"provider":"claude","enabled":true}"#,
+            "tok"
+        )
+        .await,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn a_source_that_was_turned_off_stays_off() {
+    let (app, radar, _dir) = make_app(Some("tok".into()));
+    let enabled = |p: &str| {
+        let sources = radar.get_sources().unwrap();
+        sources
+            .iter()
+            .find(|s| s.provider.as_str() == p)
+            .unwrap()
+            .enabled
+    };
+    let mut prefs = asteroide_store::prefs::AppPrefs {
+        disabled_providers: vec!["copilot".into()],
+        ..Default::default()
+    };
+    asteroide_server::routes::configure_sources(&radar, &prefs);
+    assert!(!enabled("copilot") && enabled("codex"));
+    prefs.disabled_providers.clear();
+    asteroide_server::routes::configure_sources(&radar, &prefs);
+    assert!(enabled("copilot"));
+
+    // Only a known provider, and only with the token of the session. Neither writes preferences.
+    let uri = "/api/radar/source";
+    let unknown = r#"{"provider":"nobody","enabled":false}"#;
+    assert_eq!(
+        post_json(&app, uri, unknown, "tok").await,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let good = r#"{"provider":"copilot","enabled":false}"#;
+    assert_eq!(
+        post_json(&app, uri, good, "bad").await,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn the_agents_tab_shows_what_the_agents_opened_and_not_the_inspected_folder() {
+    let (app, radar, dir) = make_app(Some("tok".into()));
+    for part in ["agents", "gallery", "roadmap"] {
+        let uri = format!("/api/status/{part}");
+        assert_eq!(
+            get(&app, &uri, None).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(get(&app, &uri, Some("tok")).await.status(), StatusCode::OK);
+    }
+    // The inspected folder has an image and a roadmap, but no agent works there.
+    std::fs::create_dir_all(dir.path().join("docs")).unwrap();
+    std::fs::write(dir.path().join("logo.png"), "x").unwrap();
+    std::fs::write(dir.path().join("docs/roadmap.json"), "{}").unwrap();
+    let project = dir.path().join("cats");
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    std::fs::write(project.join("docs/roadmap.json"), "{broken").unwrap();
+    std::fs::write(project.join("seen.png"), "x").unwrap();
+    std::fs::write(project.join("unseen.png"), "x").unwrap();
+    for i in 0..14 {
+        std::fs::write(project.join(format!("many{i}.png")), "x").unwrap();
+    }
+    let read = |session: &str, file: &str| {
+        let mut ev = TelemetryEvent::new(
+            session,
+            ProviderKind::Claude,
+            project.to_string_lossy(),
+            chrono::Utc::now().timestamp_millis(),
+            AgentPhase::Exploring,
+            TelemetryEventKind::FileTouch,
+        );
+        ev.target_path = Some(project.join(file).to_string_lossy().into_owned());
+        ev.file_action = Some(FileAction::Read);
+        ev
+    };
+    radar
+        .db()
+        .record_events(&[read("s1", "seen.png"), read("s1", "deleted.png")])
+        .unwrap();
+
+    let gallery = json_of(get(&app, "/api/status/gallery", Some("tok")).await).await;
+    let images = gallery["images"].as_array().unwrap();
+    assert_eq!(images.len(), 1, "{gallery}");
+    assert!(images[0]["path"].as_str().unwrap().ends_with("seen.png"));
+    assert_eq!(images[0]["sessionId"], "s1");
+    // An agent that opened many does not hide the ones of another.
+    let many: Vec<_> = (0..14)
+        .map(|i| read("s2", &format!("many{i}.png")))
+        .collect();
+    radar.db().record_events(&many).unwrap();
+    let gallery = json_of(get(&app, "/api/status/gallery", Some("tok")).await).await;
+    let of = |id: &str| {
+        let all = gallery["images"].as_array().unwrap();
+        all.iter().filter(|i| i["sessionId"] == id).count()
+    };
+    assert_eq!((of("s1"), of("s2")), (1, 12));
+    let maps = json_of(get(&app, "/api/status/roadmap", Some("tok")).await).await;
+    let maps = maps["roadmaps"].as_array().unwrap();
+    assert_eq!(maps.len(), 1);
+    assert_eq!(maps[0]["error"], "invalid");
 }

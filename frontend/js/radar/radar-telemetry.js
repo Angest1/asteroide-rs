@@ -4,6 +4,7 @@
  * + searchable, filterable audit table + safe JSON / CSV export (with formula neutralization).
  */
 import { element } from '../dom.js';
+import { applyTranslations, t } from '../i18n.js';
 import { elapsed, phaseLabel, providerMeta } from './radar-graph.js';
 import { providerTag } from './radar-inspector.js';
 import { actionIcon, actionTag, phaseIcon } from './radar-icons.js';
@@ -71,8 +72,8 @@ export class RadarTelemetryConsole {
     const toolbar = element('div', 'telemetry-toolbar');
     const search = element('input', 'radar-search-input telemetry-search');
     search.type = 'search';
-    search.placeholder = 'Buscar archivo, comando o proyecto';
-    search.setAttribute('aria-label', 'Buscar en el registro');
+    search.dataset.i18nPlaceholder = 'log.searchPlaceholder';
+    search.dataset.i18nAriaLabel = 'log.searchLabel';
     search.addEventListener('input', (e) => {
       this.query = (e.target.value || '').trim().toLowerCase();
       this.renderTable();
@@ -80,15 +81,16 @@ export class RadarTelemetryConsole {
 
     const actions = element('div', 'radar-window-group');
     actions.setAttribute('role', 'group');
-    actions.setAttribute('aria-label', 'Filtrar por acción');
+    actions.dataset.i18nAriaLabel = 'log.filterLabel';
     for (const [val, label] of [
-      ['', 'Todo'],
-      ['command', 'Comandos'],
-      ['edit', 'Ediciones'],
-      ['read', 'Lecturas'],
-      ['error', 'Errores'],
+      ['', 'log.all'],
+      ['command', 'log.commands'],
+      ['edit', 'log.edits'],
+      ['read', 'log.reads'],
+      ['error', 'log.errors'],
     ]) {
-      const btn = element('button', `radar-window-btn${val === '' ? ' active' : ''}`, label);
+      const btn = element('button', `radar-window-btn${val === '' ? ' active' : ''}`);
+      btn.dataset.i18n = label;
       btn.type = 'button';
       btn.setAttribute('aria-pressed', String(val === ''));
       btn.addEventListener('click', () => {
@@ -102,11 +104,13 @@ export class RadarTelemetryConsole {
       actions.append(btn);
     }
 
-    const exportJsonBtn = element('button', 'radar-chip', 'Exportar JSON');
+    const exportJsonBtn = element('button', 'radar-chip');
+    exportJsonBtn.dataset.i18n = 'common.exportJson';
     exportJsonBtn.type = 'button';
     exportJsonBtn.addEventListener('click', () => this.exportJson());
 
-    const exportCsvBtn = element('button', 'radar-chip', 'Exportar CSV');
+    const exportCsvBtn = element('button', 'radar-chip');
+    exportCsvBtn.dataset.i18n = 'common.exportCsv';
     exportCsvBtn.type = 'button';
     exportCsvBtn.addEventListener('click', () => this.exportCsv());
 
@@ -116,9 +120,9 @@ export class RadarTelemetryConsole {
     const table = element('table', 'telemetry-table');
     const thead = document.createElement('thead');
     const tr = document.createElement('tr');
-    for (const h of ['Hora', 'Proveedor', 'Fase', 'Acción', 'Archivo o comando', 'Duración', 'Proyecto']) {
+    for (const h of ['log.time', 'common.provider', 'common.phase', 'log.action', 'log.target', 'log.duration', 'graph.kind.workspace']) {
       const th = document.createElement('th');
-      th.textContent = h;
+      th.dataset.i18n = h;
       tr.append(th);
     }
     thead.append(tr);
@@ -127,6 +131,7 @@ export class RadarTelemetryConsole {
     tableWrap.append(table);
 
     this.root.append(analytics, toolbar, tableWrap);
+    applyTranslations(this.root);
   }
 
   setData(snapshot) {
@@ -140,11 +145,11 @@ export class RadarTelemetryConsole {
     const stats = this.snapshot?.stats || {};
 
     // 1. Providers breakdown
-    const providers = [element('strong', '', 'Por proveedor')];
+    const providers = [element('strong', '', t('metrics.byProvider'))];
     const provEntries = Object.entries(stats.providerCounts || {}).sort((a, b) => b[1] - a[1]);
     const maxProv = Math.max(1, ...provEntries.map(([, v]) => v));
     if (!provEntries.length) {
-      providers.push(element('small', 'muted', 'Sin actividad en este periodo'));
+      providers.push(element('small', 'muted', t('common.noPeriodActivity')));
     } else {
       for (const [prov, count] of provEntries) {
         const meta = providerMeta(prov);
@@ -154,11 +159,11 @@ export class RadarTelemetryConsole {
     morph(this.providersCard, providers);
 
     // 2. Phases breakdown
-    const phases = [element('strong', '', 'Por fase')];
+    const phases = [element('strong', '', t('log.byPhase'))];
     const phaseEntries = Object.entries(stats.phaseCounts || {}).sort((a, b) => b[1] - a[1]);
     const maxPhase = Math.max(1, ...phaseEntries.map(([, v]) => v));
     if (!phaseEntries.length) {
-      phases.push(element('small', 'muted', 'Sin actividad en este periodo'));
+      phases.push(element('small', 'muted', t('common.noPeriodActivity')));
     } else {
       for (const [phase, count] of phaseEntries.slice(0, 6)) {
         const col = phase === 'editing' ? 'var(--diff-add)' : phase === 'running_command' ? 'var(--warning)' : phase === 'error' ? 'var(--diff-del)' : 'var(--info)';
@@ -172,12 +177,12 @@ export class RadarTelemetryConsole {
     // 3. Operations breakdown
     const grid = element('div', 'telemetry-ops-grid');
     const items = [
-      ['Lecturas', stats.filesRead || 0, 'info', 'file'],
-      ['Ediciones', stats.filesEdited || 0, 'write', 'pencil'],
-      ['Escrituras', stats.filesWritten || 0, 'write', 'file-plus'],
-      ['Borrados', stats.filesDeleted || 0, 'del', 'trash'],
-      ['Comandos', stats.commandsRun || 0, 'exec', 'terminal'],
-      ['Colisiones', stats.collisionCount || 0, stats.collisionCount ? 'del' : 'muted', 'alert'],
+      [t('log.reads'), stats.filesRead || 0, 'info', 'file'],
+      [t('log.edits'), stats.filesEdited || 0, 'write', 'pencil'],
+      [t('log.writes'), stats.filesWritten || 0, 'write', 'file-plus'],
+      [t('log.deletes'), stats.filesDeleted || 0, 'del', 'trash'],
+      [t('log.commands'), stats.commandsRun || 0, 'exec', 'terminal'],
+      [t('log.collisions'), stats.collisionCount || 0, stats.collisionCount ? 'del' : 'muted', 'alert'],
     ];
     for (const [label, val, tone, iconName] of items) {
       const box = element('div', `telemetry-op-box tone-${tone}`);
@@ -190,7 +195,7 @@ export class RadarTelemetryConsole {
       grid.append(box);
     }
     grid.dataset.key = 'ops';
-    const heading = element('strong', '', 'Operaciones');
+    const heading = element('strong', '', t('log.operations'));
     morph(this.actionsCard, [heading, grid]);
   }
 
@@ -218,7 +223,7 @@ export class RadarTelemetryConsole {
       const td = document.createElement('td');
       td.colSpan = 7;
       td.className = 'muted';
-      td.textContent = 'Nada coincide con estos filtros.';
+      td.textContent = t('log.nothing');
       tr.append(td);
       morph(this.tbody, [tr]);
       return;
@@ -271,7 +276,7 @@ export class RadarTelemetryConsole {
 
       const tdTook = document.createElement('td');
       tdTook.className = isRunning(ev) ? 'tone-exec' : 'muted';
-      tdTook.textContent = isRunning(ev) ? 'En curso' : ev.endedAtMs ? elapsed(ev.endedAtMs - ev.timestampMs) : '—';
+      tdTook.textContent = isRunning(ev) ? t('log.running') : ev.endedAtMs ? elapsed(ev.endedAtMs - ev.timestampMs) : '—';
 
       const tdWs = document.createElement('td');
       tdWs.className = 'muted';

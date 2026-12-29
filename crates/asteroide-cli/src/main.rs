@@ -3,6 +3,8 @@ mod hook_bridge;
 use asteroide_domain::radar::RadarConfig;
 use asteroide_radar::feed::{FeedRoots, FeedService};
 use asteroide_radar::{ProviderRoots, RadarService};
+use asteroide_server::limits_routes::configure_limits;
+use asteroide_server::routes::configure_sources;
 use asteroide_server::telemetry_server::start_telemetry_server;
 use asteroide_server::{
     generate_session_token, start_loopback_server, AppState, LogBuffer, WorkspaceState,
@@ -110,6 +112,8 @@ async fn run_radar_server(app_root: &Path, port: u16) -> Result<(), String> {
     };
     let db = RadarDb::open_default().map_err(|e| e.to_string())?;
     let radar = RadarService::start(db, ProviderRoots::detect_user_home(), radar_cfg);
+    configure_limits(&radar, &prefs);
+    configure_sources(&radar, &prefs);
     let feed = FeedService::new(radar.clone(), FeedRoots::detect(&initial_workspace));
     let token = generate_session_token();
     let logs = LogBuffer::new();

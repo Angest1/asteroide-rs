@@ -248,7 +248,7 @@ fn show(session: Session, mut parts: Vec<Part>, out: &mut Vec<FeedUpdate>) {
             Some("text") if part.is_user => (ChatRole::User, body),
             Some("text") => (ChatRole::Assistant, body),
             Some("reasoning") => (ChatRole::ThinkingSummary, body),
-            Some("compaction") => (ChatRole::System, "Conversación resumida por OpenCode."),
+            Some("compaction") => (ChatRole::System, "compacted"),
             Some("tool") => {
                 let events =
                     parse_opencode_part(&part.data, Some(&part.key), &session.id, "", part.updated);

@@ -20,7 +20,7 @@ export function updateTreeRootCollapseUI() {
   if (treeEl) treeEl.classList.toggle('tree-root-collapsed', S.treeRootCollapsed);
   if (toggleBtn) {
     toggleBtn.setAttribute('aria-expanded', String(!S.treeRootCollapsed));
-    const title = $('#sidebar-tree-title')?.textContent || t('inspector.project', null, 'Proyecto');
+    const title = $('#sidebar-tree-title')?.textContent || t('inspector.project');
     toggleBtn.title = title;
   }
 }
@@ -173,11 +173,11 @@ function onFolderToggle(details, entry, childWrap) {
     S.treeListAnimator?.begin(false);
     childWrap.replaceChildren();
     if (dir.entries.length) childWrap.append(buildTreeEntries(entry.path));
-    else childWrap.append(element('p', 'sidebar-tree-empty', t('inspector.emptyFolder', null, 'Carpeta vacía.')));
+    else childWrap.append(element('p', 'sidebar-tree-empty', t('inspector.emptyFolder')));
     S.treeListAnimator?.end();
     setFolderCount(details, dir.entries.length);
   }).catch(() => {
-    if (childWrap.isConnected) childWrap.replaceChildren(element('p', 'sidebar-tree-empty', t('inspector.folderReadError', null, 'No se pudo leer la carpeta.')));
+    if (childWrap.isConnected) childWrap.replaceChildren(element('p', 'sidebar-tree-empty', t('inspector.folderReadError')));
   });
 }
 
@@ -272,6 +272,76 @@ function buildGitTree(map) {
   return renderNode(root);
 }
 
+let refreshInFlight = null;
+let onSelectProjectHandler = null;
+
+export function setProjectSelectHandler(fn) {
+  onSelectProjectHandler = fn;
+}
+
+/** Renders the quick-switch list of projects currently being worked on inside the Explorer sidebar. */
+export function renderActiveProjectsList() {
+  const host = $('#sidebar-projects');
+  if (!host) return;
+  const byNorm = new Map();
+  const add = (rawPath, activeDelta = 0, lastMs = 0) => {
+    const clean = String(rawPath || '').trim().replace(/^\\\\\?\\/, '').replace(/[\\/]+$/, '');
+    if (!clean) return;
+    const key = clean.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
+    const prev = byNorm.get(key) || { path: clean, activeCount: 0, lastMs: 0 };
+    prev.activeCount += activeDelta;
+    if (lastMs > prev.lastMs) prev.lastMs = lastMs;
+    byNorm.set(key, prev);
+  };
+
+  for (const s of S.radarSnapshot?.sessions || []) {
+    if (s.workspacePath) add(s.workspacePath, s.active ? 1 : 0, s.lastActivityMs || 0);
+  }
+  for (const p of S.detectedWorkspaces || []) add(p, 0, 0);
+  if (S.workspacePath) add(S.workspacePath, 0, 0);
+
+  const items = [...byNorm.values()].sort((a, b) =>
+    (b.activeCount - a.activeCount)
+    || (b.lastMs - a.lastMs)
+    || workspaceLabel(a.path).localeCompare(workspaceLabel(b.path)),
+  );
+
+  if (items.length <= 1) {
+    host.classList.add('hidden');
+    host.replaceChildren();
+    return;
+  }
+
+  const curKey = String(currentWorkspace() || '').trim().replace(/[\\/]+$/, '').replaceAll('\\', '/').toLowerCase();
+  const frag = document.createDocumentFragment();
+  const head = element('div', 'sidebar-projects-head');
+  head.append(
+    element('span', 'sidebar-projects-label', t('inspector.workingProjects')),
+    element('span', 'sidebar-projects-count', String(items.length)),
+  );
+  frag.append(head);
+
+  const list = element('div', 'sidebar-projects-list');
+  for (const item of items) {
+    const isCur = item.path.replaceAll('\\', '/').toLowerCase() === curKey;
+    const btn = element('button', `sidebar-project-item${isCur ? ' active' : ''}`);
+    btn.type = 'button';
+    btn.title = item.path;
+    btn.setAttribute('aria-current', isCur ? 'true' : 'false');
+    btn.append(icon('folder', 'sidebar-project-icon'), element('span', 'sidebar-project-name', workspaceLabel(item.path)));
+    if (item.activeCount > 0) {
+      btn.append(element('span', 'sidebar-project-live', t('common.liveCount', { count: item.activeCount })));
+    }
+    btn.onclick = () => {
+      if (!isCur) onSelectProjectHandler?.(item.path);
+    };
+    list.append(btn);
+  }
+  frag.append(list);
+  host.replaceChildren(frag);
+  host.classList.remove('hidden');
+}
+
 export async function renderSidebarTree(animateAll = false) {
   if (S.sidebarView !== 'tree') return;
   const body = $('#sidebar-tree-body');
@@ -287,7 +357,7 @@ export async function renderSidebarTree(animateAll = false) {
   const count = $('#sidebar-tree-count');
   if (title) {
     const ws = currentWorkspace();
-    title.textContent = workspaceLabel(ws) || t('inspector.project', null, 'Proyecto');
+    title.textContent = workspaceLabel(ws) || t('inspector.project');
     title.title = ws || '';
   }
   updateTreeRootCollapseUI();
@@ -299,13 +369,13 @@ export async function renderSidebarTree(animateAll = false) {
       if (token !== S.treeRenderToken) return;
       body.replaceChildren();
       if (!status.isRepo) {
-        body.append(element('p', 'sidebar-tree-empty', t('git.notRepo', null, 'Este proyecto no es un repositorio Git.')));
+        body.append(element('p', 'sidebar-tree-empty', t('git.notRepo')));
         return;
       }
       const files = status.files || [];
       if (count) { count.textContent = String(files.length); count.classList.toggle('hidden', files.length === 0); }
       if (!files.length) {
-        body.append(element('p', 'sidebar-tree-empty', t('git.clean', null, 'Sin cambios en el área de trabajo.')));
+        body.append(element('p', 'sidebar-tree-empty', t('git.clean')));
         return;
       }
       const map = new Map(files.map((f) => [String(f.path).replaceAll('\\', '/'), f]));
@@ -324,10 +394,11 @@ export async function renderSidebarTree(animateAll = false) {
     if (token !== S.treeRenderToken) return;
   }
   if (!S.treeDirCache.has('')) {
-    body.replaceChildren(element('p', 'sidebar-tree-empty', S.treeRootError || t('inspector.folderReadError', null, 'No se pudo cargar el árbol.')));
+    body.replaceChildren(element('p', 'sidebar-tree-empty', S.treeRootError || t('inspector.folderReadError')));
     return;
   }
   try { await loadGitTreeStatus(); } catch { S.gitTreeStatus = null; }
+  if (token !== S.treeRenderToken) return;
   if (count) {
     count.classList.remove('hidden');
     count.textContent = S.treeFileCount.key === key ? String(S.treeFileCount.value) : '';
@@ -359,15 +430,19 @@ export function collapseTreeFolders() {
 export function refreshTree() { void renderSidebarTree(); }
 
 export async function refreshTreeNow() {
-  const dirs = ['', ...S.treeOpenFolders];
-  S.treeDirCache.clear();
-  S.treeDirPending.clear();
-  S.treeRootError = '';
-  S.gitTreeStatus = null;
-  S.gitTreeFetchedAt = 0;
-  S.treeFileCount = { key: '', value: 0, at: 0 };
-  if (!S.treeShowChangedOnly) await Promise.all(dirs.map((d) => loadTreeDirectory(d).catch(() => null)));
-  await renderSidebarTree(true);
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const dirs = ['', ...S.treeOpenFolders];
+    S.treeDirCache.clear();
+    S.treeDirPending.clear();
+    S.treeRootError = '';
+    S.gitTreeStatus = null;
+    S.gitTreeFetchedAt = 0;
+    S.treeFileCount = { key: '', value: 0, at: 0 };
+    if (!S.treeShowChangedOnly) await Promise.all(dirs.map((d) => loadTreeDirectory(d).catch(() => null)));
+    await renderSidebarTree(true);
+  })().finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
 }
 
 export function parentDirOf(relPath) {

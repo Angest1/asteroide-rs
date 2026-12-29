@@ -6,23 +6,24 @@ import { S, readReloadSession } from './js/state.js';
 import { api, post } from './js/api.js';
 import { wireAppEvents } from './js/app-events.js';
 import { showChanges } from './js/changes-view.js';
-import { clearAllLocalData, closeAppMenu, openAppMenu, setWorkspaceChangedHandler } from './js/dialogs.js';
+import { setWorkspaceChangedHandler } from './js/dialogs.js';
 import { openFileEditor, renderEditor } from './js/editor-view.js';
 import { initFullscreen } from './js/fullscreen.js';
 import { renderGitPanel } from './js/git-panel.js';
 import { initGlobalActionBar } from './js/global-action-bar.js';
-import { getAvailableLocales, getLocalePref, initI18n, onLocaleChange, setLocale, t } from './js/i18n.js';
+import { initI18n, onLocaleChange } from './js/i18n.js';
 import { renderActivityTab, renderCombinedObservability, renderDetectedAgents } from './js/observability-drawer.js';
-import { buildPipMenuItems, initPipControls } from './js/pip-controls.js';
-import { clearRadarSelection, initRadarMode, refreshRadarNow, setRadarViewMode } from './js/radar/radar-view.js';
-import { getRuntime, initRuntime, openLocalesFolder } from './js/runtime-bridge.js';
+import { initPipControls, syncPipTheme } from './js/pip-controls.js';
+import { clearRadarSelection, initRadarMode, showRadarSources, refreshRadarNow, setRadarViewMode } from './js/radar/radar-view.js';
+import { initRuntime } from './js/runtime-bridge.js';
+import { initSettings, openSettings, syncSettings } from './js/settings-dialog.js';
 import { initDrawer, renderThemeToggle, setDrawer, setSidebarView, setTab } from './js/shell.js';
-import { buildTelemetryMenuItems, initTelemetryControls } from './js/telemetry-controls.js';
+import { initTelemetryControls, watchTelemetry } from './js/telemetry-controls.js';
 import { showTerminals } from './js/terminals-view.js';
 import { initTooltips } from './js/tooltip.js';
 import { invalidateWorkspaceViews } from './js/tree-ops.js';
-import { createListAnimator, refreshTreeNow } from './js/tree-view.js';
-import { confirmDialog } from './js/confirm.js';
+import { createListAnimator, refreshTreeNow, renderActiveProjectsList, setProjectSelectHandler } from './js/tree-view.js';
+import { initWindowControls } from './js/window-controls.js';
 import { $, safeStorage } from './js/dom.js';
 import { workspaceLabel } from './js/format.js';
 import { showNotice } from './js/ui.js';
@@ -54,6 +55,7 @@ async function activateWorkspace(nextPath) {
   }
   invalidateWorkspaceViews();
   updateWorkspaceChrome();
+  renderActiveProjectsList();
   if (S.centerView === 'code') {
     if (S.sidebarView === 'tree') await refreshTreeNow();
     if (S.sidebarView === 'git') await renderGitPanel(true);
@@ -67,26 +69,30 @@ async function activateWorkspace(nextPath) {
   }
 }
 
-async function openFileFromRadar(fullPath) {
+async function resolveWorkspaceFile(fullPath) {
   const norm = String(fullPath || '').replace(/\\/g, '/');
   const root = String(S.workspacePath || '').replace(/\\/g, '/').replace(/\/+$/, '');
-  if (!norm) return;
-  let rel = norm;
+  if (!norm) return null;
   if (root && norm.toLowerCase().startsWith(`${root.toLowerCase()}/`)) {
-    rel = norm.slice(root.length + 1);
-  } else if (/^[a-zA-Z]:\//.test(norm) || norm.startsWith('/')) {
-    // Switch workspace to matching detected workspace if available
+    return { relPath: norm.slice(root.length + 1), workspacePath: S.workspacePath };
+  }
+  if (/^[a-zA-Z]:\//.test(norm) || norm.startsWith('/')) {
     const match = S.detectedWorkspaces
       .map((w) => w.replace(/\\/g, '/').replace(/\/+$/, ''))
       .find((w) => norm.toLowerCase().startsWith(`${w.toLowerCase()}/`));
-    if (match) {
-      const res = await post('/api/workspace/select', { workspacePath: match });
-      await activateWorkspace(res.workspacePath);
-      rel = norm.slice(match.length + 1);
-    }
+    if (!match) return null;
+    const res = await post('/api/workspace/select', { workspacePath: match });
+    await activateWorkspace(res.workspacePath);
+    return { relPath: norm.slice(match.length + 1), workspacePath: res.workspacePath };
   }
+  return { relPath: norm.replace(/^\/+/, ''), workspacePath: S.workspacePath };
+}
+
+async function openFileFromRadar(fullPath) {
+  const resolved = await resolveWorkspaceFile(fullPath);
+  if (!resolved?.relPath) return;
   setRadarViewMode('code');
-  await openFileEditor(rel);
+  await openFileEditor(resolved.relPath);
 }
 
 async function loadInitialState() {
@@ -96,108 +102,55 @@ async function loadInitialState() {
     S.detectedWorkspaces = Array.isArray(st.detectedWorkspaces) ? st.detectedWorkspaces : [];
     if (Array.isArray(st.sources)) S.radarSources = st.sources;
     updateWorkspaceChrome();
+    renderActiveProjectsList();
   } catch { /* retry on radar refresh */ }
-}
-
-function buildSettingsMenuItems() {
-  const isTauri = () => Boolean(getRuntime()?.isTauri);
-  const locales = () => getAvailableLocales();
-  return [
-    {
-      id: 'toggle-drawer',
-      label: () => t('settings.openControlPanel'),
-      icon: 'panel',
-      checked: () => !$('#drawer')?.classList.contains('hidden'),
-      set: (on) => setDrawer(on),
-    },
-    ...buildTelemetryMenuItems(),
-    ...buildPipMenuItems(),
-    { separator: true },
-    { heading: () => t('settings.languageHeading') },
-    {
-      id: 'lang-auto',
-      label: () => t('settings.languageAuto'),
-      radio: true,
-      checked: () => getLocalePref() === 'auto',
-      set: () => void setLocale('auto'),
-    },
-    ...locales().map((loc) => ({
-      id: `lang-${loc.code}`,
-      label: () => loc.nativeName || loc.name || loc.code,
-      radio: true,
-      checked: () => getLocalePref() === loc.code,
-      set: () => void setLocale(loc.code),
-    })),
-    {
-      id: 'open-locales',
-      label: () => t('settings.openLocalesFolder'),
-      icon: 'folder',
-      hidden: () => !isTauri(),
-      run: async () => {
-        try {
-          const path = await openLocalesFolder();
-          if (path) showNotice(t('settings.localesFolderOpened', { path }));
-        } catch { showNotice(t('errors.localesOpenFailed'), true); }
-      },
-    },
-    { separator: true },
-    {
-      id: 'clear-radar',
-      label: () => t('settings.clearRadarHistory'),
-      icon: 'trash',
-      danger: true,
-      run: async () => {
-        const ok = await confirmDialog({
-          title: t('settings.clearRadarHistory'),
-          message: t('settings.clearRadarHistoryMsg'),
-          confirmText: t('common.confirm'),
-          cancelText: t('common.cancel'),
-          variant: 'danger',
-        });
-        if (!ok) return;
-        await post('/api/radar/clear', { confirm: true });
-        clearRadarSelection();
-        await refreshRadarNow(true);
-        showNotice(t('settings.radarHistoryCleared'));
-      },
-    },
-    {
-      id: 'reset-prefs',
-      label: () => t('settings.resetPrefs'),
-      icon: 'undo',
-      run: () => { clearAllLocalData(); window.location.reload(); },
-    },
-  ];
 }
 
 async function boot() {
   const rt = await initRuntime();
   await initI18n(rt.locale);
+  void initWindowControls();
   renderThemeToggle();
-  S.APP_MENU_ITEMS = buildSettingsMenuItems();
   setWorkspaceChangedHandler(activateWorkspace);
+  setProjectSelectHandler(async (nextPath) => {
+    try {
+      const res = await post('/api/workspace/select', { workspacePath: nextPath });
+      await activateWorkspace(res.workspacePath);
+    } catch (err) {
+      showNotice(err.message, true);
+    }
+  });
 
   wireAppEvents({ activateWorkspace });
   initTooltips();
   initFullscreen();
-  initGlobalActionBar({
-    onThemeChange: () => {
-      renderThemeToggle();
-      window.dispatchEvent(new CustomEvent('asteroide:theme-changed'));
+  const themeChanged = () => {
+    renderThemeToggle();
+    window.dispatchEvent(new CustomEvent('asteroide:theme-changed'));
+  };
+  initSettings({
+    onTheme: (theme) => { syncPipTheme(theme); themeChanged(); },
+    onSection: (section) => {
+      watchTelemetry(section === 'telemetry');
+      if (section === 'sources') showRadarSources();
     },
-    onOpenMenu: (trigger) => {
-      S.APP_MENU_ITEMS = buildSettingsMenuItems();
-      if (S.appMenu.classList.contains('hidden')) openAppMenu(trigger);
-      else closeAppMenu();
+    onHistoryCleared: async () => {
+      clearRadarSelection();
+      await refreshRadarNow(true);
     },
   });
-  initPipControls({ onChange: () => { S.APP_MENU_ITEMS = buildSettingsMenuItems(); } });
+  initGlobalActionBar({
+    onThemeChange: themeChanged,
+    onOpenSettings: () => openSettings(),
+  });
+  initPipControls({ onChange: syncSettings });
   initTelemetryControls();
 
   await loadInitialState();
 
   initRadarMode({
     onUpdate: () => {
+      renderActiveProjectsList();
       if (!$('#drawer')?.classList.contains('hidden')) {
         if (S.activeTab === 'agents') renderDetectedAgents();
         if (S.activeTab === 'activity') renderActivityTab();
@@ -205,11 +158,21 @@ async function boot() {
     },
     onViewChange: (mode) => {
       if (mode === 'code') {
+        renderActiveProjectsList();
         setSidebarView(S.sidebarView || 'tree');
         renderEditor();
       }
     },
     onOpenFile: (fullPath) => void openFileFromRadar(fullPath),
+    resolveFile: (fullPath) => resolveWorkspaceFile(fullPath),
+    onRightDrawerOpen: (open) => {
+      if (open) {
+        S.activeTab = 'inspector';
+        setDrawer(true);
+      } else {
+        setDrawer(false);
+      }
+    },
   });
 
   const saved = readReloadSession();
@@ -219,8 +182,11 @@ async function boot() {
   initDrawer(false);
 
   onLocaleChange(() => {
-    S.APP_MENU_ITEMS = buildSettingsMenuItems();
     if (!$('#drawer')?.classList.contains('hidden')) setTab(S.activeTab);
+    updateWorkspaceChrome();
+    S.renderSigs.delete('sidebar-tree');
+    setSidebarView(S.sidebarView);
+    renderEditor();
   });
 }
 

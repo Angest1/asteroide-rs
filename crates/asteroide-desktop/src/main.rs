@@ -6,6 +6,8 @@ mod pip_manager;
 use asteroide_domain::radar::RadarConfig;
 use asteroide_radar::feed::{FeedRoots, FeedService};
 use asteroide_radar::{ProviderRoots, RadarService};
+use asteroide_server::limits_routes::configure_limits;
+use asteroide_server::routes::configure_sources;
 use asteroide_server::telemetry_server::start_telemetry_server;
 use asteroide_server::{
     generate_session_token, start_loopback_server, AppState, LogBuffer, WorkspaceState,
@@ -15,8 +17,8 @@ use clap::Parser;
 use ipc_commands::{
     get_pip_snapshot, get_pip_status, get_runtime_bootstrap, open_external_url,
     open_locales_folder, pick_workspace_folder, pip_dismiss, pip_expand, pip_set_hovered,
-    pip_sync_theme, pip_toggle, pip_update_prefs, set_window_title, sync_locale, window_fullscreen,
-    RuntimeBootstrap,
+    pip_sync_theme, pip_toggle, pip_update_prefs, set_window_title, sync_locale, window_control,
+    window_fullscreen, RuntimeBootstrap,
 };
 use pip_manager::{PipManager, MAIN_WINDOW_LABEL};
 use std::path::PathBuf;
@@ -99,6 +101,8 @@ fn main() {
             };
             let db = RadarDb::open_default().map_err(|e| format!("radar db init: {e}"))?;
             let radar = RadarService::start(db, ProviderRoots::detect_user_home(), radar_cfg);
+            configure_limits(&radar, &prefs);
+            configure_sources(&radar, &prefs);
             let feed = FeedService::new(radar.clone(), FeedRoots::detect(&initial_workspace));
             let logs = LogBuffer::new();
             logs.info(
@@ -183,6 +187,7 @@ fn main() {
             pick_workspace_folder,
             open_external_url,
             window_fullscreen,
+            window_control,
             set_window_title,
             sync_locale,
             open_locales_folder,

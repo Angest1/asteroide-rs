@@ -1,4 +1,5 @@
 import { element } from './dom.js';
+import { t } from './i18n.js';
 
 export function createDiffCodeViewer(file) {
   const viewer = element('div', 'diff-code-viewer');
@@ -43,7 +44,7 @@ export function createDiffCodeViewer(file) {
       }
     }
   } else {
-    viewer.append(element('div', 'diff-empty-viewer', 'Sin diferencias o archivo binario.'));
+    viewer.append(element('div', 'diff-empty-viewer', t('editor.noDiffOrBinary')));
   }
   return viewer;
 }

@@ -19,6 +19,7 @@ import {
   releaseCanvas,
   roundRectPath,
 } from './radar-anim.js';
+import { t as tr } from '../i18n.js';
 import { phaseLabel } from './radar-graph.js';
 import { drawIcon, eventAction, phaseIcon, toneColor } from './radar-icons.js';
 
@@ -37,11 +38,13 @@ const UI_FONT = '"Segoe UI", system-ui, sans-serif';
 const MONO_FONT = '"JetBrains Mono", Consolas, monospace';
 
 const LAYERS = [
-  { key: 'read', color: 'read', label: 'Lectura', icon: 'file' },
-  { key: 'write', color: 'write', label: 'Edición', icon: 'pencil' },
-  { key: 'exec', color: 'exec', label: 'Comandos', icon: 'terminal' },
-  { key: 'think', color: 'think', label: 'Razonamiento', icon: 'brain' },
+  { key: 'read', color: 'read', icon: 'file' },
+  { key: 'write', color: 'write', icon: 'pencil' },
+  { key: 'exec', color: 'exec', icon: 'terminal' },
+  { key: 'think', color: 'think', icon: 'brain' },
 ];
+
+const LAYER_LABEL = { read: 'operation.read', write: 'operation.edit', exec: 'operation.exec', think: 'operation.other' };
 
 function layerOf(ev) {
   if (ev.fileAction === 'edit' || ev.fileAction === 'write' || ev.fileAction === 'delete' || ev.phase === 'editing') return 'write';
@@ -154,14 +157,14 @@ export class RadarPulseCanvas {
     ctx.fillStyle = pal.text;
     ctx.font = `700 12px ${UI_FONT}`;
     ctx.textAlign = 'left';
-    if (w >= 640) ctx.fillText('Actividad en el tiempo', x + 31, y + 19);
+    if (w >= 640) ctx.fillText(tr('views.pulseTitle'), x + 31, y + 19);
 
     // Legend with the total of each kind, from the right edge.
     let lx = x + w - 14;
     ctx.font = `600 11px ${UI_FONT}`;
     for (let i = LAYERS.length - 1; i >= 0; i -= 1) {
       const l = LAYERS[i];
-      const text = `${l.label} ${this.data?.totals[l.key] ?? 0}`;
+      const text = `${tr(LAYER_LABEL[l.key])} ${this.data?.totals[l.key] ?? 0}`;
       const tw = ctx.measureText(text).width;
       ctx.textAlign = 'left';
       ctx.fillStyle = pal.text;
@@ -193,9 +196,9 @@ export class RadarPulseCanvas {
     }
     const spanMin = Math.max(1, Math.round((this.data?.spanMs || 120_000) / 60_000));
     ctx.textAlign = 'left';
-    ctx.fillText(spanMin >= 120 ? `hace ${Math.round(spanMin / 60)} h` : `hace ${spanMin} min`, chartX, chartY + chartH + 15);
+    ctx.fillText(tr('common.ago', { time: spanMin >= 120 ? `${Math.round(spanMin / 60)} h` : `${spanMin} min` }), chartX, chartY + chartH + 15);
     ctx.textAlign = 'right';
-    ctx.fillText('ahora', chartX + chartW, chartY + chartH + 15);
+    ctx.fillText(tr('common.now'), chartX + chartW, chartY + chartH + 15);
 
     // Stacked smooth curves
     const accBase = new Array(BUCKETS).fill(0);
@@ -287,7 +290,7 @@ export class RadarPulseCanvas {
     ctx.fillStyle = pal.text;
     ctx.font = `700 12px ${UI_FONT}`;
     ctx.textAlign = 'left';
-    ctx.fillText('Cambios de fase', x + 31, y + 19);
+    ctx.fillText(tr('views.phaseChanges'), x + 31, y + 19);
 
     const sessions = this.snapshot?.sessions || [];
     const events = this.snapshot?.recentEvents || [];

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 
 <head>
   <meta charset="utf-8">
@@ -19,17 +19,17 @@
     <header class="pip-header">
       <div class="pip-summary" data-tauri-drag-region>
         <span id="pip-status-icon" class="pip-status-icon" aria-hidden="true" data-tauri-drag-region></span>
-        <span id="pip-agent-summary" class="pip-agent-summary" data-tauri-drag-region>0 activos</span>
-        <span id="pip-status-text" class="pip-status-text" data-tauri-drag-region>En reposo</span>
+        <span id="pip-agent-summary" class="pip-agent-summary" data-tauri-drag-region>0 active</span>
+        <span id="pip-status-text" class="pip-status-text" data-tauri-drag-region>Idle</span>
       </div>
 
-      <div class="pip-actions" role="toolbar" aria-label="Controles de ventana flotante">
+      <div class="pip-actions" role="toolbar" data-i18n-aria-label="pip.controlsLabel" aria-label="Floating window controls">
         <button id="pip-view-mode" class="pip-mode-btn" type="button"
           title="Cambiar vista: Grafo + Chat, Solo Grafo o Solo Chat"
           aria-label="Cambiar vista del PiP">Grafo + Chat</button>
         <button id="pip-fit-graph" class="pip-icon-btn" type="button"
           data-i18n-title="pip.reframe" data-i18n-aria-label="pip.reframe"
-          title="Reencuadrar grafo" aria-label="Reencuadrar grafo">
+          title="Reframe graph" aria-label="Reframe graph">
           <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
             <path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"></path>
           </svg>
@@ -43,7 +43,7 @@
         </button>
         <button id="pip-expand" class="pip-icon-btn" type="button"
           data-i18n-title="pip.expand" data-i18n-aria-label="pip.expand"
-          title="Expandir ventana principal" aria-label="Expandir ventana principal">
+          title="Expand main window" aria-label="Expand main window">
           <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
             <polyline points="15 3 21 3 21 9"></polyline>
             <polyline points="9 21 3 21 3 15"></polyline>
@@ -53,7 +53,7 @@
         </button>
         <button id="pip-close" class="pip-icon-btn pip-close-btn" type="button"
           data-i18n-title="pip.close" data-i18n-aria-label="pip.close"
-          title="Cerrar modo PiP (Esc)" aria-label="Cerrar modo PiP">
+          title="Close PiP (Esc)" aria-label="Close PiP (Esc)">
           <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -63,19 +63,19 @@
     </header>
 
     <main class="pip-body">
-      <section class="pip-graph-stage" aria-label="Lienzo del grafo en vivo">
-        <canvas id="pip-graph-canvas" class="pip-graph-canvas" aria-label="Grafo en vivo de agentes y archivos"></canvas>
-        <div id="pip-graph-empty" class="pip-graph-empty hidden" data-i18n="pip.noActiveGraph">Sin agentes activos en el grafo</div>
+      <section class="pip-graph-stage" data-i18n-aria-label="pip.canvasLabel" aria-label="Live graph canvas">
+        <canvas id="pip-graph-canvas" class="pip-graph-canvas" data-i18n-aria-label="radar.canvasLabel" aria-label="Live graph of agents and files"></canvas>
+        <div id="pip-graph-empty" class="pip-graph-empty hidden" data-i18n="pip.noActiveGraph">No active agents in graph</div>
         <div id="pip-tooltip" class="pip-tooltip hidden" role="tooltip"></div>
       </section>
 
-      <section class="pip-featured" aria-label="Agente destacado">
+      <section class="pip-featured" data-i18n-aria-label="pip.featured" aria-label="Featured agent">
         <div id="pip-featured" class="pip-featured-inner">
-          <div class="pip-empty-agent" data-i18n="pip.noActiveAgents">Sin agentes activos</div>
+          <div class="pip-empty-agent" data-i18n="pip.noActiveAgents">No active agents</div>
         </div>
       </section>
 
-      <section class="pip-feed-section" aria-label="Actividad reciente">
+      <section class="pip-feed-section" data-i18n-aria-label="pip.recentActivity" aria-label="Recent activity">
         <div id="pip-feed" class="pip-feed" role="log" aria-live="polite"></div>
       </section>
 

@@ -3,17 +3,9 @@ import { modelChip } from '../format.js';
 import { providerLogo } from '../brand-logos.js';
 import { getActiveLocale, initI18n, t, tPhase } from '../i18n.js';
 import { phaseLabel } from '../radar/radar-graph.js';
-import { nodeName } from '../radar/radar-model.js';
+import { actionNow, nodeName } from '../radar/radar-model.js';
 
 void initI18n();
-
-const ROLE_LABELS = {
-  user: 'Tú',
-  assistant: 'Agente',
-  thinking_summary: 'Idea',
-  tool_event: 'Acción',
-  system: 'Sistema',
-};
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -88,7 +80,7 @@ export function renderFeaturedAgent(host, agent) {
   phase.dataset.tone = agent.waitingHuman ? 'waiting_human' : (agent.statusTone || 'idle');
   top.append(providerLogo(agent.provider), project, provider, modelChip(agent.model), phase);
 
-  const taskText = agent.currentAction || agent.title || t('pip.noTaskReported');
+  const taskText = actionNow(agent) || agent.title || t('pip.noTaskReported');
   const task = el('div', 'pip-featured-task', taskText);
   task.title = taskText;
   host.replaceChildren(top, task);

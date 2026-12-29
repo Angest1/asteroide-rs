@@ -40,7 +40,7 @@ export function paintGlobalActionBar() {
     exportBtn.setAttribute('aria-label', tip);
   }
 
-  for (const btn of document.querySelectorAll('[data-app-menu-trigger]')) {
+  for (const btn of document.querySelectorAll('[data-settings-open]')) {
     btn.title = t('header.settings');
     btn.setAttribute('aria-label', t('header.settingsAria'));
   }
@@ -54,7 +54,7 @@ export function paintGlobalActionBar() {
   paintThemeButtons();
 }
 
-export function initGlobalActionBar({ onThemeChange, onOpenMenu } = {}) {
+export function initGlobalActionBar({ onThemeChange, onOpenSettings } = {}) {
   activeThemeCallback = onThemeChange || null;
 
   for (const btn of document.querySelectorAll('[data-theme-toggle]')) {
@@ -67,11 +67,8 @@ export function initGlobalActionBar({ onThemeChange, onOpenMenu } = {}) {
     });
   }
 
-  for (const btn of document.querySelectorAll('[data-app-menu-trigger]')) {
-    btn.addEventListener('click', (event) => {
-      event.stopPropagation();
-      onOpenMenu?.(event.currentTarget);
-    });
+  for (const btn of document.querySelectorAll('[data-settings-open]')) {
+    btn.addEventListener('click', () => onOpenSettings?.());
   }
 
   if (window.matchMedia) {

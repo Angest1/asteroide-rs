@@ -246,6 +246,7 @@ dependencies = [
  "ignore",
  "regex",
  "serde",
+ "serde_json",
  "similar",
  "tempfile",
  "thiserror 2.0.24",

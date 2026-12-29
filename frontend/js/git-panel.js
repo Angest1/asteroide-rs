@@ -55,16 +55,16 @@ export function showGitFileContextMenu(event, filePath, group) {
   const untracked = group === 'untracked' || file.untracked;
   const parentDir = filePath.includes('/') ? filePath.slice(0, filePath.lastIndexOf('/')) : '';
   showContextMenu(event.clientX, event.clientY, [
-    untracked ? null : { label: t('git.openChanges', null, 'Abrir cambios'), icon: 'diff', onSelect: () => void openGitFileDiff(filePath, staged ? 'staged' : 'worktree') },
-    { label: t('inspector.openFile', null, 'Abrir archivo'), icon: 'file', onSelect: () => void openFileEditor(filePath) },
-    untracked ? null : { label: t('git.openHeadDiff', null, 'Ver diff contra HEAD'), icon: 'git', onSelect: () => void openGitFileDiff(filePath, 'head') },
+    untracked ? null : { label: t('git.openChanges'), icon: 'diff', onSelect: () => void openGitFileDiff(filePath, staged ? 'staged' : 'worktree') },
+    { label: t('inspector.openFile'), icon: 'file', onSelect: () => void openFileEditor(filePath) },
+    untracked ? null : { label: t('git.openHeadDiff'), icon: 'git', onSelect: () => void openGitFileDiff(filePath, 'head') },
     null,
-    { label: t('inspector.revealInTree', null, 'Revelar en Explorador'), icon: 'tree', onSelect: () => void openInTree(filePath) },
-    parentDir ? { label: t('inspector.searchInDir', null, 'Buscar en carpeta contenedora…'), icon: 'search', onSelect: () => searchInDirectory(parentDir) } : null,
+    { label: t('inspector.revealInTree'), icon: 'tree', onSelect: () => void openInTree(filePath) },
+    parentDir ? { label: t('inspector.searchInDir'), icon: 'search', onSelect: () => searchInDirectory(parentDir) } : null,
     null,
-    { label: t('inspector.copyName', null, 'Copiar nombre'), icon: 'copy', onSelect: () => void copyEditorPath(filePath.split('/').pop() || filePath) },
-    { label: t('inspector.copyPath', null, 'Copiar ruta'), icon: 'copy', onSelect: () => void copyEditorPath(editorAbsolutePath(filePath)) },
-    { label: t('inspector.copyRelPath', null, 'Copiar ruta relativa'), icon: 'copy', onSelect: () => void copyEditorPath(filePath) },
+    { label: t('inspector.copyName'), icon: 'copy', onSelect: () => void copyEditorPath(filePath.split('/').pop() || filePath) },
+    { label: t('inspector.copyPath'), icon: 'copy', onSelect: () => void copyEditorPath(editorAbsolutePath(filePath)) },
+    { label: t('inspector.copyRelPath'), icon: 'copy', onSelect: () => void copyEditorPath(filePath) },
   ]);
 }
 
@@ -100,17 +100,17 @@ function renderGitFiles(status, animateAll = false) {
   S.gitListAnimator?.begin(animateAll);
   root.replaceChildren();
   if (!status || !status.isRepo) {
-    root.append(element('p', 'git-empty', t('git.notRepo', null, 'Este proyecto no es un repositorio Git.')));
+    root.append(element('p', 'git-empty', t('git.notRepo')));
     S.gitListAnimator?.end();
     return;
   }
   const groups = gitGroups(status);
-  if (groups.conflicted.length) root.append(gitGroup(t('git.groupConflicted', null, 'Conflictos'), groups.conflicted, 'unstaged'));
-  if (groups.staged.length) root.append(gitGroup(t('git.groupStaged', null, 'Preparado'), groups.staged, 'staged'));
-  if (groups.unstaged.length) root.append(gitGroup(t('git.groupChanges', null, 'Cambios'), groups.unstaged, 'unstaged'));
-  if (groups.untracked.length) root.append(gitGroup(t('git.groupUntracked', null, 'Sin seguimiento'), groups.untracked, 'untracked'));
+  if (groups.conflicted.length) root.append(gitGroup(t('git.groupConflicted'), groups.conflicted, 'unstaged'));
+  if (groups.staged.length) root.append(gitGroup(t('git.groupStaged'), groups.staged, 'staged'));
+  if (groups.unstaged.length) root.append(gitGroup(t('git.groupChanges'), groups.unstaged, 'unstaged'));
+  if (groups.untracked.length) root.append(gitGroup(t('git.groupUntracked'), groups.untracked, 'untracked'));
   if (!status.files.length) {
-    root.append(element('p', 'git-empty', t('git.clean', null, 'Sin cambios en el área de trabajo.')));
+    root.append(element('p', 'git-empty', t('git.clean')));
   }
   S.gitListAnimator?.end();
 }
@@ -132,7 +132,7 @@ export async function renderGitPanel(animate = false) {
     S.gitTreeFetchedAt = Date.now();
     if (!status.isRepo) {
       bar.className = 'git-branch-bar plain';
-      bar.replaceChildren(element('span', 'git-empty', t('git.notRepo', null, 'Este proyecto no es un repositorio Git.')));
+      bar.replaceChildren(element('span', 'git-empty', t('git.notRepo')));
       renderGitFiles(status, animate);
       $('#git-graph-panel')?.classList.add('hidden');
       return;
@@ -147,7 +147,7 @@ export async function renderGitPanel(animate = false) {
     if (status.behind) frag.append(element('span', 'git-badge behind', `↓${status.behind}`));
     const localCount = branches?.local?.length || 0;
     if (localCount > 1) {
-      const bBadge = element('span', 'git-badge', `${localCount} ${t('git.branches', null, 'ramas')}`);
+      const bBadge = element('span', 'git-badge', `${localCount} ${t('git.branches')}`);
       bBadge.title = (branches.local || []).join(', ');
       frag.append(bBadge);
     }

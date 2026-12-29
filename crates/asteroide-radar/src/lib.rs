@@ -2,9 +2,11 @@
 //! Observes local non-credential agent traces across Claude Code, Codex, Antigravity/Gemini,
 //! GitHub Copilot CLI, Cursor, OpenCode, and AsteroIDE Orchestrator without starting any pipeline.
 
+pub mod agent_plan;
 pub mod causal_graph;
 pub mod feed;
 pub mod graph;
+pub mod limits;
 pub mod parsers;
 pub mod processes;
 pub mod project_dir;

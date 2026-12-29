@@ -13,11 +13,77 @@ import {
 import { getRadarViewMode, setRadarViewMode } from './radar/radar-view.js';
 import { focusSearchInput, renderSearchResults, runSearch, syncSearchInputs, updateSearchControls } from './search-view.js';
 import { showTerminals } from './terminals-view.js';
-import { loadGitTreeStatus, refreshTreeNow, updateTreeRootCollapseUI } from './tree-view.js';
-import { $, icon } from './dom.js';
+import { loadGitTreeStatus, refreshTreeNow, renderSidebarTree, sidebarTreeKey, updateTreeRootCollapseUI } from './tree-view.js';
+import { $, icon, safeStorage } from './dom.js';
 import { t } from './i18n.js';
 
+const DRAWER_WIDTH_KEY = 'asteroide.rightDrawerWidth';
+let drawerResizeBound = false;
+
+function clampDrawerWidth(w) {
+  const maxAllowed = Math.max(360, Math.min(780, Math.floor((window.innerWidth || 1280) * 0.62)));
+  return Math.max(360, Math.min(maxAllowed, Math.round(w || 460)));
+}
+
+function emitDrawerInset() {
+  const drawer = $('#drawer');
+  const open = Boolean(drawer && !drawer.classList.contains('hidden'));
+  const narrow = (window.innerWidth || 1280) <= 900;
+  const width = open && !narrow ? (drawer.offsetWidth || clampDrawerWidth(Number(safeStorage('get', DRAWER_WIDTH_KEY)))) + 18 : 0;
+  window.dispatchEvent(new CustomEvent('asteroide:drawer-inset', { detail: { open, width } }));
+}
+
+function bindDrawerResize() {
+  if (drawerResizeBound) return;
+  const drawer = $('#drawer');
+  const handle = $('#drawer-resize-handle');
+  if (!drawer || !handle) return;
+  drawerResizeBound = true;
+  let curW = clampDrawerWidth(Number(safeStorage('get', DRAWER_WIDTH_KEY)) || 460);
+  drawer.style.setProperty('--rrd-width', `${curW}px`);
+
+  let dragging = false;
+  let startX = 0;
+  let startW = curW;
+  handle.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    startX = e.clientX;
+    startW = curW;
+    handle.classList.add('is-dragging');
+    handle.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  handle.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    curW = clampDrawerWidth(startW + (startX - e.clientX));
+    drawer.style.setProperty('--rrd-width', `${curW}px`);
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    handle.classList.remove('is-dragging');
+    safeStorage('set', DRAWER_WIDTH_KEY, String(curW));
+    emitDrawerInset();
+  };
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+  handle.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    curW = clampDrawerWidth(curW + (e.key === 'ArrowLeft' ? 28 : -28));
+    drawer.style.setProperty('--rrd-width', `${curW}px`);
+    safeStorage('set', DRAWER_WIDTH_KEY, String(curW));
+    emitDrawerInset();
+  });
+  window.addEventListener('resize', () => {
+    curW = clampDrawerWidth(curW);
+    drawer.style.setProperty('--rrd-width', `${curW}px`);
+    emitDrawerInset();
+  });
+}
+
 export function initDrawer(open = false) {
+  bindDrawerResize();
   setDrawer(Boolean(open));
 }
 
@@ -27,7 +93,10 @@ export function updateActiveContextTitle() {
 
 export function setCenterView(view) {
   const mapped = view === 'chat' ? 'feed' : view === 'code' ? 'code' : 'graph';
-  if (getRadarViewMode() !== mapped) setRadarViewMode(mapped);
+  if (getRadarViewMode() !== mapped) {
+    setRadarViewMode(mapped);
+    return;
+  }
   if (mapped === 'code') {
     applySidebarView();
     renderEditor();
@@ -59,7 +128,10 @@ export function setSidebarView(view, ensureCodeTab = false) {
   }
   applySidebarView();
   persistSession();
-  if (S.sidebarView === 'tree') void refreshTreeNow();
+  if (S.sidebarView === 'tree') {
+    if (S.treeDirCache.has('') && S.treeCacheKey === sidebarTreeKey()) void renderSidebarTree(false);
+    else void refreshTreeNow();
+  }
   if (S.sidebarView === 'git') {
     S.gitState = null;
     S.gitTreeStatus = null;
@@ -77,7 +149,7 @@ export function setSidebarView(view, ensureCodeTab = false) {
 }
 
 export function setTab(tab) {
-  const valid = ['metrics', 'agents', 'activity', 'logs', 'changes', 'terminals', 'observability'];
+  const valid = ['inspector', 'metrics', 'agents', 'activity', 'logs', 'changes', 'terminals', 'observability'];
   const next = valid.includes(tab) ? tab : 'metrics';
   S.activeTab = next;
   persistSession();
@@ -111,7 +183,13 @@ export function setDrawer(open) {
     toggle.classList.toggle('active', next);
     toggle.setAttribute('aria-expanded', String(next));
   }
-  if (next) setTab(S.activeTab);
+  if (next) {
+    setTab(S.activeTab);
+    if (S.activeTab !== 'observability') {
+      void Promise.all([showChanges(), showTerminals()]).then(() => renderCombinedObservability());
+    }
+  }
+  requestAnimationFrame(() => emitDrawerInset());
 }
 
 export function renderThemeToggle() {

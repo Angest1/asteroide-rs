@@ -69,7 +69,8 @@ export async function initRuntime() {
       apiBaseUrl: '',
       sessionToken: browserToken(),
       readOnly: true,
-      locale: 'auto',
+      // A page has no native preference: the language saved in the browser stays.
+      locale: '',
       appVersion: '0.1.0',
     };
     window.addEventListener('hashchange', () => {
@@ -123,6 +124,11 @@ export function openLocalesFolder() {
 
 export function nativeFullscreen(value) {
   return tauriInvoke('window_fullscreen', { value: value ?? null });
+}
+
+/** `state`, `minimize`, `toggle_maximize` or `close`. Resolves to whether the window is maximized. */
+export function windowControl(action) {
+  return tauriInvoke('window_control', { action });
 }
 
 export async function listenTauriEvent(eventName, handler) {

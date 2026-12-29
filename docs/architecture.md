@@ -14,7 +14,7 @@ AsteroIDE is a **100% local, strictly read-only** desktop **Local Agent Radar & 
   - `asteroide-server`: Loopback-only (`127.0.0.1`) Axum HTTP + SSE server (ephemeral API + Telemetry Hub on `127.0.0.1:4318`) with strict security headers and embedded static assets (`rust-embed`). Zero remote/PWA/WebSocket/QR/Tailscale surfaces.
   - `asteroide-mcp`: Strict stdio JSON-RPC 2.0 read-only MCP server exposing 3 Radar tools (`radar_live`, `radar_session`, `radar_usage`).
   - `asteroide-cli`: Console executable (`asteroide-cli.exe`) exposing `radar`, `hook-bridge`, `radar-snapshot`, `status`/`detect`, and `mcp`.
-  - `asteroide-desktop`: Tauri v2 GUI executable (`asteroide.exe`) embedding the unified 3-panel Radar Inspector frontend, local desktop PiP window (`pip.html`), loopback servers, and 15 narrow read-only/desktop IPC commands (`DSK-01.4`).
+  - `asteroide-desktop`: Tauri v2 GUI executable (`asteroide.exe`) embedding the unified 3-panel Radar Inspector frontend, local desktop PiP window (`pip.html`), loopback servers, and 16 narrow read-only/desktop IPC commands (`DSK-01.4`).
 
 ## Structural Invariants
 
@@ -34,3 +34,4 @@ AsteroIDE is a **100% local, strictly read-only** desktop **Local Agent Radar & 
 - [ADR-0007](decisions/ADR-0007-native-pip-mini-hud.md): Native Desktop PiP Mini-HUD
 - [ADR-0009](decisions/ADR-0009-telemetry-hub-and-i18n.md): Local Telemetry Hub (OTLP/Hooks) & Bilingual i18n
 - [ADR-0010](decisions/ADR-0010-readonly-local-radar-inspector.md): Strictly Read-Only 100% Local Agent Radar & Inspector
+- [ADR-0011](decisions/ADR-0011-usage-limits-and-status-panel.md): Usage Limits & Status Panel

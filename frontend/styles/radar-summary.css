@@ -1,149 +1,297 @@
-/* Floating translucent KPI HUD over the live canvas (`D-039`, `D-040`, `D-041`):
-   top-left compact pills (all metrics, zero scroll) + top-right un-squished Tokens/day heatmap & sparkline. */
-.radar-kpi-strip {
-  position: absolute;
-  top: var(--space-2);
-  /* Holds its place while the left panel fades in `auto`. */
-  left: calc(var(--radar-kpi-inset, 0px) + var(--space-3));
-  right: var(--space-3);
-  z-index: 12;
+/* The two bars over the view (`D-061`, `D-062`): the title bar of the window, then filters and figures.
+   Nothing floats over the graph. `data-fit` is written by `radar-header.js`, which measures what fits. */
+.radar-topbar,
+.radar-filter-bar {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
-  pointer-events: none;
-  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), visibility 200ms;
-}
-
-.radar-kpi-strip.is-kpi-hidden,
-.radar-workspace:is([data-view="feed"], [data-view="code"]) .radar-kpi-strip {
-  opacity: 0;
-  transform: translateY(-6px);
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.radar-workspace[data-view="code"] .radar-filter-bar {
-  display: none;
-}
-
-.radar-workspace[data-view="code"] .radar-main-col {
-  grid-template-rows: minmax(0, 1fr);
-}
-
-.radar-kpi-pills {
-  display: flex;
-  /* Always one row: cards narrow (labels shorten) instead of wrapping. */
-  flex: 0 1 auto;
-  flex-wrap: nowrap;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-2);
   min-width: 0;
-  overflow: hidden;
-  pointer-events: none;
+  min-height: 40px;
+  border-bottom: 1px solid var(--border);
 }
-.radar-kpi-pills .radar-kpi-card { flex: 0 1 auto; min-width: 0; padding-inline: 7px; }
-.radar-kpi-pills .radar-kpi-label { display: block; max-width: 100%; text-overflow: ellipsis; }
-
-.radar-kpi-charts {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  flex-shrink: 0;
-  pointer-events: none;
+.radar-topbar {
+  position: relative;
+  z-index: 65;
+  padding-left: var(--space-3);
+  background: var(--sidebar);
+  user-select: none;
 }
+.radar-filter-bar {
+  position: relative;
+  z-index: 30;
+  padding-inline: var(--space-3);
+  background: var(--bg);
+}
+/* Each block keeps its size; only the empty space grows and shrinks. */
+.radar-topbar > *,
+.radar-filter-bar > * { flex: 0 0 auto; }
 
-.radar-kpi-card {
+/* ---------- Row 1: brand, views, actions, window ---------- */
+.radar-brand-group { display: flex; align-items: center; gap: var(--space-2); }
+.radar-title-block { position: relative; display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.radar-title-block::after { content: ''; position: absolute; inset: -7px 0; }
+.radar-title-block img { display: block; width: 22px; height: 22px; }
+.radar-title-block strong { font-size: 13.5px; letter-spacing: -0.01em; white-space: nowrap; }
+
+.radar-live-badge {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 30px;
-  padding: 4px 10px;
+  gap: 6px;
+  color: var(--diff-add);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.radar-live-badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentcolor; }
+/* Connected is only the dot. When it is lost, the words come back and the dot becomes a ring. */
+.radar-live-badge:not(.disconnected) .radar-live-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.radar-live-badge.disconnected { color: var(--warning); }
+.radar-live-badge.disconnected::before { border: 2px solid currentcolor; background: transparent; }
+
+.radar-view-switcher { display: flex; align-items: center; gap: 2px; }
+.radar-view-tabs { display: flex; align-items: center; gap: 2px; }
+.radar-topbar .radar-view-btn { min-height: 28px; padding: 0 9px; font-size: 12.5px; }
+.radar-topbar .radar-view-btn .radar-icon { width: 14px; height: 14px; }
+
+.radar-topbar > .radar-drag-space { flex: 1 1 0; align-self: stretch; min-width: 24px; }
+
+.radar-topbar .global-action-bar { gap: 2px; }
+.radar-topbar .toolbar-button {
+  position: relative;
+  width: 32px;
+  height: 30px;
+  flex: 0 0 auto;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.radar-topbar .toolbar-button.hidden { display: none; }
+.radar-topbar .toolbar-button::after { content: ''; position: absolute; inset: -5px 0; }
+.radar-topbar .toolbar-button:hover { border-color: var(--border); background: var(--surface); transform: none; }
+.radar-topbar .toolbar-button:is(.active, [aria-pressed="true"], [aria-expanded="true"]) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.window-controls { display: flex; align-self: stretch; }
+.window-controls.hidden { display: none; }
+.radar-topbar:has(.window-controls.hidden) { padding-right: var(--space-3); }
+.window-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-soft);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.window-btn svg { display: block; fill: none; stroke: currentcolor; stroke-width: 1; pointer-events: none; }
+.window-btn:hover { background: var(--surface-hover); color: var(--text); }
+.window-btn-close:hover { background: var(--danger); color: var(--bg-deep); }
+.window-btn-max:not(.is-maximized) .win-restore,
+.window-btn-max.is-maximized .win-max { display: none; }
+
+/* Narrower: first the icons of the tabs go, then the name of the app, then the air around. */
+.radar-topbar:not([data-fit="0"]) .radar-view-tabs .radar-icon { display: none; }
+.radar-topbar:is([data-fit="2"], [data-fit="3"]) .radar-title-block strong { display: none; }
+.radar-topbar[data-fit="3"] { gap: 6px; }
+.radar-topbar[data-fit="3"] .radar-view-btn { padding-inline: 6px; font-size: 12px; }
+.radar-topbar[data-fit="3"] .toolbar-button { width: 29px; }
+.radar-topbar[data-fit="3"] .window-btn { width: 40px; }
+.radar-topbar[data-fit="3"] #radar-more-label { max-width: 66px; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Row 2, left: filters ---------- */
+.radar-filters { position: relative; display: flex; align-items: center; }
+.radar-filters-panel,
+.radar-provider-chips,
+.radar-filter-inputs { display: flex; align-items: center; gap: 4px; }
+.radar-filters-panel { gap: var(--space-2); }
+.radar-filter-bar .radar-chip { min-height: 28px; padding: 0 9px; font-size: 12.5px; }
+.radar-filter-bar .radar-chip::after { inset: -6px 0; }
+.radar-window-group {
+  display: inline-flex;
+  overflow: hidden;
   border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.radar-filter-bar .radar-window-btn { min-width: 30px; min-height: 26px; padding: 0 7px; font-size: 12px; }
+
+.radar-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: text;
+}
+.radar-search-box::after { content: ''; position: absolute; inset: -6px 0; }
+.radar-search-box .ui-icon { position: absolute; left: 7px; pointer-events: none; }
+.radar-search-box:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
+.radar-search-box .radar-search-input {
+  position: relative;
+  z-index: 1;
+  width: 150px;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 6px 0 28px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 12.5px;
+}
+
+.radar-filters-btn { display: none; }
+
+/* A provider without agents is only its logo; its name is in the hint. */
+.radar-provider-chips .radar-chip.is-idle:not(.selected) { justify-content: center; min-width: 30px; padding-inline: 0; opacity: 0.7; }
+.radar-provider-chips .radar-chip.is-idle:not(.selected):is(:hover, :focus-visible) { opacity: 1; }
+.radar-provider-chips .radar-chip.is-idle:not(.selected) > span:not(.brand-logo) { display: none; }
+
+/* First step: logos without names, and a search that opens when it is used. */
+.radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .radar-chip:has(.brand-logo) > span:not(.brand-logo, .radar-chip-count) { display: none; }
+/* It takes its room at once and what follows it slides aside, uncovering it. `radar-header.js` keeps
+   room for it (SEARCH_OPEN) before choosing a step, so it never reaches the figures either. */
+.radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) :is(.radar-filters, .radar-filters-panel, .radar-filter-inputs) { flex-shrink: 1; min-width: 0; }
+.radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .radar-provider-chips { flex-shrink: 0; }
+.radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .radar-window-group { position: relative; z-index: 1; flex-shrink: 0; }
+.radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .radar-search-box {
+  flex-shrink: 1;
+  width: 30px;
+  min-width: 30px;
+  overflow: hidden;
+}
+.radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .radar-search-box .radar-search-input { flex: 1; width: 0; cursor: pointer; }
+.radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .radar-search-input::placeholder { opacity: 0; transition: opacity 120ms var(--ease-out); }
+.radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .radar-search-box:is(:focus-within, :has(input:not(:placeholder-shown))) { width: 152px; }
+.radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .radar-search-box .radar-search-input:is(:focus, :not(:placeholder-shown)) { cursor: text; }
+.radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .radar-search-input:focus::placeholder { opacity: 1; transition: opacity 180ms var(--ease-out) 70ms; }
+
+/* Last step: the filters are one button that says what is filtered. */
+.radar-filter-bar[data-fit="4"] .radar-filters-btn { display: inline-flex; border-radius: var(--radius-sm); }
+#radar-filters-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.radar-filter-bar[data-fit="4"] .radar-filters-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 1;
+  display: none;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 24px));
+  padding: var(--space-3);
+  border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface) 84%, transparent);
-  backdrop-filter: blur(10px);
-  box-shadow: var(--shadow-1);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+}
+.radar-filter-bar[data-fit="4"] .radar-filters-btn[aria-expanded="true"] + .radar-filters-panel { display: flex; }
+.radar-filter-bar[data-fit="4"] .radar-provider-chips { flex-wrap: wrap; row-gap: 8px; }
+/* The code view has its own project list. The room of the filters is kept, here and in the chat: without
+   it the measure would change and the names of the figures would come and go with each view. */
+.radar-workspace[data-view="code"] .radar-filters { visibility: hidden; }
+
+/* ---------- Row 2, right: the 12 figures ---------- */
+.radar-kpi-strip { display: flex; align-items: center; margin-left: auto; }
+.radar-kpi-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
   cursor: default;
-  pointer-events: auto;
-  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease-out);
 }
-.radar-kpi-card:hover {
-  background: color-mix(in srgb, var(--surface-hover) 94%, transparent);
-  border-color: var(--border-light);
-}
+.radar-kpi-card::after { content: ''; position: absolute; inset: -5px 0; }
+.radar-kpi-card.hidden { display: none; }
+.radar-kpi-card + .radar-kpi-card::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 1px; background: var(--border); }
+.radar-kpi-card:is(:hover, [aria-describedby]) { background: var(--surface-hover); }
 .radar-kpi-label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  line-height: 14px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.radar-kpi-label .radar-icon { width: 12px; height: 12px; flex-shrink: 0; }
-.radar-kpi-value {
-  font-size: 13.5px;
-  font-weight: 700;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.radar-kpi-strip .radar-kpi-card small { display: none; }
-.radar-kpi-strip .radar-kpi-card > .radar-kpi-extra { display: none; }
-.radar-kpi-card > :not(.heatmap) { pointer-events: none; }
-
-/* Top-right floating card: un-squished square-cell Tokens/day heatmap (`D-041`). */
-.radar-kpi-grid-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
-  padding: 8px 10px;
-  min-width: 196px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
-.radar-kpi-grid-card .heatmap.radar-token-grid {
-  display: grid;
-  grid-template-rows: repeat(7, 7px);
-  grid-auto-columns: 7px;
-  gap: 2px;
-  margin: 0;
-  pointer-events: auto;
-}
-.radar-kpi-grid-card small {
-  display: block;
-  font-size: 10.5px;
-  line-height: 13px;
-}
-
-/* Events/min compact floating sparkline card beneath Tokens/day. */
-.radar-kpi-spark {
-  display: grid;
-  grid-template-columns: auto minmax(64px, 92px);
-  grid-template-rows: auto auto;
-  align-items: center;
-  gap: 1px 10px;
-  padding: 6px 10px;
-  min-width: 196px;
-}
-.radar-kpi-spark .radar-kpi-label { grid-column: 1; grid-row: 1; }
-.radar-kpi-spark-head { grid-column: 1; grid-row: 2; display: flex; align-items: baseline; gap: 5px; }
-.radar-sparkline { grid-column: 2; grid-row: 1 / 3; width: 100%; height: 26px; margin: 0; }
-
-.radar-kpi-toggle-btn[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+.radar-kpi-label .radar-icon { display: block; width: 13px; height: 13px; color: var(--accent); }
+.radar-kpi-value {
   color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.radar-kpi-card > * { pointer-events: none; }
+.radar-kpi-card :is(small, .radar-kpi-extra, .radar-kpi-detail) { display: none; }
+/* A figure keeps its name longer than its icon: the name is what explains it. */
+.radar-filter-bar[data-fit="1"] .radar-kpi-card { gap: 5px; padding-inline: 7px; }
+.radar-filter-bar[data-fit="2"] .radar-kpi-label .radar-icon { display: none; }
+.radar-filter-bar:is([data-fit="3"], [data-fit="4"]) .radar-kpi-label-text { display: none; }
+.radar-filter-bar:is([data-fit="3"], [data-fit="4"]) .radar-kpi-card { padding-inline: 7px; }
+
+/* The last 14 days, two weeks one over the other. */
+.radar-kpi-days { display: grid; grid-template: repeat(2, 7px) / repeat(7, 7px); gap: 2px; }
+
+/* What does not fit in the bar, for the figure under the pointer or the focus. */
+.radar-kpi-pop {
+  position: fixed;
+  /* Over the control panel (75), under the hints (90). */
+  z-index: 80;
+  display: grid;
+  gap: 4px;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.4;
+  animation: radar-panel-fade var(--dur-2) var(--ease-out);
+}
+.radar-kpi-pop.hidden { display: none; }
+.radar-kpi-pop strong { color: var(--text); font-weight: 600; }
+.radar-kpi-pop > :not(.heatmap) { pointer-events: none; }
+.radar-kpi-pop small { font-size: 12.5px; }
+.radar-kpi-pop .radar-kpi-extra { overflow-wrap: anywhere; }
+.radar-kpi-pop .radar-sparkline { display: block; width: 260px; height: 46px; margin-top: 4px; }
+.radar-kpi-pop .heatmap.radar-token-grid {
+  grid-template-rows: repeat(7, 11px);
+  grid-auto-columns: 11px;
+  gap: 3px;
+  width: max-content;
+  margin-top: 4px;
 }
 
-/* Nothing hides behind what floats: the left panel starts under the filter bar, list views start under
-   the KPI band and end above the canvas buttons, and the legend
-   leaves the bottom left to those buttons. */
+/* ---------- The view under the bars ---------- */
+/* Lists end above the canvas buttons, and the legend leaves the bottom left to those buttons. */
 @media (min-width: 721px) {
-  .radar-inspector:not(.is-narrow) { top: calc(46px + var(--space-2)); }
-  .radar-body:has(.radar-collision-banner:not(.hidden)) .radar-inspector:not(.is-narrow) { top: 122px; }
   .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"]):not([data-view="code"])
-    .radar-view-panel { bottom: 68px; height: auto; padding-bottom: var(--space-2); }
+    .radar-view-panel { bottom: 68px; height: auto; padding-block: var(--space-2); }
+  .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"]):not([data-view="code"])
+    .radar-collision-banner:not(.hidden) ~ .radar-view-panel { padding-top: 76px; }
   .radar-legend {
     max-width: calc(100% - var(--radar-panel-inset, 0px) - 320px);
     flex-wrap: wrap;
@@ -153,74 +301,20 @@
 
 .radar-workspace[data-view="code"] .radar-hud-dock { display: none; }
 
-/* What does not fit in the bar, for the figure under the pointer or the focus. */
-.radar-kpi-pop {
-  position: fixed;
-  z-index: 70;
-  display: grid;
-  gap: 4px;
-  max-width: min(340px, calc(100vw - 16px));
-  padding: 10px 12px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-1);
-  color: var(--text-soft);
-  font-size: 12.5px;
-  line-height: 1.4;
-  pointer-events: none;
-  animation: radar-panel-fade var(--dur-2) var(--ease-out);
-}
-.radar-kpi-pop.hidden { display: none; }
-.radar-kpi-pop strong { color: var(--text); font-weight: 600; }
-.radar-kpi-pop .radar-kpi-extra { min-height: 0; margin: 0; font-size: 12.5px; white-space: normal; overflow-wrap: anywhere; }
-
-@media (min-width: 721px) {
-  .radar-filter-bar { flex-wrap: nowrap; gap: var(--space-2); min-height: 46px; padding-block: 5px; }
-  .radar-provider-chips { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; gap: 5px; overflow: auto hidden; scrollbar-width: none; }
-  .radar-provider-chips .radar-chip { flex-shrink: 0; min-height: 34px; padding-inline: 10px; }
-  /* A provider without agents is only its logo; its name is in the hint. */
-  .radar-provider-chips .radar-chip.is-idle:not(.selected) { justify-content: center; min-width: 34px; padding-inline: 0; opacity: 0.7; }
-  .radar-provider-chips .radar-chip.is-idle:not(.selected):is(:hover, :focus-visible) { opacity: 1; }
-  .radar-provider-chips .radar-chip.is-idle:not(.selected) > span:not(.brand-logo) { display: none; }
-  .radar-filter-inputs { flex: 0 0 auto; flex-wrap: nowrap; }
-  .radar-search-input { width: clamp(116px, 9vw, 230px); min-width: 0; min-height: 34px; }
-  .radar-window-btn { min-width: 40px; min-height: 34px; padding-inline: 9px; }
-}
-
-/* On narrow viewports, stack the floating HUD cleanly at the top of the stage. */
+/* Only in a browser: the window of the app is never this narrow. Everything wraps, nothing is hidden. */
 @media (max-width: 720px) {
-  .radar-kpi-strip { left: var(--space-2); right: var(--space-2); flex-direction: column; }
-  .radar-kpi-pills { max-width: 100%; }
-  .radar-kpi-charts { align-items: flex-start; }
-}
-
-/* Two rows as tall as the Tokens/day card: the figures on top, at full size, and Events/min under them. */
-@media (min-width: 721px) {
-  .radar-kpi-strip {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: 47px 47px;
-    gap: 4px var(--space-2);
-  }
-  .radar-kpi-charts { display: contents; }
-  .radar-kpi-pills { grid-area: 1 / 1; align-items: stretch; }
-  .radar-kpi-pills .radar-kpi-card { flex-grow: 1; }
-  .radar-kpi-spark { grid-area: 2 / 1; grid-template-columns: auto minmax(0, 1fr); }
-  .radar-kpi-spark .radar-sparkline { height: 34px; }
-  .radar-kpi-grid-card { grid-area: 1 / 2 / 3 / 3; width: 196px; }
-  .radar-workspace:not([data-view="graph"]):not([data-view="mindmap"]):not([data-view="cortex3d"]):not([data-view="feed"]):not([data-view="code"])
-    .radar-kpi-strip:not(.is-kpi-hidden) ~ .radar-view-panel { padding-top: calc(var(--space-2) * 2 + 98px); }
-}
-
-/* Smaller text before any label has to shorten. */
-@media (min-width: 721px) and (max-width: 1180px) {
-  .radar-kpi-pills .radar-kpi-card { padding-inline: 4px; min-width: 40px; }
-  .radar-kpi-pills .radar-kpi-label { font-size: 10px; }
+  .radar-topbar,
+  .radar-filter-bar { flex-wrap: wrap; padding: var(--space-2) var(--space-3); }
+  .radar-view-switcher { order: 3; width: 100%; min-width: 0; }
+  .radar-view-tabs { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .radar-kpi-strip { flex-wrap: wrap; margin-left: 0; max-width: 100%; }
+  .radar-filter-bar .radar-chip,
+  .radar-filter-bar .radar-window-btn { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .radar-kpi-strip,
+  .radar-filter-bar:is([data-fit="1"], [data-fit="2"], [data-fit="3"]) .radar-search-input::placeholder { transition: none; }
+  .window-btn,
   .radar-kpi-card,
   .radar-kpi-pop { animation: none; transition: none; }
 }

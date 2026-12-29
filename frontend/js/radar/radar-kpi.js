@@ -1,5 +1,5 @@
 /**
- * Radar KPI floating HUD, sparkline, provider filter chips, banners, empty state, and footer.
+ * Radar figures of the header, sparkline, provider filter chips, banners and empty state.
  * Extracted from radar-view.js to keep every frontend module concise (<400 lines).
  */
 import { api } from '../api.js';
@@ -8,7 +8,7 @@ import { fmtCostCompact, fmtDurationCompact, fmtPercent, fmtTokens } from '../fo
 import { t } from '../i18n.js';
 import { providerLogo } from '../brand-logos.js';
 import { animateNumber } from '../metrics-view.js';
-import { paintTokenGrid, dayKey } from '../token-grid.js';
+import { paintRecentDays, paintTokenGrid, dayKey } from '../token-grid.js';
 import { createLoop, FPS, readRadarPalette, Tween } from './radar-anim.js';
 import { providerMeta } from './radar-graph.js';
 import { actionIcon, nodeOps } from './radar-icons.js';
@@ -35,21 +35,17 @@ function setKpi(selector, value, formatter = String) {
 
 const spark = { buckets: [], tween: new Tween(7) };
 let sparkline = null;
-let isGraphActive = () => true;
-
-export function setSparklineActiveCheck(fn) {
-  isGraphActive = fn;
-}
+/** Only drawn while the detail of its figure is open. */
+const sparklineShown = () => Boolean($('#radar-sparkline')?.clientWidth);
 
 export function startSparkline() { sparkline?.start(); }
-export function stopSparkline() { sparkline?.stop(); }
 
 function drawSparkline(buckets) {
   spark.buckets = buckets;
   const canvas = $('#radar-sparkline');
   if (!canvas) return;
-  sparkline ??= createLoop((now, dt) => paintSparkline(canvas, dt), () => isGraphActive());
-  if (isGraphActive()) sparkline.start();
+  sparkline ??= createLoop((now, dt) => paintSparkline(canvas, dt), sparklineShown);
+  sparkline.start();
 }
 
 function paintSparkline(canvas, dt) {
@@ -102,8 +98,10 @@ export async function refreshRadarTokens(R) {
     const complete = Boolean(usage.progress?.complete);
     R.tokensComplete = complete;
     setText('#kpi-tokens-total', complete
-      ? `${fmtTokens(usage.total.totalTokens)} total`
+      ? t('kpi.total', { n: fmtTokens(usage.total.totalTokens) })
       : `${usage.progress?.sourcesDone || 0}/${usage.progress?.sourcesTotal || '…'}`);
+    const recent = $('#kpi-token-days');
+    if (recent) paintRecentDays(recent, byDay);
     const grid = $('#kpi-token-grid');
     if (grid) {
       const range = paintTokenGrid(grid, byDay, TOKEN_WEEKS);
@@ -268,14 +266,4 @@ export function renderEmptyState(snap, R) {
   if (title) title.textContent = t('graph.emptyTitle');
   if (desc) desc.textContent = t('graph.emptyDesc');
   $('#radar-empty-show-history')?.classList.toggle('hidden', !R.liveOnly);
-}
-
-export function renderFooterStats(snap) {
-  const stats = $('#radar-footer-stats');
-  if (!stats) return;
-  const active = snap.stats?.activeSessions ?? (snap.sessions || []).filter((s) => s.active).length;
-  const files = (snap.nodes || []).filter((n) => n.kind === 'file').length;
-  const cmds = (snap.nodes || []).filter((n) => n.kind === 'command').length;
-  const text = `${(snap.sessions || []).length} ${t('kpi.agents').toLowerCase()} · ${active} live · ${files} files · ${cmds} cmds`;
-  if (stats.textContent !== text) stats.textContent = text;
 }

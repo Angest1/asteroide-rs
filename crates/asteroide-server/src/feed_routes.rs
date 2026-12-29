@@ -78,9 +78,6 @@ pub struct EventParams {
 pub async fn full_event(State(state): State<AppState>, Query(q): Query<EventParams>) -> Response {
     match state.feed.full_text(&q.id) {
         Some(content) => (NO_STORE, Json(json!({ "content": content }))).into_response(),
-        None => err_resp(
-            StatusCode::NOT_FOUND,
-            "El texto completo ya no está en memoria.",
-        ),
+        None => err_resp(StatusCode::NOT_FOUND, "full_text_gone"),
     }
 }

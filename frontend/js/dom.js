@@ -34,6 +34,7 @@ export const SVG_ICONS = {
   tag: '<path d="M20.59 13.41 13.4 20.6a2 2 0 0 1-2.82 0L3.4 13.4a2 2 0 0 1 0-2.82V4h6.58a2 2 0 0 1 1.42.59l7.19 7.19a2 2 0 0 1 0 2.83z"></path><circle cx="7.5" cy="7.5" r="1.2"></circle>',
   search: '<circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>',
   replace: '<path d="M4 7h11a4 4 0 0 1 0 8H8"></path><polyline points="11 12 8 15 11 18"></polyline><line x1="4" y1="5" x2="4" y2="9"></line>',
+  'chevron-left': '<polyline points="15 18 9 12 15 6"></polyline>',
   'chevron-right': '<polyline points="9 18 15 12 9 6"></polyline>',
   diff: '<path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4"></path><line x1="12" y1="1" x2="12" y2="13"></line><polyline points="9 10 12 13 15 10"></polyline>',
   minus: '<line x1="5" y1="12" x2="19" y2="12"></line>',

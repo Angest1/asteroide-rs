@@ -65,7 +65,7 @@ function showGitCommitDialog(commit, diff) {
   close.setAttribute('aria-label', t('common.close'));
   close.addEventListener('click', () => dialog.close());
   heading.append(close);
-  dialog.append(heading, element('pre', 'git-history-diff', diff || t('git.noVisibleChanges', null, 'Este commit no tiene cambios visibles.')));
+  dialog.append(heading, element('pre', 'git-history-diff', diff || t('git.noVisibleChanges')));
   document.body.append(dialog);
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
@@ -91,7 +91,7 @@ async function loadGitCommitFiles(commit, filesEl) {
       if (!S.gitGraphExpanded.has(commit.hash)) return;
       filesEl.replaceChildren();
       if (!entries.length) {
-        filesEl.append(element('span', 'git-graph-empty', t('git.noVisibleFiles', null, 'Este commit no tiene archivos visibles.')));
+        filesEl.append(element('span', 'git-graph-empty', t('git.noVisibleFiles')));
       }
       for (const file of entries) {
         const fileRow = element('div', 'git-graph-file');
@@ -103,13 +103,13 @@ async function loadGitCommitFiles(commit, filesEl) {
           event.preventDefault();
           event.stopPropagation();
           showContextMenu(event.clientX, event.clientY, [
-            file.status === 'D' ? null : { label: t('inspector.openFile', null, 'Abrir archivo'), icon: 'file', onSelect: () => void openFileEditor(file.path) },
-            file.status === 'D' ? null : { label: t('inspector.revealInTree', null, 'Revelar en Explorador'), icon: 'tree', onSelect: () => void openInTree(file.path) },
+            file.status === 'D' ? null : { label: t('inspector.openFile'), icon: 'file', onSelect: () => void openFileEditor(file.path) },
+            file.status === 'D' ? null : { label: t('inspector.revealInTree'), icon: 'tree', onSelect: () => void openInTree(file.path) },
             null,
-            { label: t('inspector.copyPath', null, 'Copiar ruta'), icon: 'copy', onSelect: () => void copyEditorPath(editorAbsolutePath(file.path)) },
-            { label: t('inspector.copyRelPath', null, 'Copiar ruta relativa'), icon: 'copy', onSelect: () => void copyEditorPath(file.path) },
+            { label: t('inspector.copyPath'), icon: 'copy', onSelect: () => void copyEditorPath(editorAbsolutePath(file.path)) },
+            { label: t('inspector.copyRelPath'), icon: 'copy', onSelect: () => void copyEditorPath(file.path) },
             null,
-            { label: t('git.viewCommitDiff', null, 'Ver diff del commit'), icon: 'diff', onSelect: () => void showGitCommit(commit) },
+            { label: t('git.viewCommitDiff'), icon: 'diff', onSelect: () => void showGitCommit(commit) },
           ]);
         });
         filesEl.append(fileRow);
@@ -129,8 +129,8 @@ function graphBranchRefs(commit) {
 
 function showGitGraphCommitMenu(commit, event) {
   showContextMenu(event.clientX, event.clientY, [
-    { label: t('git.viewCommitDiff', null, 'Ver cambios del commit'), icon: 'diff', onSelect: () => void showGitCommit(commit) },
-    { label: t('git.copyHash', null, 'Copiar hash completo'), icon: 'copy', onSelect: () => void copyText(commit.hash, event.target) },
+    { label: t('git.viewCommitDiff'), icon: 'diff', onSelect: () => void showGitCommit(commit) },
+    { label: t('git.copyHash'), icon: 'copy', onSelect: () => void copyText(commit.hash, event.target) },
   ]);
 }
 
@@ -140,15 +140,15 @@ export async function renderGitGraph() {
   const count = $('#git-graph-count');
   if (!panel || !list || !S.gitState?.isRepo) return;
   const request = ++S.gitGraphRequest;
-  if (!list.children.length) list.append(element('div', 'git-graph-empty', t('git.loadingHistory', null, 'Cargando historial…')));
+  if (!list.children.length) list.append(element('div', 'git-graph-empty', t('git.loadingHistory')));
   try {
     const res = await api(`/api/workspace/git/log?limit=${encodeURIComponent(S.gitGraphLimit)}`);
     const commits = Array.isArray(res) ? res : (Array.isArray(res?.commits) ? res.commits : []);
     if (request !== S.gitGraphRequest) return;
-    if (count) count.textContent = tPlural('git.commitsCount', commits.length, {}, `${commits.length} commits`);
+    if (count) count.textContent = tPlural('git.commitsCount', commits.length);
     list.replaceChildren();
     if (!commits.length) {
-      list.append(element('div', 'git-graph-empty', t('git.noCommits', null, 'Este repositorio aún no tiene commits locales.')));
+      list.append(element('div', 'git-graph-empty', t('git.noCommits')));
       return;
     }
     const lanes = gitGraphLaneLayout(commits);
@@ -191,7 +191,7 @@ export async function renderGitGraph() {
       item.append(laneBox);
 
       const copy = element('div', 'git-graph-copy');
-      copy.append(element('span', 'git-graph-subject', row.commit.subject || '(sin mensaje)'));
+      copy.append(element('span', 'git-graph-subject', row.commit.subject || t('git.noMessage')));
       const meta = element('div', 'git-graph-meta');
       meta.append(element('span', 'git-graph-hash', row.commit.shortHash), element('span', '', row.commit.date?.slice(0, 10) || ''));
       const refList = element('span', 'git-graph-refs');

@@ -8,14 +8,14 @@ import { showNotice } from './ui.js';
 export async function exportConversation() {
   const sid = S.selectedSessionId;
   if (!sid) {
-    showNotice(t('feed.selectToExport', null, 'Selecciona una conversación para exportarla.'), true);
+    showNotice(t('feed.selectToExport'), true);
     return;
   }
   try {
     const snap = await api(`/api/feed/snapshot?sessionId=${encodeURIComponent(sid)}&limit=500`);
     const events = snap?.events || [];
     if (!events.length) {
-      showNotice(t('feed.noMessagesExport', null, 'No hay mensajes disponibles para exportar.'), true);
+      showNotice(t('feed.noMessagesExport'), true);
       return;
     }
     const sess = (snap.sessions || []).find((s) => s.id === sid);

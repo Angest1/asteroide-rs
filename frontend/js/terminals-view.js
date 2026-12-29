@@ -3,6 +3,7 @@ import { S } from './state.js';
 import { api } from './api.js';
 import { $, button, element, icon } from './dom.js';
 import { fmtDurationCompact, time } from './format.js';
+import { commandTitle } from './command-title.js';
 import { t, tState } from './i18n.js';
 import { copyText, showNotice } from './ui.js';
 
@@ -18,15 +19,18 @@ export function createTerminalItem(proc) {
   const id = proc.processId || proc.id;
   const details = element('details', 'terminal-item');
   details.dataset.terminal = id;
-  if (S.openTerminals.has(id) || proc.status === 'running') details.open = true;
+  if (S.openTerminals.has(id)) details.open = true;
 
-  const summary = element('summary', 'terminal-item-head');
-  const cmd = element('code', 'terminal-cmd', proc.command || '');
+  const summary = element('summary', 'terminal-item-summary');
+  const top = element('div', 'terminal-item-top');
+  // Many agents do not say what a command is for: its name then comes from the command itself.
+  const purpose = proc.summary?.trim();
+  const headline = purpose && purpose !== proc.command?.trim() ? purpose : commandTitle(proc.command);
+  const cmd = element('span', 'terminal-cmd-tag', headline);
+  cmd.title = headline;
   const tag = element('span', `terminal-status-tag terminal-status-${proc.status || 'completed'}`, tState(proc.status || 'completed'));
-  summary.append(icon('chevron-right', 'terminal-chevron'), cmd, tag);
-  details.append(summary);
+  top.append(cmd, tag, icon('chevron-down', 'terminal-item-chevron'));
 
-  const body = element('div', 'terminal-item-body');
   const meta = element('div', 'terminal-item-meta');
   const left = element('div', 'terminal-meta-left');
   if (proc.startedAt) left.append(element('span', 'terminal-time', time(proc.startedAt)));
@@ -35,17 +39,23 @@ export function createTerminalItem(proc) {
 
   const actions = element('div', 'terminal-meta-actions');
   const copyBtn = button([icon('copy'), ` ${t('common.copy')}`], 'copy-terminal', 'small-button terminal-copy-button');
-  copyBtn.addEventListener('click', (e) => void copyText(proc.command || '', e.currentTarget));
+  copyBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    void copyText(proc.command || headline, e.currentTarget);
+  });
   actions.append(copyBtn);
   meta.append(left, actions);
-  body.append(meta);
+  summary.append(top, meta);
+  details.append(summary);
 
-  const info = proc.summary
-    ? proc.summary
-    : proc.status === 'running'
-      ? t('terminals.runningNote', null, 'Comando en ejecución (salida cruda omitida por privacidad D-011).')
-      : t('terminals.completedNote', null, 'Comando registrado por telemetría pasiva (sin lectura de stdout).');
-  body.append(element('pre', 'terminal-screen', info));
+  const body = element('div', 'terminal-item-body');
+  const cmdBody = proc.command
+    ? `$ ${proc.command}`
+    : (proc.status === 'running'
+      ? t('terminals.runningNote')
+      : t('terminals.completedNote'));
+  body.append(element('pre', 'terminal-screen', cmdBody));
   details.append(body);
 
   details.addEventListener('toggle', () => {
@@ -71,9 +81,9 @@ export function renderTerminalsView() {
   empty?.classList.add('hidden');
   if (pill) {
     const running = procs.filter((p) => p.status === 'running').length;
-    pill.textContent = `${procs.length}${running ? ` · ${running} live` : ''}`;
+    pill.textContent = `${procs.length}${running ? ` · ${t('common.liveCount', { count: running })}` : ''}`;
   }
-  list.replaceChildren(...[...procs].reverse().map((p) => createTerminalItem(p)));
+  list.replaceChildren(...procs.map((p) => createTerminalItem(p)));
 }
 
 export async function showTerminals() {

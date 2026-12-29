@@ -4,6 +4,7 @@
 pub mod feed_routes;
 mod hooks_classify;
 pub mod hooks_receiver;
+pub mod limits_routes;
 pub mod locales;
 pub mod observability_routes;
 mod otlp_attrs;
@@ -13,6 +14,7 @@ pub mod otlp_receiver;
 pub mod routes;
 pub mod state;
 pub mod static_assets;
+pub mod status_routes;
 pub mod telemetry_routes;
 pub mod telemetry_server;
 pub mod workspace_routes;
@@ -85,6 +87,10 @@ pub fn build_router(state: AppState) -> Router {
             get(workspace_routes::get_workspace_file),
         )
         .route(
+            "/api/workspace/media",
+            get(workspace_routes::get_workspace_media),
+        )
+        .route(
             "/api/workspace/select",
             post(workspace_routes::post_workspace_select),
         )
@@ -128,11 +134,40 @@ pub fn build_router(state: AppState) -> Router {
         )
         // Passive Live Multi-Provider Radar
         .route("/api/usage", get(routes::get_usage))
+        // Status panel (read-only)
+        .route("/api/status/agents", get(status_routes::get_status_agents))
+        .route(
+            "/api/status/gallery",
+            get(status_routes::get_status_gallery),
+        )
+        .route(
+            "/api/status/roadmap",
+            get(status_routes::get_status_roadmap),
+        )
+        // Usage limits of every provider (`ADR-0011`)
+        .route("/api/limits", get(limits_routes::get_limits))
+        .route(
+            "/api/limits/history",
+            get(limits_routes::get_limits_history),
+        )
+        .route(
+            "/api/limits/refresh",
+            post(limits_routes::post_limits_refresh),
+        )
+        .route(
+            "/api/limits/config",
+            post(limits_routes::post_limits_config),
+        )
+        .route(
+            "/api/limits/claude-plugin",
+            post(limits_routes::post_claude_plugin),
+        )
         .route("/api/radar/snapshot", get(routes::get_radar_snapshot))
         .route("/api/radar/stream", get(routes::radar_sse))
         .route("/api/radar/session/{id}", get(routes::get_radar_session))
         .route("/api/radar/history", get(routes::get_radar_history))
         .route("/api/radar/sources", get(routes::get_radar_sources))
+        .route("/api/radar/source", post(routes::post_radar_source))
         .route("/api/radar/config", post(routes::post_radar_config))
         .route("/api/radar/clear", post(routes::post_radar_clear))
         // Live chat feed (read-only)
@@ -202,7 +237,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
         ),
     );
     headers.insert(

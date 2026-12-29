@@ -1,11 +1,11 @@
 /**
  * Canvas-First Live Agent Radar controller (`D-024`, `D-039`..`D-041`, `ADR-0010`).
- * Full-viewport Radar stage + floating translucent left panel (Live Chat / Actividad / Lista / Fuentes)
+ * Full-viewport Radar stage + floating translucent left panel (Chat / Agentes / Uso / Actividad / Lista)
  * + integrated read-only Code tab + 9 secondary visualizers.
  */
+import { openSettings } from '../settings-dialog.js';
 import { S } from '../state.js';
 import { api, post } from '../api.js';
-import { confirmDialog } from '../confirm.js';
 import { $ } from '../dom.js';
 import { initRuntime, openAuthenticatedSse } from '../runtime-bridge.js';
 import { onLocaleChange, t } from '../i18n.js';
@@ -27,10 +27,15 @@ import { RadarGraphCanvas } from './radar-graph.js';
 import { renderInspectorContent } from './radar-inspector.js';
 import { bindAutoHideScroll, RadarLiveChat } from './radar-live-chat.js';
 import { normalizeSnapshot } from './radar-model.js';
+import { syncMarks } from './status/agent-mark.js';
+import { assignTraits } from './status/agent-traits.js';
+import { MAX_AGENTS, recentAgents } from './status/agents-card.js';
+import { StatusView } from './status/status-view.js';
 import { RadarMatrixView } from './radar-matrix.js';
 import { RadarMindMapCanvas } from './radar-mindmap.js';
 import { renderOpsFloor } from './radar-opsfloor.js';
 import { RadarPulseCanvas } from './radar-pulse.js';
+import { RadarRightDrawer } from './radar-right-drawer.js';
 import { RadarSankeyCanvas } from './radar-sankey.js';
 import { RadarTelemetryConsole } from './radar-telemetry.js';
 import { RadarTreemapCanvas } from './radar-treemap.js';
@@ -38,13 +43,11 @@ import {
   refreshRadarTokens,
   renderCollisionBanner,
   renderEmptyState,
-  renderFooterStats,
   renderKpiStrip,
   renderProviderChips,
-  setSparklineActiveCheck,
   startSparkline,
-  stopSparkline,
 } from './radar-kpi.js';
+import { syncFiltersLabel } from './radar-header.js';
 
 let savedView = localStorage.getItem('asteroide.radarView') || 'graph';
 if (!VIEW_KEYS.includes(savedView)) savedView = 'graph';
@@ -52,6 +55,8 @@ if (!VIEW_KEYS.includes(savedView)) savedView = 'graph';
 let onUpdateCallback = null;
 let onViewChangeCallback = null;
 let onOpenFileCallback = null;
+let resolveFileCallback = null;
+let onRightDrawerOpenCallback = null;
 
 const R = {
   window: 'live',
@@ -73,8 +78,10 @@ const R = {
   detailLoading: null,
   eventTimer: null,
   filterTimer: null,
-  inset: { left: 0, bottom: 0, reserved: 0 },
+  inset: { left: 0, right: 0, bottom: 0 },
+  rightInset: 0,
   graph: null,
+  rightDrawer: null,
   cortex3d: null,
   sankey: null,
   mindmap: null,
@@ -85,6 +92,7 @@ const R = {
   telemetry: null,
   feed: null,
   liveChat: null,
+  status: null,
   closeSse: null,
   pollTimer: null,
   initialized: false,
@@ -116,6 +124,7 @@ function ensureVisualizer(mode) {
     R.feed = new RadarFeedView($('#radar-view-feed'), {
       onSession: (s) => { if (s?.radarSessionId || s?.id) S.selectedSessionId = s.radarSessionId || s.id; onUpdateCallback?.(); },
       onChange: () => { if (R.snapshot) renderProviderChips(R.snapshot, R, () => void refreshRadarNow(true)); onUpdateCallback?.(); },
+      onOpenFile: (fullPath, opts) => openFileInRightDrawer(fullPath, opts),
     });
   }
 }
@@ -163,6 +172,42 @@ function activeCanvasView() {
   return R.graph;
 }
 
+const STATUS_TABS = ['agents', 'usage'];
+const overCanvas = () => R.viewMode !== 'feed' && R.viewMode !== 'code';
+
+/** Bring a tab of the side panel forward, showing the panel when it was put away. */
+function openInspectorTab(tab) {
+  if (R.liveChat && !R.liveChat.on) R.liveChat.setMode('fixed');
+  setInspectorTab(tab);
+  R.liveChat?.wake();
+  renderFloatingInspector();
+}
+
+function initStatus(panel) {
+  R.status = new StatusView($('#radar-inspector-body'), {
+    openTab: () => {
+      const seen = overCanvas() && !panel.classList.contains('is-off') && !panel.classList.contains('is-faded');
+      return seen && STATUS_TABS.includes(R.inspectorTab) ? R.inspectorTab : '';
+    },
+    isHudVisible: () => !$('#radar-workspace')?.classList.contains('radar-focus'),
+    getSnapshot: () => R.snapshot,
+    onFocusNode: (id) => focusRadarNodeById(id),
+    onOpenFile: (fullPath, opts) => openFileInRightDrawer(fullPath, opts),
+    onOpenTab: () => {
+      if (!overCanvas()) setRadarViewMode('graph');
+      openInspectorTab('usage');
+    },
+    onSettings: () => openSettings('sources'),
+    onSource: async (provider, enabled) => {
+      await post('/api/radar/source', { provider, enabled });
+      await refreshRadarNow(false);
+    },
+  });
+}
+
+/** «Fuentes y límites» of the Settings menu. */
+export function showRadarSources() { R.status?.showSources(); }
+
 function syncLiveChat() {
   if (!R.liveChat) return;
   const hidePanel = R.viewMode === 'feed' || R.viewMode === 'code';
@@ -185,12 +230,14 @@ function setInspectorTab(tab) {
 function renderFloatingInspector() {
   const host = $('#radar-inspector-body');
   if (!host) return;
+  R.status?.sync();
   const titleEl = $('#radar-inspector-title');
   const backBtn = $('#radar-inspector-back');
   const hasNode = Boolean(S.selectedNode && R.inspectorTab === 'detail');
   backBtn?.classList.toggle('hidden', !hasNode);
   if (titleEl) titleEl.textContent = hasNode ? (S.selectedNode.label || t('radar.inspector.detail')) : t('radar.inspector.detail');
   if (R.inspectorTab === 'chat') return;
+  if (STATUS_TABS.includes(R.inspectorTab)) { R.status?.render(); return; }
 
   renderInspectorContent(host, {
     tab: R.inspectorTab,
@@ -200,28 +247,28 @@ function renderFloatingInspector() {
     sessionError: S.selectedSessionError,
     onFocusNode: (id) => focusRadarNodeById(id),
     onOpenChat: (sessionId) => { setRadarViewMode('feed'); if (sessionId) R.feed?.openSession(sessionId); },
-    onOpenFile: (fullPath) => onOpenFileCallback?.(fullPath),
-    onToggleProvider: async (provider, enabled) => {
-      try {
-        await post('/api/radar/source', { provider, enabled });
-        await refreshRadarNow(false);
-      } catch (err) { showNotice(err.message, true); }
-    },
-    onClearHistory: async () => {
-      const ok = await confirmDialog({
-        title: t('settings.clearRadarHistory'),
-        message: t('settings.clearRadarHistoryMsg'),
-        confirmText: t('common.confirm'),
-        cancelText: t('common.cancel'),
-        variant: 'danger',
-      });
-      if (!ok) return;
-      await post('/api/radar/clear', { confirm: true });
-      clearRadarSelection();
-      await refreshRadarNow(true);
-      showNotice(t('settings.radarHistoryCleared'));
-    },
+    onOpenFile: (fullPath, opts) => openFileInRightDrawer(fullPath, opts),
   });
+}
+
+function applyCanvasInsets() {
+  const combined = {
+    left: R.inset.left || 0,
+    right: R.rightInset || 0,
+    bottom: R.inset.bottom || 0,
+  };
+  const ws = $('#radar-workspace');
+  ws?.style.setProperty('--radar-panel-inset', `${Math.round(combined.left)}px`);
+  R.graph?.setInset(combined);
+  R.mindmap?.setInset?.(combined);
+}
+
+export function openFileInRightDrawer(fullPath, opts = {}) {
+  if (!fullPath || !R.rightDrawer) {
+    onOpenFileCallback?.(fullPath);
+    return;
+  }
+  R.rightDrawer.openFile(fullPath, opts);
 }
 
 function handleSelectNode(node) {
@@ -231,12 +278,12 @@ function handleSelectNode(node) {
   if (node?.kind === 'session' || node?.kind === 'subagent') {
     S.selectedSessionId = node.id.replace(/^sess:/, '');
   }
-  if (node && !(R.inspectorTab === 'chat' && (node.kind === 'session' || node.kind === 'subagent'))) {
-    setInspectorTab('detail');
+  if (node) {
+    R.rightDrawer?.openNode(node);
+  } else {
+    R.rightDrawer?.close();
   }
-  if (node) R.liveChat?.wake();
   R.liveChat?.follow(node);
-  $('#radar-inspector-body')?.scrollTo(0, 0);
   renderFloatingInspector();
   void loadSessionDetail();
   onUpdateCallback?.();
@@ -265,6 +312,7 @@ export function clearRadarSelection() {
   R.graph?.clearSelection();
   R.mindmap?.clearSelection();
   R.cortex3d?.clearSelection();
+  R.rightDrawer?.close();
   S.selectedNode = null;
   S.selectedSessionDetail = null;
   R.liveChat?.follow(null);
@@ -306,8 +354,6 @@ function syncVisualizerVisibility() {
   R.pulse?.setVisible(R.viewMode === 'pulse');
   R.feed?.setVisible(R.viewMode === 'feed');
   syncLiveChat();
-  if (R.viewMode !== 'feed' && R.viewMode !== 'code') startSparkline();
-  else stopSparkline();
 }
 
 function syncFrameButton() {
@@ -315,8 +361,23 @@ function syncFrameButton() {
   $('#radar-zoom-fit')?.setAttribute('aria-pressed', String(on));
 }
 
+/** The button of the other views takes the name of the one that is open. */
+function syncMoreViews() {
+  let extra = '';
+  for (const item of document.querySelectorAll('.radar-more-item')) {
+    const active = item.dataset.radarView === R.viewMode;
+    item.setAttribute('aria-checked', String(active));
+    if (active) extra = item.querySelector('strong')?.textContent?.trim() || '';
+  }
+  $('#radar-more-btn')?.classList.toggle('active', Boolean(extra));
+  const moreLabel = $('#radar-more-label');
+  if (moreLabel) moreLabel.textContent = extra || t('radar.tabs.more');
+}
+
 export function setRadarViewMode(mode) {
   if (!VIEW_KEYS.includes(mode)) return;
+  // The right panel floats over the view it was opened from: it would cover the next one.
+  if (mode !== R.viewMode) onRightDrawerOpenCallback?.(false);
   R.viewMode = mode;
   ensureVisualizer(mode);
   S.centerView = mode === 'code' ? 'code' : mode === 'feed' ? 'chat' : 'graph';
@@ -330,15 +391,7 @@ export function setRadarViewMode(mode) {
     b.setAttribute('aria-selected', String(active));
     b.tabIndex = active ? 0 : -1;
   }
-  let extra = '';
-  for (const item of document.querySelectorAll('.radar-more-item')) {
-    const active = item.dataset.radarView === mode;
-    item.setAttribute('aria-checked', String(active));
-    if (active) extra = item.querySelector('strong')?.textContent?.trim() || '';
-  }
-  $('#radar-more-btn')?.classList.toggle('active', Boolean(extra));
-  const moreLabel = $('#radar-more-label');
-  if (moreLabel) moreLabel.textContent = extra || t('radar.tabs.more');
+  syncMoreViews();
 
   for (const key of VIEW_KEYS) {
     $(`#radar-view-${key}`)?.classList.toggle('hidden', key !== mode);
@@ -347,6 +400,7 @@ export function setRadarViewMode(mode) {
   $('#radar-legend')?.classList.toggle('hidden', !LEGEND_VIEWS.has(mode));
   $('#radar-tooltip')?.classList.add('hidden');
   syncFrameButton();
+  syncFiltersLabel(R);
   syncVisualizerVisibility();
   if (R.snapshot) renderEmptyState(R.snapshot, R);
   renderActiveVisualizer(true);
@@ -391,12 +445,20 @@ export async function refreshRadarNow(autoFit = false) {
     S.radarSnapshot = snap;
     S.radarSources = snap.sources || [];
     if (!changed && !fit) return;
+    // The accessories are given before any view asks for them, so an agent wears the same one in all.
+    assignTraits(recentAgents(snap).slice(0, MAX_AGENTS));
+    syncMarks(snap.sessions);
     renderKpiStrip(snap, R);
     renderProviderChips(snap, R, () => void refreshRadarNow(true));
-    renderCollisionBanner(snap, (node, id) => { handleSelectNode(node); activeCanvasView()?.focusNode?.(id); });
+    renderCollisionBanner(snap, (node, id) => {
+      if (node.kind === 'file' && node.fullPath) openFileInRightDrawer(node.fullPath, { preferDiff: true });
+      else handleSelectNode(node);
+      activeCanvasView()?.focusNode?.(id);
+    });
     renderEmptyState(snap, R);
-    renderFooterStats(snap);
+    syncFiltersLabel(R);
     renderActiveVisualizer(fit);
+    R.rightDrawer?.setSnapshot(snap);
     renderFloatingInspector();
     void loadSessionDetail();
     onUpdateCallback?.();
@@ -409,13 +471,22 @@ export async function refreshRadarNow(autoFit = false) {
   }
 }
 
+/** A dot while connected; the words come back when the connection is lost. */
+function paintLiveBadge() {
+  const badge = $('#radar-live-badge');
+  if (!badge) return;
+  const text = t(R.sseConnected ? 'radar.connected' : 'radar.reconnecting');
+  badge.querySelector('.radar-live-text').textContent = text;
+  badge.title = text;
+  badge.classList.toggle('disconnected', !R.sseConnected);
+}
+
 function startRadarStream() {
   if (R.closeSse) R.closeSse();
-  const badge = $('#radar-live-badge');
   R.closeSse = openAuthenticatedSse('/api/radar/stream', {
     onOpen: () => {
       R.sseConnected = true;
-      if (badge) { badge.textContent = t('radar.connected'); badge.classList.remove('disconnected'); }
+      paintLiveBadge();
     },
     onEvent: () => {
       if (document.hidden) return;
@@ -423,7 +494,7 @@ function startRadarStream() {
     },
     onError: () => {
       R.sseConnected = false;
-      if (badge) { badge.textContent = t('radar.reconnecting'); badge.classList.add('disconnected'); }
+      paintLiveBadge();
     },
   });
   clearInterval(R.pollTimer);
@@ -437,19 +508,45 @@ function startRadarStream() {
   void refreshRadarTokens(R);
 }
 
-export function initRadarMode({ onUpdate, onViewChange, onOpenFile } = {}) {
+export function initRadarMode({ onUpdate, onViewChange, onOpenFile, resolveFile, onRightDrawerOpen } = {}) {
   if (R.initialized) return;
   R.initialized = true;
   onUpdateCallback = onUpdate || null;
   onViewChangeCallback = onViewChange || null;
   onOpenFileCallback = onOpenFile || null;
-  setSparklineActiveCheck(() => R.viewMode !== 'feed' && R.viewMode !== 'code');
+  resolveFileCallback = resolveFile || null;
+  onRightDrawerOpenCallback = onRightDrawerOpen || null;
 
   const graphCanvas = $('#radar-canvas');
   if (!graphCanvas) return;
-  decorateRadarChrome();
+  decorateRadarChrome(R);
   // Lazy-instantiate secondary visualizers on first visit to save startup GPU/RAM.
   ensureVisualizer(R.viewMode);
+
+  const rightHost = $('#radar-right-inspector');
+  if (rightHost) {
+    R.rightDrawer = new RadarRightDrawer(rightHost, {
+      onOpenInCode: (fullPath) => { R.rightDrawer?.close(); onOpenFileCallback?.(fullPath); },
+      onOpenChat: (sessionId) => { setRadarViewMode('feed'); if (sessionId) R.feed?.openSession(sessionId); },
+      onFocusNode: (id) => activeCanvasView()?.focusNode?.(id),
+      onShowDrawer: (open) => onRightDrawerOpenCallback?.(open),
+      onClose: () => {
+        R.graph?.clearSelection();
+        R.mindmap?.clearSelection();
+        R.cortex3d?.clearSelection();
+        S.selectedNode = null;
+      },
+      resolveFile: (fullPath) => resolveFileCallback?.(fullPath),
+    });
+    window.addEventListener('asteroide:drawer-inset', (e) => {
+      R.rightInset = e.detail?.width || 0;
+      applyCanvasInsets();
+      if (!e.detail?.open && R.rightDrawer?.isOpen) {
+        R.rightDrawer.disposeMedia();
+        R.rightDrawer.isOpen = false;
+      }
+    });
+  }
 
   const liveHost = $('#radar-live-chat');
   const inspectorPanel = $('#radar-inspector');
@@ -464,28 +561,23 @@ export function initRadarMode({ onUpdate, onViewChange, onOpenFile } = {}) {
       },
       onAll: clearRadarSelection,
       onOpen: (sessionId) => { setRadarViewMode('feed'); if (sessionId) R.feed?.openSession(sessionId); },
+      onOpenFile: (fullPath, opts) => openFileInRightDrawer(fullPath, opts),
       onInset: (inset) => {
-        R.inset = inset;
-        const ws = $('#radar-workspace');
-        ws?.style.setProperty('--radar-panel-inset', `${Math.round(inset.left || 0)}px`);
-        ws?.style.setProperty('--radar-kpi-inset', `${Math.round(inset.reserved || 0)}px`);
-        R.graph?.setInset(inset);
-        R.mindmap?.setInset?.(inset);
+        R.inset = { ...inset, right: R.rightInset };
+        applyCanvasInsets();
       },
       onMode: () => syncLiveChat(),
     });
   }
 
+  if (inspectorPanel) initStatus(inspectorPanel);
   for (const tabBtn of document.querySelectorAll('.radar-ins-tab')) {
     tabBtn.addEventListener('click', () => {
       if (tabBtn.dataset.insTab === 'detail' && R.inspectorTab !== 'chat') {
         S.selectedNode = null;
         R.liveChat?.follow(null);
       }
-      if (R.liveChat && !R.liveChat.on) R.liveChat.setMode('fixed');
-      setInspectorTab(tabBtn.dataset.insTab || 'chat');
-      R.liveChat?.wake();
-      renderFloatingInspector();
+      openInspectorTab(tabBtn.dataset.insTab || 'chat');
     });
   }
   bindArrowKeys($('.radar-inspector-tabs'), '.radar-ins-tab');
@@ -501,11 +593,13 @@ export function initRadarMode({ onUpdate, onViewChange, onOpenFile } = {}) {
   });
 
   onLocaleChange(() => {
+    R.rightDrawer?.relabel();
+    syncMoreViews();
+    if (R.closeSse) paintLiveBadge();
     if (R.snapshot) {
       renderKpiStrip(R.snapshot, R);
       renderCollisionBanner(R.snapshot, (node, id) => { handleSelectNode(node); activeCanvasView()?.focusNode?.(id); });
       renderEmptyState(R.snapshot, R);
-      renderFooterStats(R.snapshot);
       renderActiveVisualizer(false);
       renderFloatingInspector();
     }

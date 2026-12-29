@@ -15,15 +15,37 @@ use axum::Json;
 use chrono::{DateTime, Utc};
 use serde_json::json;
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use crate::routes::err_resp;
 use crate::AppState;
+
+/// Project of the request: the active one, or another that an agent worked in. Any other folder is
+/// refused, because the answer carries the content of its files.
+fn changes_root(state: &AppState, asked: Option<&str>) -> Option<PathBuf> {
+    let active = state.workspace.get();
+    let Some(asked) = asked.map(str::trim).filter(|p| !p.is_empty()) else {
+        return Some(active);
+    };
+    let wanted = std::fs::canonicalize(asked).ok()?;
+    std::iter::once(active)
+        .chain(
+            state
+                .radar
+                .detected_workspaces()
+                .into_iter()
+                .map(PathBuf::from),
+        )
+        .find(|known| std::fs::canonicalize(known).is_ok_and(|path| path == wanted))
+}
 
 pub async fn get_workspace_changes(
     State(state): State<AppState>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Response {
-    let root = state.workspace.get();
+    let Some(root) = changes_root(&state, q.get("workspace").map(String::as_str)) else {
+        return err_resp(StatusCode::FORBIDDEN, "workspace_unknown");
+    };
     let now_iso = Utc::now().to_rfc3339();
     let session_filter = q.get("sessionId").map(String::as_str);
 
@@ -60,9 +82,11 @@ pub async fn get_workspace_changes(
     let mut files = Vec::new();
     let mut total_additions = 0usize;
     let mut total_deletions = 0usize;
+    let mut is_repo = false;
 
     if let Ok(git_st) = GitService::status(&root).await {
-        if git_st.is_repo {
+        is_repo = git_st.is_repo;
+        if is_repo {
             for f in git_st.files.into_iter().take(60) {
                 let status = if f.untracked {
                     FileChangeStatus::Untracked
@@ -132,6 +156,7 @@ pub async fn get_workspace_changes(
 
     Json(json!({
         "workspacePath": root.to_string_lossy(),
+        "isRepo": is_repo,
         "totalFiles": files.len(),
         "totalAdditions": total_additions,
         "totalDeletions": total_deletions,
@@ -152,8 +177,9 @@ pub async fn get_workspace_terminals(
         Err(e) => return err_resp(StatusCode::INTERNAL_SERVER_ERROR, e),
     };
 
+    // Latest first, so the limit leaves out the oldest ones.
     let mut processes = Vec::new();
-    for ev in snap.recent_events.iter().rev() {
+    for ev in &snap.recent_events {
         if ev.kind != TelemetryEventKind::CommandExec {
             continue;
         }
@@ -195,7 +221,6 @@ pub async fn get_workspace_terminals(
             break;
         }
     }
-    processes.reverse();
     Json(json!({
         "terminals": processes,
         "processes": processes

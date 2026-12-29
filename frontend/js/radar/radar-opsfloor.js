@@ -5,24 +5,33 @@
  */
 import { modelChip } from '../format.js';
 import { element } from '../dom.js';
-import { providerLogo } from '../brand-logos.js';
+import { agentMark } from './status/agent-mark.js';
 import { originLabel, phaseLabel, providerMeta } from './radar-graph.js';
+import { t, tPlural } from '../i18n.js';
 import { actionIcon, actionTag, fileIcon, phaseIcon } from './radar-icons.js';
 import { morph } from './radar-morph.js';
 import { actionTarget, fileKey, fileNodeId, isRunning } from './radar-model.js';
 
+/** `title` and `subtitle` are keys of the catalog: the board outlives a change of language. */
 const STATIONS = [
-  { id: 'thinking', title: 'Pensando', subtitle: '', phases: ['thinking'] },
-  { id: 'exploring', title: 'Explorando', subtitle: 'lee y busca', phases: ['exploring'] },
-  { id: 'planning', title: 'Planificando', subtitle: 'o espera a otro agente', phases: ['planning'] },
-  { id: 'editing', title: 'Editando', subtitle: '', phases: ['editing'] },
-  { id: 'running', title: 'Ejecutando', subtitle: 'comandos', phases: ['running_command'] },
-  { id: 'reviewing', title: 'Revisa o espera', subtitle: 'también errores', phases: ['reviewing', 'waiting_input', 'error'] },
+  { id: 'thinking', title: 'phase.thinking', phases: ['thinking'] },
+  { id: 'exploring', title: 'phase.exploring', subtitle: 'stations.exploringSub', phases: ['exploring'] },
+  { id: 'planning', title: 'phase.planning', subtitle: 'stations.planningSub', phases: ['planning'] },
+  { id: 'editing', title: 'phase.editing', phases: ['editing'] },
+  { id: 'running', title: 'phase.running_command', subtitle: 'stations.runningSub', phases: ['running_command'] },
+  { id: 'reviewing', title: 'stations.reviewing', subtitle: 'stations.reviewingSub', phases: ['reviewing', 'waiting_input', 'error'] },
 ];
+
+/** A text that repaints itself when the language changes. */
+function translated(tag, className, key) {
+  const node = element(tag, className, key ? t(key) : '');
+  if (key) node.dataset.i18n = key;
+  return node;
+}
 
 function relTime(ms) {
   const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diff < 5) return 'ahora';
+  if (diff < 5) return t('common.now');
   if (diff < 60) return `${diff}s`;
   if (diff < 3600) return `${Math.floor(diff / 60)}m`;
   if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
@@ -47,8 +56,8 @@ function ensureGridShell(container) {
     const titleWrap = element('div', 'opsfloor-bay-title');
     titleWrap.append(
       actionIcon(phaseIcon(st.phases[0]), `opsfloor-bay-icon opsfloor-icon-${st.id}`),
-      element('strong', '', st.title),
-      element('small', 'muted', st.subtitle),
+      translated('strong', '', st.title),
+      translated('small', 'muted', st.subtitle),
     );
     const countEl = element('span', 'opsfloor-bay-count', '0');
     countEl.dataset.flash = '';
@@ -61,8 +70,8 @@ function ensureGridShell(container) {
 
   const dock = element('section', 'opsfloor-dock hidden');
   const dockHead = element('header', 'opsfloor-bay-head');
-  const dockTitle = element('strong', '', 'En pausa (0)');
-  dockHead.append(dockTitle, element('small', 'muted', 'Sin actividad ahora'));
+  const dockTitle = element('strong');
+  dockHead.append(dockTitle, translated('small', 'muted', 'stations.noActivityNow'));
   const dockPods = element('div', 'opsfloor-dock-grid');
   dock.append(dockHead, dockPods);
 
@@ -104,13 +113,13 @@ export function renderOpsFloor(container, snapshot, { selectedId, onSelectNode }
     for (const s of stationSessions) assignedIds.add(s.sessionId);
     bay.classList.toggle('has-agents', stationSessions.length > 0);
     morph(countEl, [document.createTextNode(String(stationSessions.length))]);
-    reconcilePods(podsHost, stationSessions, latestBySession, filesBySession, collisions, maxEvents, selectedId, onSelectNode, snapshot, 'Ningún agente');
+    reconcilePods(podsHost, stationSessions, latestBySession, filesBySession, collisions, maxEvents, selectedId, onSelectNode, snapshot, t('stations.noAgent'));
   }
 
   const idleSessions = sessions.filter((s) => !assignedIds.has(s.sessionId)).slice(0, 24);
   shell.dock.classList.toggle('hidden', idleSessions.length === 0);
   if (idleSessions.length > 0) {
-    shell.dockTitle.textContent = `En pausa (${idleSessions.length})`;
+    shell.dockTitle.textContent = t('stations.paused', { count: idleSessions.length });
     reconcilePods(shell.dockPods, idleSessions, latestBySession, filesBySession, collisions, maxEvents, selectedId, onSelectNode, snapshot, '');
   }
 }
@@ -144,7 +153,7 @@ function buildPodCard(sess, latestEv, recentFiles, collisions, maxEvents, select
   card.dataset.key = nodeId;
   card.tabIndex = 0;
   card.setAttribute('role', 'button');
-  card.setAttribute('aria-label', `${meta.label} ${sess.title || sess.sessionId} en ${phaseLabel(sess.phase)}`);
+  card.setAttribute('aria-label', `${meta.label} ${sess.title || sess.sessionId}: ${phaseLabel(sess.phase)}`);
 
   const selectSession = () => {
     const node = (snapshot.nodes || []).find((n) => n.id === nodeId) || {
@@ -172,7 +181,7 @@ function buildPodCard(sess, latestEv, recentFiles, collisions, maxEvents, select
   const top = element('div', 'ops-pod-head');
   const avatar = element('div', `ops-pod-avatar${sess.active ? ' pulse' : ''}`);
   avatar.title = meta.label;
-  avatar.append(providerLogo(sess.provider));
+  avatar.append(agentMark(sess.sessionId, sess.provider, { live: true }));
 
   const info = element('div', 'ops-pod-info');
   const where = element('div', 'ops-pod-meta');
@@ -183,10 +192,10 @@ function buildPodCard(sess, latestEv, recentFiles, collisions, maxEvents, select
   const title = element('strong', 'ops-pod-title', sess.title || `${meta.label} · ${sess.sessionId.slice(0, 8)}`);
   title.title = title.textContent;
   const who = element('div', 'ops-pod-provider');
-  who.append(modelChip(sess.model), [meta.label, `${sess.eventCount || 0} eventos`].join(' · '));
+  who.append(modelChip(sess.model), [meta.label, tPlural('graph.eventsCount', sess.eventCount || 0)].join(' · '));
   info.append(title, who, where);
 
-  const badge = element('span', `ops-pod-status${sess.active ? ' live' : ''}`, sess.active ? '● En vivo' : 'En pausa');
+  const badge = element('span', `ops-pod-status${sess.active ? ' live' : ''}`, sess.active ? t('stations.live') : t('phase.idle'));
   top.append(avatar, info, badge);
   card.append(top);
 

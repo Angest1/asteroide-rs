@@ -4,7 +4,7 @@
  */
 import { api } from '../api.js';
 import { element, icon, safeStorage } from '../dom.js';
-import { onLocaleChange, t } from '../i18n.js';
+import { applyTranslations, onLocaleChange, t } from '../i18n.js';
 import { eventMatches, FeedModel, FIRST_LOAD, MAX_EVENTS, sessionMatches, SHOWN_STEP, toBlocks } from './radar-feed-model.js';
 import { FeedSource } from './radar-feed-source.js';
 import { FeedRowList } from './radar-feed-list.js';
@@ -18,10 +18,11 @@ const API_PROVIDERS = ['deepseek', 'openrouter'];
 
 export class RadarFeedView {
   /** `onSession(session)` tells which conversation is chosen; `onChange()`, that the counts changed. */
-  constructor(root, { onSession, onChange }) {
+  constructor(root, { onSession, onChange, onOpenFile }) {
     this.root = root;
     this.onSession = onSession;
     this.onChange = onChange;
+    this.onOpenFile = onOpenFile;
     this.model = new FeedModel();
     this.filters = {
       provider: '',
@@ -38,6 +39,7 @@ export class RadarFeedView {
       notes: new Map(),
       onPick: (id) => this.pick(id),
       onExpand: (ev, button) => this.expand(ev, button),
+      onOpenFile: (fullPath, opts) => this.onOpenFile?.(fullPath, opts),
     };
     this.visible = false;
     this.source = new FeedSource(this.model, {
@@ -49,6 +51,7 @@ export class RadarFeedView {
     });
     this.buildShell();
     this.reset();
+    onLocaleChange(() => this.draw());
   }
 
   reset() {
@@ -61,20 +64,20 @@ export class RadarFeedView {
   buildShell() {
     this.side = element('nav', 'feed-side');
     this.side.id = 'radar-feed-sessions';
-    this.side.setAttribute('aria-label', 'Conversaciones');
+    this.side.dataset.i18nAriaLabel = 'feed.conversations';
 
     const bar = element('div', 'feed-bar');
     this.sideToggle = element('button', 'radar-chip feed-side-toggle');
     this.sideToggle.type = 'button';
     this.sideToggle.setAttribute('aria-controls', this.side.id);
     this.sideToggle.setAttribute('aria-expanded', 'false');
-    this.sideToggle.setAttribute('aria-label', 'Conversaciones');
-    this.sideToggle.append(icon('messages'), element('span', '', 'Conversaciones'));
+    this.sideToggle.dataset.i18nAriaLabel = 'feed.conversations';
+    this.sideToggle.append(icon('messages'), this.translated('', 'feed.conversations'));
     this.sideToggle.onclick = () => this.toggleSide(!this.root.classList.contains('is-side-open'));
     this.apiChips = element('div', 'feed-toggles');
     const types = element('div', 'feed-toggles');
     types.setAttribute('role', 'group');
-    types.setAttribute('aria-label', 'Qué mostrar');
+    types.dataset.i18nAriaLabel = 'feed.showWhat';
     types.append(
       this.typeToggle('thoughts', 'brain', 'feed.thoughts'),
       this.typeToggle('tools', 'terminal', 'feed.actions'),
@@ -85,10 +88,11 @@ export class RadarFeedView {
     this.scroller = element('div', 'feed-scroll');
     this.scroller.tabIndex = 0;
     this.scroller.setAttribute('role', 'region');
-    this.scroller.setAttribute('aria-label', 'Mensajes');
+    this.scroller.dataset.i18nAriaLabel = 'feed.messages';
     this.status = element('div', 'feed-status');
     this.status.setAttribute('role', 'status');
-    this.earlier = element('button', 'radar-chip feed-earlier', 'Mostrar anteriores');
+    this.earlier = element('button', 'radar-chip feed-earlier', t('feed.earlier'));
+    this.earlier.dataset.i18n = 'feed.earlier';
     this.earlier.type = 'button';
     this.earlier.onclick = () => void this.showEarlier();
     this.list = element('div', 'feed-list');
@@ -112,6 +116,7 @@ export class RadarFeedView {
     const main = element('div', 'feed-main');
     main.append(bar, this.scroller, this.jump);
     this.root.append(this.side, main);
+    applyTranslations(this.root);
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.root.classList.contains('is-side-open')) {
         this.toggleSide(false);
@@ -272,7 +277,7 @@ export class RadarFeedView {
       notes.delete(ev.id);
       if (ev.isTruncated) {
         button.disabled = true;
-        button.textContent = 'Cargando…';
+        button.textContent = t('common.loading');
         try {
           full.set(ev.id, (await api(`/api/feed/event?id=${encodeURIComponent(ev.id)}`)).content);
         } catch (err) {
@@ -362,14 +367,14 @@ export class RadarFeedView {
     let title = '';
     let text = '';
     if (this.failed) {
-      title = 'No se pudo leer el chat';
-      text = 'Se vuelve a intentar solo.';
+      title = t('feed.failed');
+      text = t('feed.retrying');
     } else if (!this.model.ready) {
-      title = 'Leyendo el historial de los agentes…';
+      title = t('feed.readingAgents');
     } else if (!count) {
       const filtered = f.sessionId || f.provider || f.apiProvider || f.workspace || !f.thoughts || !f.tools;
-      title = filtered ? 'No hay mensajes con este filtro' : 'Sin conversaciones en las últimas 24 horas';
-      text = filtered ? 'Cambia el proveedor, el proyecto o la conversación.' : 'Cuando un agente escriba, aparecerá aquí.';
+      title = filtered ? t('feed.noneFiltered') : t('feed.none');
+      text = filtered ? t('feed.changeFilter') : t('feed.willAppear');
     }
     this.status.classList.toggle('hidden', !title);
     if (this.status.dataset.text === title + text) return;
@@ -386,12 +391,12 @@ export class RadarFeedView {
     all.type = 'button';
     all.dataset.key = 'all';
     all.setAttribute('aria-pressed', String(!f.sessionId));
-    all.append(icon('messages'), element('strong', '', `Todas (${sessions.length})`));
+    all.append(icon('messages'), element('strong', '', t('feed.allCount', { count: sessions.length })));
     all.onclick = () => this.pick('');
     const nodes = [all, ...sessions.map((s) => sessionButton(s, s.id === f.sessionId, (id) => this.pick(id)))];
     const missing = [...new Set(this.model.sources.filter((s) => s.state === 'unavailable' && !s.wsl).map((s) => s.label))];
     if (missing.length) {
-      const note = element('p', 'feed-missing', `Sin historial en este equipo: ${missing.join(', ')}.`);
+      const note = element('p', 'feed-missing', t('feed.noHistory', { names: missing.join(', ') }));
       note.dataset.key = 'missing';
       nodes.push(note);
     }
@@ -409,7 +414,7 @@ export class RadarFeedView {
       chip.type = 'button';
       chip.dataset.key = id;
       chip.setAttribute('aria-pressed', String(on));
-      chip.title = `Conversaciones con modelos de ${apiLabel(id)}`;
+      chip.title = t('feed.modelsOf', { name: apiLabel(id) });
       chip.onclick = () => {
         Object.assign(this.filters, { apiProvider: on ? '' : id, sessionId: '' });
         void this.reload();

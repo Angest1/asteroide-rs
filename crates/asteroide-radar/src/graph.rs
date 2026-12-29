@@ -17,6 +17,8 @@ const IDLE_LINGER_MS: i64 = 60_000;
 /// A finished command or a touched file stays in the live graph this long.
 const COMMAND_LINGER_MS: i64 = 15_000;
 const FILE_LINGER_MS: i64 = 45_000;
+/// An image stays longer: the agent looks at it and thinks, without more signs of it.
+const IMAGE_LINGER_MS: i64 = LIVE_ACTIVE_WINDOW_MS;
 
 /// Whether an agent is working now (`D-012`).
 pub fn is_session_live(s: &RadarSession, has_running_call: bool, now: i64) -> bool {
@@ -41,10 +43,19 @@ pub fn is_session_live(s: &RadarSession, has_running_call: bool, now: i64) -> bo
     }
 }
 
+fn is_image(path: &str) -> bool {
+    let ext = path.rsplit_once('.').map_or("", |(_, ext)| ext);
+    ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "svg"]
+        .iter()
+        .any(|known| ext.eq_ignore_ascii_case(known))
+}
+
 /// Whether the live graph still shows the file or command of an event.
 fn is_event_live(ev: &TelemetryEvent, now: i64) -> bool {
     let linger = if ev.command_summary.is_some() {
         COMMAND_LINGER_MS
+    } else if ev.target_path.as_deref().is_some_and(is_image) {
+        IMAGE_LINGER_MS
     } else {
         FILE_LINGER_MS
     };
@@ -152,7 +163,7 @@ pub fn build_radar_snapshot(
             if !s.active && waiting.contains(&s.id) {
                 s.active = true;
                 s.current_phase = AgentPhase::Planning;
-                s.current_action = Some("Espera a un agente delegado".into());
+                s.current_action = Some("waiting_subagent".into());
             }
             s
         })
@@ -691,6 +702,28 @@ mod tests {
             snap.sessions[0].current_action.as_deref(),
             Some("long build")
         );
+    }
+
+    #[test]
+    fn an_image_stays_on_the_live_graph_while_the_agent_thinks_about_it() {
+        let read = |path: &str| {
+            let mut ev = command("a", "", 100_000, Some(100_000));
+            ev.command_summary = None;
+            ev.kind = TelemetryEventKind::FileTouch;
+            ev.target_path = Some(path.into());
+            ev
+        };
+        let snap = live(
+            &[session("a", AgentPhase::Thinking, 1_000)],
+            &[read("C:/x/shot.PNG"), read("C:/x/main.rs")],
+        );
+        let files: Vec<_> = snap
+            .nodes
+            .iter()
+            .filter(|n| n.kind == GraphNodeKind::File)
+            .map(|n| n.label.as_str())
+            .collect();
+        assert_eq!(files, ["shot.PNG"]);
     }
 
     #[test]

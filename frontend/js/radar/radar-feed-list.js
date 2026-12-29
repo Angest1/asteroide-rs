@@ -1,4 +1,5 @@
 /** Keeps the rows of the live chat in step with their blocks without losing the place of the reader. */
+import { getActiveLocale } from '../i18n.js';
 import { blockVersion, buildBlock } from './radar-feed-rows.js';
 import { patch } from './radar-morph.js';
 
@@ -35,7 +36,7 @@ export class FeedRowList {
     const rows = new Map();
     for (const block of blocks) {
       const session = sessions.get(block.sessionId);
-      const version = this.make.version(block, session, this.view);
+      const version = `${getActiveLocale()}|${this.make.version(block, session, this.view)}`;
       const old = this.rows.get(block.key);
       let node = old?.node;
       if (!node || old.version !== version) {

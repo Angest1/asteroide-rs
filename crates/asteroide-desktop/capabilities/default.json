@@ -4,6 +4,7 @@
   "description": "Minimal capability for AsteroIDE main window (DSK-01.5)",
   "windows": ["main"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:window:allow-start-dragging"
   ]
 }

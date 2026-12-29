@@ -3,9 +3,7 @@ import { S } from './state.js';
 import { post } from './api.js';
 import { showChanges } from './changes-view.js';
 import {
-  buildAppMenu,
   chooseProject,
-  closeAppMenu,
   closeProjectMenu,
   openProjectMenu,
   pickWorkspaceFolder,
@@ -51,7 +49,7 @@ import { collapseTreeFolders, refreshTreeNow, setTreeChangedOnly, setTreeRootCol
 import { $ } from './dom.js';
 
 export function wireAppEvents({ activateWorkspace }) {
-  document.body.append(S.appMenu, S.projectMenu);
+  document.body.append(S.projectMenu);
 
   $('#brand-home')?.addEventListener('click', () => {
     clearRadarSelection();
@@ -180,6 +178,13 @@ export function wireAppEvents({ activateWorkspace }) {
   $('#editor-scroll')?.addEventListener('scroll', syncEditorScroll, { passive: true });
   $('#editor-find-toggle')?.addEventListener('click', () => openEditorFindWidget());
   $('#editor-pin-toggle')?.addEventListener('click', () => { if (S.activeEditorPath) togglePinEditorTab(S.activeEditorPath); });
+  $('#editor-preview-toggle')?.addEventListener('click', () => {
+    const tab = editorTab();
+    if (!tab) return;
+    tab.diff = false;
+    tab.preview = !tab.preview;
+    renderEditor();
+  });
   $('#editor-diff-toggle')?.addEventListener('click', () => {
     const tab = editorTab();
     if (!tab) return;
@@ -194,7 +199,7 @@ export function wireAppEvents({ activateWorkspace }) {
   $('#editor-find-next')?.addEventListener('click', () => editorFindNext());
   $('#editor-find-close')?.addEventListener('click', () => closeEditorFindWidget());
 
-  // Floating Right Observability Drawer Overlay
+  // Right Control & Inspector Drawer (matching swe-orchestrator)
   $('#toggle-control')?.addEventListener('click', () => setDrawer($('#drawer')?.classList.contains('hidden')));
   $('#close-control')?.addEventListener('click', () => setDrawer(false));
   $('#drawer-scrim')?.addEventListener('click', () => setDrawer(false));
@@ -208,28 +213,15 @@ export function wireAppEvents({ activateWorkspace }) {
   $('#activity-clear-node')?.addEventListener('click', () => clearRadarSelection());
   $('#export-chat')?.addEventListener('click', () => void exportConversation());
 
-  S.appMenu.addEventListener('click', (e) => {
-    const entry = e.target instanceof Element ? e.target.closest('[data-menu]') : null;
-    if (!entry) return;
-    const item = S.APP_MENU_ITEMS.find((i) => i.id === entry.dataset.menu);
-    if (!item) return;
-    if (!item.stayOpen) closeAppMenu();
-    if (item.run) void item.run();
-    else if (item.set) void item.set(!(typeof item.checked === 'function' ? item.checked() : false));
-    if (item.stayOpen) buildAppMenu();
-  });
-
   document.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target : null;
     if (S.contextMenuNode && !el?.closest('.context-menu')) closeContextMenu();
-    if (!S.appMenu.classList.contains('hidden') && !el?.closest('.app-menu') && !el?.closest('[data-app-menu-trigger]')) closeAppMenu();
     if (!S.projectMenu.classList.contains('hidden') && !el?.closest('.app-menu') && !el?.closest('#open-workspace')) closeProjectMenu();
   });
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeContextMenu();
-      closeAppMenu();
       closeProjectMenu();
       if (!$('#drawer')?.classList.contains('hidden')) setDrawer(false);
     }

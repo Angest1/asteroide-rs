@@ -162,8 +162,20 @@
 
 /* Containers toggled through the `.hidden` class cannot transition `display`,
    so they get a one-shot entrance whenever they become visible again. */
-.drawer:not(.hidden) { animation: drawerIn var(--dur-3) var(--ease-spring); }
-.editor:not(.hidden) { animation: riseIn var(--dur-2) var(--ease-spring); }
+.drawer:not(.hidden),
+.radar-right-drawer:not(.hidden) { animation: drawerIn var(--dur-3) var(--ease-spring); }
+.drawer-pane:not(.hidden) { animation: riseIn var(--dur-2) var(--ease-out); }
+.editor:not(.hidden),
+.editor-media:not(.hidden) { animation: riseIn var(--dur-2) var(--ease-spring); }
+.rrd-body-enter { animation: riseIn var(--dur-2) var(--ease-out); }
+.rrd-find-bar:not(.hidden) { animation: fadeIn var(--dur-1) var(--ease-out); }
+.rrd-row-btn.list-enter,
+.file-change-accordion.list-enter,
+.terminal-item.list-enter,
+.sidebar-project-item.list-enter {
+  animation: listIn var(--dur-2) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 24ms);
+}
 .sidebar-conversations:not(.hidden),
 .sidebar-tree:not(.hidden),
 .sidebar-git:not(.hidden),

@@ -1,0 +1,11 @@
+{
+  "name": "asteroide",
+  "owner": { "name": "AsteroIDE" },
+  "plugins": [
+    {
+      "name": "asteroide-limits",
+      "source": "./asteroide-limits",
+      "description": "Sends this account's usage percentages to AsteroIDE on this computer (127.0.0.1). Nothing else."
+    }
+  ]
+}

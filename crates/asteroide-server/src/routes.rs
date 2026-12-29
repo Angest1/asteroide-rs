@@ -2,6 +2,7 @@
 
 use asteroide_domain::radar::{ProviderKind, RadarConfig};
 use asteroide_domain::security::redact_secrets;
+use asteroide_store::prefs::{AppPrefs, PrefsStore};
 use asteroide_store::RadarHistoryQuery;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
@@ -9,6 +10,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use futures::stream::Stream;
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::convert::Infallible;
@@ -167,6 +169,43 @@ pub async fn post_radar_config(
         .logs
         .info("radar", "Updated Radar retention configuration");
     Json(updated)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SourceSwitch {
+    provider: ProviderKind,
+    enabled: bool,
+}
+
+/// Apply the sources that the person turned off.
+pub fn configure_sources(radar: &asteroide_radar::RadarService, prefs: &AppPrefs) {
+    for provider in ProviderKind::ALL {
+        let off = prefs
+            .disabled_providers
+            .iter()
+            .any(|p| p == provider.as_str());
+        radar.set_source_enabled(provider, !off);
+    }
+}
+
+/// Start or stop watching one provider, and remember it.
+pub async fn post_radar_source(
+    State(state): State<AppState>,
+    Json(change): Json<SourceSwitch>,
+) -> Response {
+    let store = PrefsStore::new_default();
+    let mut prefs = store.load_or_default();
+    let id = change.provider.as_str();
+    prefs.disabled_providers.retain(|p| p != id);
+    if !change.enabled {
+        prefs.disabled_providers.push(id.to_string());
+    }
+    if let Err(e) = store.save(&prefs) {
+        return err_resp(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
+    configure_sources(&state.radar, &prefs);
+    Json(json!({ "ok": true })).into_response()
 }
 
 pub async fn post_radar_clear(State(state): State<AppState>, Json(body): Json<Value>) -> Response {

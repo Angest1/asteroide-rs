@@ -2,7 +2,7 @@ use asteroide_domain::radar::{
     AgentPhase, ProviderKind, ProviderSourceStatus, RadarConfig, RadarSession, RadarSnapshot,
     SessionOrigin, TelemetryEvent, UsageProgress, UsageReport,
 };
-use asteroide_store::{RadarDb, RadarHistoryQuery, SessionDetail, StoreResult};
+use asteroide_store::{PrefsStore, RadarDb, RadarHistoryQuery, SessionDetail, StoreResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,8 +11,10 @@ use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
+use crate::agent_plan::{AgentPlan, PlanReader};
 use crate::causal_graph::build_causal_snapshot;
 use crate::graph::is_session_live;
+use crate::limits::LimitsEngine;
 use crate::parsers::now_ms;
 use crate::processes::{LiveProcesses, ProcessTracker};
 use crate::scanner::{ProviderRoots, TraceScanner};
@@ -24,6 +26,7 @@ const LEASE_RENEW_EVERY: Duration = Duration::from_secs(4);
 const PROCESSES_EVERY: Duration = Duration::from_secs(4);
 const USAGE_EVERY: Duration = Duration::from_secs(15);
 const SCANNER_TICK: Duration = Duration::from_millis(1000);
+const LIMITS_TICK: Duration = Duration::from_secs(2);
 /// How far back a session that is still running is looked for.
 const RUNNING_LOOKBACK_MS: i64 = 12 * 3_600_000;
 
@@ -52,6 +55,8 @@ pub struct RadarService {
     processes: RwLock<LiveProcesses>,
     usage_progress: RwLock<UsageProgress>,
     usage_cache: Mutex<Option<(u64, Instant, UsageReport)>>,
+    limits: LimitsEngine,
+    plans: Mutex<PlanReader>,
 }
 
 impl RadarService {
@@ -77,6 +82,8 @@ impl RadarService {
             processes: RwLock::new(LiveProcesses::default()),
             usage_progress: RwLock::new(UsageProgress::default()),
             usage_cache: Mutex::new(None),
+            limits: LimitsEngine::new(roots.clone(), PrefsStore::default_app_data_dir()),
+            plans: Mutex::new(PlanReader::new(&roots)),
         });
 
         // Initial synchronous scan of recent 24h logs so the very first snapshot is populated.
@@ -99,6 +106,14 @@ impl RadarService {
                     collector.collect(&bg.db, &bg.cancel, &bg.usage_progress);
                 }
                 bg.pause(USAGE_EVERY);
+            }
+        });
+        let bg = Arc::clone(&service);
+        std::thread::spawn(move || {
+            while !bg.cancel.is_cancelled() {
+                let collector = bg.is_collector.load(Ordering::Relaxed);
+                bg.limits.tick(&bg.db, collector, &bg.cancel);
+                bg.pause(LIMITS_TICK);
             }
         });
 
@@ -201,16 +216,16 @@ impl RadarService {
         }
         report.notes.insert(
             "cursor".into(),
-            "Cursor no guarda contadores de tokens en este equipo.".into(),
+            "Cursor does not save token counters on this computer.".into(),
         );
         report.notes.insert(
             "antigravity".into(),
-            "Incluye la app y el CLI agy. Antigravity IDE no guarda contadores.".into(),
+            "Includes the app and the agy CLI. Antigravity IDE does not save counters.".into(),
         );
         if report.total.unsplit_tokens > 0 {
             report.notes.insert(
                 "codex".into(),
-                "Codex borró la traza de algunos hilos. De ellos solo queda un total que incluye caché, por eso se muestra aparte.".into(),
+                "Codex deleted the trace of some threads. Only a total that includes cache is left, so it is shown apart.".into(),
             );
         }
         *cache = Some((current_ver, Instant::now(), report.clone()));
@@ -233,6 +248,27 @@ impl RadarService {
 
     pub fn db(&self) -> &RadarDb {
         &self.db
+    }
+
+    /// Whether the whole token history has been read.
+    pub fn usage_ready(&self) -> bool {
+        // When another process collects, this one only reads the result.
+        !self.is_collector.load(Ordering::Relaxed)
+            || self.usage_progress.read().expect("usage progress").complete
+    }
+
+    /// Steps that each recent agent wrote in its own plan.
+    pub fn agent_plans(&self) -> Vec<AgentPlan> {
+        self.plans.lock().expect("agent plans lock").refresh()
+    }
+
+    /// Usage limits of every provider (`ADR-0011`).
+    pub fn limits(&self) -> &LimitsEngine {
+        &self.limits
+    }
+
+    pub fn cancel_token(&self) -> &CancellationToken {
+        &self.cancel
     }
 
     pub fn hub(&self) -> &Arc<TelemetryHub> {
@@ -261,6 +297,15 @@ impl RadarService {
         let mut guard = self.config.write().expect("radar config lock");
         *guard = next.clone();
         next
+    }
+
+    /// Start or stop reading the history of one provider.
+    pub fn set_source_enabled(&self, provider: ProviderKind, enabled: bool) {
+        self.config
+            .write()
+            .expect("radar config lock")
+            .enabled_providers
+            .insert(provider, enabled);
     }
 
     pub fn poll_once(&self, lookback_hours: u64) -> usize {

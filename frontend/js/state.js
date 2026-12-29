@@ -129,8 +129,6 @@ export const S = {
   },
   searchDebounce: null,
   renderSigs: new Map(),
-  APP_MENU_ITEMS: [],
-  appMenu: element('div', 'app-menu hidden'),
   projectMenu: element('div', 'app-menu hidden'),
   isMobile: window.innerWidth <= 820,
   restoredSession: null,

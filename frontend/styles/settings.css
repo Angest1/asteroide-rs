@@ -1,0 +1,78 @@
+/* Settings window: sections on the left, one of them on the right (`D-057`). */
+.telemetry-dialog.settings-dialog { width: min(1080px, calc(100vw - 32px)); height: min(680px, calc(100vh - 32px)); max-height: none; }
+.telemetry-dialog.settings-dialog[open] { flex-direction: row; }
+.settings-side { display: flex; flex: 0 0 212px; flex-direction: column; gap: 14px; padding: 18px 12px; border-right: 1px solid var(--border); background: var(--sidebar); }
+.settings-side > h2 { padding: 0 10px; }
+.settings-tabs { display: flex; flex-direction: column; gap: 2px; }
+.settings-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.settings-tab .ui-icon { flex-shrink: 0; width: 15px; height: 15px; color: var(--muted); }
+.settings-tab:hover { background: var(--surface-hover); color: var(--text); }
+.settings-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.settings-tab[aria-selected="true"] .ui-icon { color: var(--accent); }
+.settings-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.settings-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 20px; }
+.settings-pane:not(.hidden) { display: flex; flex-direction: column; gap: 14px; }
+#settings-pane-sources:not(.hidden) { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.settings-wide { grid-column: 1 / -1; }
+#settings-pane-telemetry:not(.hidden) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
+.settings-column { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+#settings-pane-telemetry .telemetry-section { min-width: 0; }
+#settings-pane-telemetry .telemetry-snippet-pre { max-height: 150px; }
+#settings-pane-telemetry .telemetry-counters-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#telemetry-port-input { max-width: 110px; }
+.settings-card-title { margin: 0; font-size: 0.94rem; font-weight: 600; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 12px; border-top: 1px solid var(--border); }
+.settings-row:first-child { padding-top: 0; border-top: 0; }
+.settings-row-text { display: flex; flex: 1 1 240px; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; }
+.settings-row-text strong { font-weight: 600; }
+.settings-row-text small { font-size: 12px; line-height: 1.45; }
+.settings-row-side { flex: 0 1 auto; }
+.settings-row-side .is-danger { border-color: var(--danger-border); color: var(--danger-text); }
+.settings-row-side .is-danger:hover { background: var(--danger-soft); color: var(--danger-text); }
+.settings-choices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.settings-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.settings-choice:hover { background: var(--surface-hover); color: var(--text); }
+.settings-choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.settings-swatch { width: 26px; height: 18px; border: 1px solid var(--border-light); border-radius: 4px; background: linear-gradient(115deg, #0d0e15 62%, #60a5fa 62%); }
+.settings-swatch[data-theme="gray"] { background: linear-gradient(115deg, #161616 62%, #a855f7 62%); }
+.settings-swatch[data-theme="light"] { background: linear-gradient(115deg, #f4f6f8 62%, #2563eb 62%); }
+
+@media (max-width: 860px) {
+  #settings-pane-telemetry:not(.hidden) { grid-template-columns: minmax(0, 1fr); }
+  .settings-row { flex-wrap: wrap; gap: 10px; }
+  .settings-choices { justify-content: flex-start; }
+}
+@media (max-width: 640px) {
+  .telemetry-dialog.settings-dialog[open] { flex-direction: column; }
+  .settings-side { flex-basis: auto; padding: 12px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .settings-tabs { flex-direction: row; overflow-x: auto; }
+}

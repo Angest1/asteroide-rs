@@ -150,6 +150,7 @@ pub fn build_telemetry_router(state: TelemetryServerState) -> Router {
         .route("/v1/logs", post(handle_otlp_logs))
         .route("/hooks/{provider}", post(handle_provider_hook))
         .route("/hooks/mcp/progress", post(handle_mcp_progress_hook))
+        .route("/limits/claude", post(handle_claude_limits))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             optional_local_token_guard,
@@ -260,6 +261,26 @@ fn ingest_otlp(
         state.feed.ingest_hub_updates(res.feed_updates);
     }
     otlp_ok_response(format)
+}
+
+/// Percentages sent by AsteroIDE's Claude plugin (`ADR-0011`). The JSON content type keeps web
+/// pages out: a browser asks for permission before sending it, and nobody answers here.
+async fn handle_claude_limits(
+    State(state): State<TelemetryServerState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let is_json = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|t| t.split(';').next().map(str::trim) == Some("application/json"));
+    if !is_json {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+    match state.radar.limits().ingest_claude(state.radar.db(), &body) {
+        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true }))).into_response(),
+        Err(why) => (StatusCode::BAD_REQUEST, Json(json!({ "error": why }))).into_response(),
+    }
 }
 
 async fn handle_provider_hook(

@@ -80,6 +80,9 @@ pub async fn post_telemetry_config(
         return err_resp(StatusCode::INTERNAL_SERVER_ERROR, e);
     }
 
+    // The Claude plugin is written with these ports.
+    crate::limits_routes::configure_limits(&state.radar, &prefs);
+
     let hub = state.radar.hub();
     let prev = hub.listener_state();
     let token = if patch.rotate_token.unwrap_or(false)

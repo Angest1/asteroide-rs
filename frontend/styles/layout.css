@@ -1,27 +1,9 @@
 /* ============================================================
    layout.css — Canvas-First Radar Workspace + Code Tab + Overlay Drawer
-   Main screen = 100% full-viewport Radar (floating left live-chat cards + KPI HUD).
+   Main screen = 100% full-viewport Radar (floating left live-chat cards).
    Code tab = read-only Explorer/Git/Search + Code & Diff viewer.
    Observability drawer = floating right overlay (closed by default, zero canvas squeeze).
    ============================================================ */
-
-.readonly-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 9px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-@media (max-width: 1120px) {
-  .readonly-pill { display: none; }
-}
 
 /* Integrated Code & Project Inspection Tab (strictly read-only) */
 .radar-view-panel.radar-code-panel {
@@ -90,6 +72,90 @@
 }
 .code-sidebar .hidden { display: none; }
 
+/* Quick-switch list of active/working projects inside the Explorer sidebar */
+.sidebar-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 8px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.sidebar-projects-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.sidebar-projects-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  opacity: 0.8;
+}
+
+.sidebar-projects-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 152px;
+  overflow-y: auto;
+}
+
+.sidebar-project-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.sidebar-project-item:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.sidebar-project-item.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+.sidebar-project-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.sidebar-project-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-project-live {
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--diff-add);
+  padding: 1px 5px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--diff-add) 14%, transparent);
+  flex-shrink: 0;
+}
+
 .code-editor-pane {
   display: flex;
   flex-direction: column;
@@ -120,7 +186,7 @@
 }
 .editor-empty-state.hidden { display: none; }
 
-/* Floating Right Observability Drawer Overlay (closed by default, zero canvas compression) */
+/* Floating Right Control & Inspector Drawer (matching swe-orchestrator design, non-blocking on desktop) */
 .drawer-scrim {
   position: fixed;
   inset: 0;
@@ -130,27 +196,43 @@
 }
 .drawer-scrim.hidden { display: none; }
 
+@media (min-width: 901px) {
+  .drawer-scrim { display: none !important; }
+}
+
 .drawer.drawer-overlay {
   position: fixed;
-  top: 53px;
-  right: 0;
-  bottom: 0;
+  top: calc(80px + var(--space-2));
+  right: 10px;
+  bottom: var(--space-3);
   z-index: 75;
   display: flex;
   flex-direction: column;
-  width: min(410px, 94vw);
+  width: var(--rrd-width, 460px);
+  max-width: calc(100vw - 20px);
   min-height: 0;
-  background: color-mix(in srgb, var(--sidebar) 94%, transparent);
-  backdrop-filter: blur(14px);
-  border-left: 1px solid var(--border);
-  box-shadow: -14px 0 36px rgba(0, 0, 0, 0.36);
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
   overflow: hidden;
-  transform: translateX(0);
-  opacity: 1;
-  transition: transform 220ms var(--ease-out), opacity 180ms var(--ease-out);
 }
 .drawer.drawer-overlay.hidden {
   display: none;
+}
+
+.drawer-pane.drawer-pane-inspector {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.rrd-inspector-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .drawer.drawer-overlay #close-control {
@@ -160,7 +242,7 @@
 /* Keep toast notices centered and above the full-viewport Radar workspace and overlay drawer */
 .notice {
   left: 50%;
-  top: 68px;
+  top: 92px;
   z-index: 150;
 }
 

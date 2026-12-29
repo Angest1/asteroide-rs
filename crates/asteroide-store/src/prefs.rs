@@ -177,6 +177,14 @@ fn sanitize_workspace_path(raw: Option<String>) -> Option<String> {
         .filter(|s| !s.is_empty() && !s.contains('\0') && s.len() <= 1024)
 }
 
+/// Usage limits (`D-051`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LimitsPrefs {
+    /// Providers whose CLI must not be asked.
+    pub disabled_probes: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppPrefs {
@@ -193,6 +201,8 @@ pub struct AppPrefs {
     pub pip: PipPrefs,
     #[serde(default)]
     pub telemetry: TelemetryHubPrefs,
+    #[serde(default)]
+    pub limits: LimitsPrefs,
     #[serde(default = "default_locale")]
     pub locale: String,
 }
@@ -211,6 +221,7 @@ impl Default for AppPrefs {
             disabled_providers: Vec::new(),
             pip: PipPrefs::default(),
             telemetry: TelemetryHubPrefs::default(),
+            limits: LimitsPrefs::default(),
             locale: default_locale(),
         }
     }

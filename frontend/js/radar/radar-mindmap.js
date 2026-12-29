@@ -27,7 +27,9 @@ import {
   roundRectPath,
   sortNodesStable,
 } from './radar-anim.js';
-import { drawLogo, onLogoReady } from '../brand-logos.js';
+import { onLogoReady } from '../brand-logos.js';
+import { agentOf, drawMascot } from './status/mascot-canvas.js';
+import { t as tr } from '../i18n.js';
 import { drawIcon, nodeAction, nodeOps, phaseIcon, toneColor } from './radar-icons.js';
 import { nodeName } from './radar-model.js';
 import { phaseLabel, providerMeta } from './radar-graph.js';
@@ -248,8 +250,8 @@ export class RadarMindMapCanvas {
     if (targets.size > 0) this.hasInitialLayout = true;
     if (this.frame.hold === 'focus' && !targets.has(this.selectedId)) this.frame.set(null);
     if (autoFit || isFirst || (this.frame.on && !this.dragging)) this.fitToView(isFirst);
-    // Between updates nothing moves: the beats and the cards ask for their own frames.
-    this.alive = false;
+    // Between updates only the agents at work move: the beats and the cards ask for their own frames.
+    this.alive = !this.reducedMotion && this.nodes.some((n) => n.kind === 'session' && n.active);
     this.version += 1;
     this.loop.start();
   }
@@ -452,7 +454,7 @@ export class RadarMindMapCanvas {
     ctx.fillText(fitText(ctx, n.label, 132), -48, -2);
     ctx.fillStyle = pal.muted;
     ctx.font = `500 10.5px ${UI_FONT}`;
-    ctx.fillText('Proyecto', -48, 13);
+    ctx.fillText(tr('graph.kind.workspace'), -48, 13);
   }
 
   drawAgent(ctx, n, pal, isSel) {
@@ -471,7 +473,8 @@ export class RadarMindMapCanvas {
     ctx.lineWidth = isSel ? 2.6 : 1.6;
     ctx.strokeStyle = isSel ? pal.text : meta.color;
     ctx.stroke();
-    drawLogo(ctx, n.provider, 0, 0, r * 1.15, pal.text);
+    // At work it moves, so it is drawn with the motion and not in the layer that is kept.
+    if (!n.active || this.reducedMotion) drawMascot(ctx, agentOf(n), 0, 2, r * 1.05, { color: pal.text });
 
     // Name and phase on their own card, readable over the branches.
     const phase = phaseLabel(n.phase);
@@ -535,6 +538,13 @@ export class RadarMindMapCanvas {
     ctx.fillText(label, -w / 2 + 29, 4);
   }
 
+  /** Whether another node has the attention and this one is no part of it. */
+  isDimmed(n) {
+    const focusId = this.hoveredId || this.selectedId;
+    if (!focusId || n.id === focusId) return false;
+    return !this.edges.some((e) => (e.source === focusId && e.target === n.id) || (e.target === focusId && e.source === n.id));
+  }
+
   /** Steady rings of the live agents and the beat of a new action, on top of the scene. */
   paintMotion(ctx, now, pal) {
     ctx.save();
@@ -544,26 +554,33 @@ export class RadarMindMapCanvas {
       if (item.opacity <= 0.02) continue;
       const n = item.data;
       const age = this.flash.age(n.id, now);
+      // Same place and size as its card, also while it grows into view.
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.scale(item.scale, item.scale);
       if (n.kind === 'session') {
         const r = this.sessionRadius(n);
         if (n.active) {
           ctx.globalAlpha = item.opacity * 0.38;
           ctx.beginPath();
-          ctx.arc(item.x, item.y, r + 8, 0, Math.PI * 2);
+          ctx.arc(0, 0, r + 8, 0, Math.PI * 2);
           ctx.strokeStyle = phaseColor(n.phase, pal);
           ctx.lineWidth = 2;
           ctx.stroke();
+          ctx.globalAlpha = item.opacity * (this.isDimmed(n) ? 0.28 : 1);
+          drawMascot(ctx, agentOf(n), 0, 2, r * 1.05, { now, color: pal.text, propColor: pal.muted });
         }
         if (age !== null) {
           ctx.globalAlpha = item.opacity;
-          drawBeat(ctx, item.x - r, item.y - r, r * 2, r * 2, r, phaseColor(n.phase, pal), age);
+          drawBeat(ctx, -r, -r, r * 2, r * 2, r, phaseColor(n.phase, pal), age);
         }
       } else if (age !== null) {
         ctx.globalAlpha = item.opacity;
         const w = n.kind === 'workspace' ? 184 : this.leafBox(ctx, n).w;
         const h = n.kind === 'workspace' ? 48 : 30;
-        drawBeat(ctx, item.x - w / 2, item.y - h / 2, w, h, 10, n.kind === 'workspace' ? pal.accent : this.leafColor(n, pal).color, age);
+        drawBeat(ctx, -w / 2, -h / 2, w, h, n.kind === 'workspace' ? 14 : 10, n.kind === 'workspace' ? pal.accent : this.leafColor(n, pal).color, age);
       }
+      ctx.restore();
     }
     ctx.restore();
   }
