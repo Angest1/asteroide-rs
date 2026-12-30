@@ -71,7 +71,7 @@ export function actionKind(ev) {
     const action = ev.fileAction || 'read';
     return action === 'read' && IMAGE_TARGET.test(ev.targetPath) ? 'image' : action;
   }
-  if (ev.kind === 'turn_completed') return ev.status === 'interrupted' ? 'interrupted' : 'turn';
+  if (ev.kind === 'turn_completed') return ['interrupted', 'error'].includes(ev.status) ? ev.status : 'turn';
   if (ev.kind === 'session_started') return 'request';
   if (ev.kind === 'subagent_spawn') return 'subagent';
   if (ev.toolName) return TOOL_KINDS.find(([, pattern]) => pattern.test(ev.toolName))?.[0] || 'tool';

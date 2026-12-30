@@ -13,7 +13,7 @@ const flags = (b) => [b.key, b.joined && 'joined', b.resumes && 'resumes', b.spe
 describe('threads of the live chat', () => {
   it('joins what one conversation writes in a row, and after another task it is a normal card', () => {
     const blocks = toBlocks([
-      say('1', 'A', 'user', 0), say('2', 'A', 'assistant', 1), say('3', 'A', 'tool_event', 1),
+      say('1', 'A', 'user', 1), say('2', 'A', 'assistant', 1), say('3', 'A', 'tool_event', 1),
       say('4', 'B', 'assistant', 2), say('5', 'A', 'assistant', 3),
     ]);
     assert.deepEqual(tie(blocks, new Map()).map(flags), ['1 speaker', '2 joined speaker', '3 joined', '4 speaker', '5 speaker']);
@@ -29,14 +29,19 @@ describe('threads of the live chat', () => {
     const sessions = new Map([['kid', { parentSessionId: 'A' }]]);
     const blocks = toBlocks([
       say('1', 'kid', 'assistant', 0), say('2', 'other', 'assistant', 1),
-      say('3', 'kid', 'assistant', 2), say('4', 'kid', 'tool_event', 2), say('5', 'A', 'assistant', 3), say('6', 'kid', 'tool_event', 4),
+      say('3', 'kid', 'assistant', 2), say('4', 'kid', 'tool_event', 2.5), say('5', 'A', 'assistant', 3), say('6', 'kid', 'tool_event', 4),
     ]);
     assert.deepEqual(tie(blocks, sessions).map((b) => Boolean(b.nested)), [false, false, false, false, false, true]);
   });
 
-  it('starts a new bubble after a long pause of the same conversation', () => {
-    const blocks = toBlocks([say('1', 'A', 'assistant', 0), say('2', 'A', 'assistant', 11)]);
-    assert.deepEqual(tie(blocks, new Map()).map(flags), ['1 speaker', '2 resumes speaker']);
+  it('starts a new card when the time it shows is another', () => {
+    const blocks = toBlocks([say('1', 'A', 'assistant', 0), say('2', 'A', 'assistant', 0.9), say('3', 'A', 'assistant', 1)]);
+    assert.deepEqual(tie(blocks, new Map()).map(flags), ['1 speaker', '2 joined', '3 resumes speaker']);
+  });
+
+  it('does not put actions of different minutes in one card', () => {
+    const blocks = toBlocks([0, 0.5, 1, 1.2, 3].map((minute, i) => say(String(i), 'A', 'tool_event', minute)));
+    assert.deepEqual(blocks.map((b) => b.events.map((e) => e.id).join('')), ['01', '23', '4']);
   });
 
   it('gives a subagent, at any level, the root of its task', () => {

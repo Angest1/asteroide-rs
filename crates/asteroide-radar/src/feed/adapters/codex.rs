@@ -2,6 +2,7 @@
 
 use asteroide_domain::feed::{ChatRole, ToolSource};
 use asteroide_domain::radar::ProviderKind;
+use asteroide_domain::radar::TelemetryEventKind;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,7 @@ use super::{push, str_of, text};
 use crate::feed::tail::Line;
 use crate::feed::telemetry::push_telemetry;
 use crate::feed::FeedUpdate;
-use crate::parsers::{parse_codex_line, parse_ts_ms};
+use crate::parsers::{parse_codex_line, parse_ts_ms, CodexState};
 use crate::scanner::{file_stem, find_recent_files, link_codex_parent};
 
 pub fn adapter(home: &Path) -> JsonlAdapter {
@@ -24,6 +25,7 @@ pub fn adapter(home: &Path) -> JsonlAdapter {
                 stem: file_stem(file, "codex"),
                 file: file.to_path_buf(),
                 last_request: (String::new(), 0),
+                state: CodexState::default(),
             })
         },
     )
@@ -34,6 +36,7 @@ struct CodexLines {
     file: PathBuf,
     /// Some versions write each request twice, in two formats.
     last_request: (String, i64),
+    state: CodexState,
 }
 
 impl LineParser for CodexLines {
@@ -89,7 +92,13 @@ impl LineParser for CodexLines {
             }
             _ => {}
         }
-        let mut events = parse_codex_line(&line.text, &self.stem, "", mtime);
+        let mut events = parse_codex_line(&line.text, &self.stem, "", mtime, &mut self.state);
+        // A script, or the wait for one, says nothing by itself: what it did comes in its own lines.
+        events.retain(|ev| {
+            ev.command_summary.is_some()
+                || ev.kind != TelemetryEventKind::ToolCall
+                || !matches!(ev.tool_name.as_deref(), Some("exec" | "wait"))
+        });
         link_codex_parent(&self.file, &mut events);
         push_telemetry(
             events,
@@ -124,6 +133,8 @@ mod tests {
 {"timestamp":"2026-12-25T10:00:04Z","type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"Plan breve"}],"encrypted_content":"OCULTO"}}
 {"timestamp":"2026-12-25T10:00:05Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c1","input":"tools.exec_command({cmd:\"git status\"}); tools.exec_command({cmd:\"cargo test\"})"}}
 {"timestamp":"2026-12-25T10:00:06Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c1","output":"SALIDA"}}
+{"timestamp":"2026-12-25T10:00:06Z","type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c2","input":"tools.exec_command({cmd})"}}
+{"timestamp":"2026-12-25T10:00:06Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"i1","status":"failed","command":["pwsh.exe","-Command","npm test"],"aggregated_output":"SALIDA"}}}
 {"timestamp":"2026-12-25T10:00:07Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hecho"}]}}
 "#,
         );
@@ -136,6 +147,7 @@ mod tests {
                 (ChatRole::ThinkingSummary, "Plan breve".into()),
                 (ChatRole::ToolEvent, "exec git status [ok]".into()),
                 (ChatRole::ToolEvent, "exec cargo test [ok]".into()),
+                (ChatRole::ToolEvent, "exec_command npm test [error]".into()),
                 (ChatRole::Assistant, "Hecho".into()),
             ]
         );

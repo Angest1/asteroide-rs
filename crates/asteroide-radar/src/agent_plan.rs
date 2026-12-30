@@ -9,8 +9,11 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use crate::parsers::{now_ms, parse_ts_ms};
-use crate::scanner::{file_meta_len_mtime, file_stem, find_recent_files, ProviderRoots};
+use crate::parsers::{decode_antigravity_args, now_ms, parse_ts_ms};
+use crate::scanner::{
+    antigravity_transcripts_since, file_meta_len_mtime, file_stem, find_recent_files,
+    open_read_only, sqlite_stamp, ProviderRoots,
+};
 
 const LOOKBACK_MS: i64 = 6 * 3_600_000;
 const MAX_FILES: usize = 60;
@@ -18,6 +21,8 @@ const MAX_FILES: usize = 60;
 const TAIL_BYTES: u64 = 24 * 1024 * 1024;
 const MAX_STEPS: usize = 60;
 const MAX_TEXT: usize = 120;
+/// Closes the turn of an agent in the Claude app: no other call says that the last step is done.
+const WRAP_UP: &str = "mcp__ccd_turn__wrap_up";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,6 +61,14 @@ pub struct AgentPlan {
     pub eta_ms: Option<i64>,
 }
 
+/// Whose trace a line comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Claude,
+    Codex,
+    Antigravity,
+}
+
 #[derive(Debug, Default, Clone)]
 struct Plan {
     steps: Vec<PlanStep>,
@@ -68,6 +81,10 @@ struct Plan {
 }
 
 fn step(text: Option<&Value>, state: Option<&Value>) -> Option<PlanStep> {
+    // Nobody is going to do it any more: it would leave the plan unfinished for ever.
+    if matches!(state.and_then(Value::as_str), Some("skipped" | "cancelled")) {
+        return None;
+    }
     let text = text?.as_str()?.split_whitespace().collect::<Vec<_>>();
     let text = redact_secrets(&text.join(" "));
     if text.is_empty() {
@@ -156,6 +173,22 @@ impl Plan {
         self.finished(before, ts);
     }
 
+    /// The turn was delivered: the step in progress is done. The pending ones stay so, since an agent
+    /// also delivers while a subagent goes on with the rest. One that stops to ask the user something
+    /// is still where it was.
+    fn wrap_up(&mut self, input: &Value, ts: i64) {
+        if input.get("blocked").and_then(Value::as_bool) == Some(true) {
+            return;
+        }
+        let before = self.done();
+        for s in &mut self.steps {
+            if s.state == StepState::InProgress {
+                s.state = StepState::Completed;
+            }
+        }
+        self.finished(before, ts);
+    }
+
     /// Apply one call of a planning tool. Returns `false` for any other tool.
     fn apply(&mut self, tool: &str, input: &Value, ts: i64) -> bool {
         let list = |key: &str, text: &str| {
@@ -167,9 +200,22 @@ impl Plan {
                     .collect::<Vec<_>>()
             })
         };
+        // The name is too common to take it from any other connector.
+        if tool == WRAP_UP {
+            if self.steps.is_empty() {
+                return false;
+            }
+            self.wrap_up(input, ts);
+            self.updated_ms = ts;
+            return true;
+        }
         // Tools of a connector are called `mcp__<server>__<tool>`.
         match tool.rsplit("__").next().unwrap_or(tool) {
             "TodoWrite" => match list("todos", "content") {
+                Some(steps) => self.replace(steps, ts),
+                None => return false,
+            },
+            "update_steps" => match list("steps", "title") {
                 Some(steps) => self.replace(steps, ts),
                 None => return false,
             },
@@ -230,9 +276,11 @@ impl Plan {
 }
 
 /// `(session, tool, input, time)` of every planning call in one line of a trace.
-fn calls(line: &str, file_session: &str, is_codex: bool) -> Vec<(String, String, Value, i64)> {
-    const NAMES: [&str; 4] = [
+fn calls(line: &str, file_session: &str, source: Source) -> Vec<(String, String, Value, i64)> {
+    const NAMES: [&str; 6] = [
+        "update_steps\"",
         "update_plan\"",
+        "wrap_up\"",
         "TodoWrite\"",
         "TaskCreate\"",
         "TaskUpdate\"",
@@ -245,7 +293,26 @@ fn calls(line: &str, file_session: &str, is_codex: bool) -> Vec<(String, String,
     };
     let ts = parse_ts_ms(val.get("timestamp"), 0);
     let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_string);
-    if is_codex {
+    if source == Source::Antigravity {
+        let ts = parse_ts_ms(val.get("created_at"), 0);
+        return val
+            .get("tool_calls")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|call| {
+                let args = call.get("args").or_else(|| call.get("arguments"))?;
+                let args = decode_antigravity_args(args);
+                Some((
+                    format!("antigravity:{file_session}"),
+                    text(call, "name")?,
+                    args,
+                    ts,
+                ))
+            })
+            .collect();
+    }
+    if source == Source::Codex {
         let call = val.get("payload").and_then(|p| {
             (p.get("type")?.as_str()? == "function_call").then_some(())?;
             let input = serde_json::from_str(p.get("arguments")?.as_str()?).ok()?;
@@ -282,6 +349,10 @@ fn calls(line: &str, file_session: &str, is_codex: bool) -> Vec<(String, String,
 pub struct PlanReader {
     claude: PathBuf,
     codex: PathBuf,
+    antigravity: Vec<PathBuf>,
+    /// OpenCode keeps the list of each session in a table of its database.
+    opencode_db: PathBuf,
+    opencode_change: (u64, i64),
     offsets: HashMap<PathBuf, u64>,
     plans: BTreeMap<String, Plan>,
 }
@@ -291,6 +362,12 @@ impl PlanReader {
         Self {
             claude: roots.claude_projects.clone(),
             codex: roots.codex_sessions.clone(),
+            antigravity: roots
+                .antigravity()
+                .map(|(root, _)| root.to_path_buf())
+                .to_vec(),
+            opencode_db: roots.opencode_data.join("opencode.db"),
+            opencode_change: (0, 0),
             offsets: HashMap::new(),
             plans: BTreeMap::new(),
         }
@@ -300,14 +377,21 @@ impl PlanReader {
     pub fn refresh(&mut self) -> Vec<AgentPlan> {
         let now = now_ms();
         let cutoff = now - LOOKBACK_MS;
-        for (root, depth, is_codex) in [
-            (self.claude.clone(), 6, false),
-            (self.codex.clone(), 4, true),
+        for (root, depth, source) in [
+            (self.claude.clone(), 6, Source::Claude),
+            (self.codex.clone(), 4, Source::Codex),
         ] {
             for path in find_recent_files(&root, ".jsonl", depth, cutoff, MAX_FILES) {
-                let _ = self.read(&path, is_codex);
+                let session = file_stem(&path, "session");
+                let _ = self.read(&path, &session, source);
             }
         }
+        for root in self.antigravity.clone() {
+            for (session, path, _) in antigravity_transcripts_since(&root, cutoff) {
+                let _ = self.read(&path, &session, Source::Antigravity);
+            }
+        }
+        let _ = self.read_opencode(cutoff);
         self.plans.retain(|_, plan| plan.updated_ms >= cutoff);
         self.plans
             .iter()
@@ -322,7 +406,45 @@ impl PlanReader {
             .collect()
     }
 
-    fn read(&mut self, path: &Path, is_codex: bool) -> std::io::Result<()> {
+    fn read_opencode(&mut self, cutoff: i64) -> rusqlite::Result<()> {
+        let change = sqlite_stamp(&self.opencode_db);
+        if change == self.opencode_change {
+            return Ok(());
+        }
+        let Some(conn) = open_read_only(&self.opencode_db) else {
+            return Ok(());
+        };
+        let mut stmt = conn.prepare(
+            "SELECT session_id, content, status, MAX(time_updated) OVER (PARTITION BY session_id)
+             FROM todo
+             WHERE session_id IN (SELECT session_id FROM todo WHERE time_updated >= ?1)
+             ORDER BY session_id, position",
+        )?;
+        let mut lists: BTreeMap<String, (i64, Vec<PlanStep>)> = BTreeMap::new();
+        let mut rows = stmt.query([cutoff])?;
+        while let Some(row) = rows.next()? {
+            let list = lists
+                .entry(format!("opencode:{}", row.get::<_, String>(0)?))
+                .or_default();
+            list.0 = row.get(3)?;
+            let text = Value::from(row.get::<_, String>(1)?);
+            let state = Value::from(row.get::<_, String>(2)?);
+            if list.1.len() < MAX_STEPS {
+                list.1.extend(step(Some(&text), Some(&state)));
+            }
+        }
+        self.opencode_change = change;
+        for (id, (ts, steps)) in lists {
+            let plan = self.plans.entry(id).or_default();
+            if ts > plan.updated_ms {
+                plan.replace(steps, ts);
+                plan.updated_ms = ts;
+            }
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, path: &Path, session: &str, source: Source) -> std::io::Result<()> {
         let Some((len, _)) = file_meta_len_mtime(path).filter(|_| !is_denied_credential_path(path))
         else {
             return Ok(());
@@ -335,7 +457,6 @@ impl PlanReader {
         let mut file = File::open(path)?;
         file.seek(SeekFrom::Start(offset))?;
         let mut reader = BufReader::with_capacity(256 * 1024, file);
-        let session = file_stem(path, "session");
         let mut buf = Vec::new();
         loop {
             buf.clear();
@@ -344,7 +465,7 @@ impl PlanReader {
                 break;
             }
             offset += read as u64;
-            for (id, tool, input, ts) in calls(&String::from_utf8_lossy(&buf), &session, is_codex) {
+            for (id, tool, input, ts) in calls(&String::from_utf8_lossy(&buf), session, source) {
                 self.plans.entry(id).or_default().apply(&tool, &input, ts);
             }
         }
@@ -396,6 +517,26 @@ mod tests {
         // Ten minutes for each step, two left, five minutes already gone.
         assert_eq!(plan.eta_ms(25 * MIN), Some(15 * MIN));
         assert_eq!(plan.eta_ms(50 * MIN), None);
+    }
+
+    #[test]
+    fn a_delivered_turn_ends_only_the_step_in_progress() {
+        let list = items(&[("a", "completed"), ("b", "in_progress"), ("c", "pending")]);
+        let mut plan = Plan::default();
+        assert!(!plan.apply(WRAP_UP, &json!({ "recap": "x" }), 0), "no list");
+        plan.apply("update_plan", &list, 0);
+        plan.apply(WRAP_UP, &json!({ "recap": "x", "blocked": true }), MIN);
+        assert_eq!(states(&plan), "x>.", "it waits for the user");
+        assert!(!plan.apply("mcp__other__wrap_up", &json!({}), MIN));
+        assert_eq!(states(&plan), "x>.", "a tool of another connector");
+        plan.apply(WRAP_UP, &json!({ "recap": "x" }), 2 * MIN);
+        assert_eq!(
+            (states(&plan).as_str(), plan.eta_ms(2 * MIN)),
+            ("xx.", None)
+        );
+        // The next turn brings its own list.
+        plan.apply("update_plan", &items(&[("z", "in_progress")]), 3 * MIN);
+        assert_eq!(states(&plan), ">");
     }
 
     #[test]
@@ -475,6 +616,65 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_plans_of_antigravity_and_opencode() {
+        let dir = tempdir().unwrap();
+        let roots = ProviderRoots {
+            antigravity_cli_brain: dir.path().join("agy"),
+            opencode_data: dir.path().join("oc"),
+            ..Default::default()
+        };
+        let logs = dir.path().join("agy/conv/.system_generated/logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::create_dir_all(&roots.opencode_data).unwrap();
+        let now = now_ms();
+        // Each argument is JSON inside a string.
+        let steps = json!([{ "title": "a", "status": "done" }, { "title": "b", "status": "skipped" },
+            { "title": "c", "status": "in_progress" }]);
+        let line = json!({ "type": "PLANNER_RESPONSE", "created_at": now, "tool_calls": [
+            { "name": "update_steps", "args": { "steps": steps.to_string() } }] });
+        std::fs::write(logs.join("transcript.jsonl"), format!("{line}\n")).unwrap();
+        let db = rusqlite::Connection::open(roots.opencode_data.join("opencode.db")).unwrap();
+        db.execute_batch(&format!(
+            "CREATE TABLE todo(session_id TEXT, content TEXT, status TEXT, position INT, time_updated INT);
+             INSERT INTO todo VALUES('o','second','pending',1,{now}),('o','first','completed',0,1),
+                ('o','no','cancelled',2,{now}),('old','x','pending',0,1);"
+        ))
+        .unwrap();
+
+        let shown = |plans: Vec<AgentPlan>| {
+            plans
+                .into_iter()
+                .map(|p| {
+                    let steps: Vec<_> = p.steps.into_iter().map(|s| (s.text, s.state)).collect();
+                    (p.session_id, steps)
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut reader = PlanReader::new(&roots);
+        let s = |text: &str, state| (text.to_string(), state);
+        use StepState::*;
+        assert_eq!(
+            shown(reader.refresh()),
+            [
+                (
+                    "antigravity:conv".to_string(),
+                    vec![s("a", Completed), s("c", InProgress)]
+                ),
+                (
+                    "opencode:o".to_string(),
+                    vec![s("first", Completed), s("second", Pending)]
+                ),
+            ]
+        );
+        db.execute(
+            "UPDATE todo SET status='completed', time_updated=?1 WHERE content='second'",
+            [now + 5],
+        )
+        .unwrap();
+        assert_eq!(reader.refresh()[1].done, 2);
+    }
+
+    #[test]
     fn reads_both_providers_and_only_what_was_added() {
         let dir = tempdir().unwrap();
         let roots = ProviderRoots {
@@ -530,6 +730,16 @@ mod tests {
             .open(&trace)
             .unwrap()
             .write_all(claude(todo("completed"), None).as_bytes())
+            .unwrap();
+        assert_eq!(seen(reader.refresh())[0], ("claude:s1".to_string(), 1));
+
+        let line = claude(todo("in_progress"), None)
+            + &claude(json!({ "recap": "x" }), None).replace("TodoWrite", WRAP_UP);
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&trace)
+            .unwrap()
+            .write_all(line.as_bytes())
             .unwrap();
         assert_eq!(seen(reader.refresh())[0], ("claude:s1".to_string(), 1));
     }

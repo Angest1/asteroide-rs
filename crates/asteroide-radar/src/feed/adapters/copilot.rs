@@ -10,7 +10,7 @@ use super::{push, str_of, text};
 use crate::feed::tail::Line;
 use crate::feed::telemetry::push_telemetry;
 use crate::feed::FeedUpdate;
-use crate::parsers::{parse_copilot_line, parse_ts_ms};
+use crate::parsers::{parse_copilot_line, parse_ts_ms, CopilotState};
 use crate::scanner::{file_mtime_ms, read_copilot_workspace_yaml};
 
 pub fn adapter(home: &Path) -> JsonlAdapter {
@@ -78,7 +78,14 @@ impl LineParser for CopilotLines {
             _ => {}
         }
         push_telemetry(
-            parse_copilot_line(&line.text, &self.session, &self.workspace, mtime),
+            parse_copilot_line(
+                &line.text,
+                &self.session,
+                &self.workspace,
+                mtime,
+                // The chat does not show the end of a turn.
+                &mut CopilotState::default(),
+            ),
             ToolSource::Log,
             &id,
             out,

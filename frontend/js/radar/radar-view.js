@@ -566,10 +566,7 @@ export function initRadarMode({ onUpdate, onViewChange, onOpenFile, resolveFile,
     window.addEventListener('asteroide:drawer-inset', (e) => {
       R.rightInset = e.detail?.width || 0;
       applyCanvasInsets();
-      if (!e.detail?.open && R.rightDrawer?.isOpen) {
-        R.rightDrawer.disposeMedia();
-        R.rightDrawer.isOpen = false;
-      }
+      if (!e.detail?.open) R.rightDrawer?.hidden();
     });
   }
 

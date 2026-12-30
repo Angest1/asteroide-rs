@@ -128,6 +128,14 @@ export class RadarRightDrawer {
     this.onClose?.();
   }
 
+  /** The panel was hidden from outside (its own X, the button of the header): what it showed is no longer selected. */
+  hidden() {
+    if (!this.isOpen) return;
+    this.disposeMedia();
+    this.isOpen = false;
+    this.onClose?.();
+  }
+
   goBack() {
     this.disposeMedia();
     if (this.stack.length <= 1) { this.close(); return; }

@@ -4,7 +4,6 @@
  */
 export const FIRST_LOAD = 400;
 export const MAX_EVENTS = 1000;
-const GAP_MS = 10 * 60_000;
 
 const before = (a, b) => a.timestamp - b.timestamp || a.seq - b.seq;
 
@@ -70,15 +69,17 @@ export function eventMatches(ev, session, filters) {
   return sessionMatches(session, filters);
 }
 
+const minuteOf = (ev) => Math.floor(ev.timestamp / 60_000);
+
 /**
- * Blocks to draw: one per message, and one for each run of tool calls. `pause` marks the ones that
- * come long after the message before.
+ * Blocks to draw: one per message, and one for each run of tool calls. `pause` marks the ones of
+ * another minute than the message before: a card shows one time, so all it holds is of that time.
  */
 export function toBlocks(events) {
   const blocks = [];
   let last = null;
   for (const ev of events) {
-    const pause = Boolean(last) && ev.timestamp - last.timestamp > GAP_MS;
+    const pause = Boolean(last) && minuteOf(ev) !== minuteOf(last);
     const head = !last || last.sessionId !== ev.sessionId || pause;
     const block = blocks[blocks.length - 1];
     if (!head && ev.role === 'tool_event' && block.role === 'tool_event') block.events.push(ev);

@@ -24,3 +24,9 @@ describe('modelLabel', () => {
     assert.equal(modelLabel('<synthetic>'), '');
   });
 });
+
+it('a turn that failed is not shown as a finished one', async () => {
+  const { actionKind } = await import('../frontend/js/radar/radar-model.js');
+  const kind = (status) => actionKind({ kind: 'turn_completed', status });
+  assert.deepEqual(['completed', 'closed', 'interrupted', 'error'].map(kind), ['turn', 'turn', 'interrupted', 'error']);
+});

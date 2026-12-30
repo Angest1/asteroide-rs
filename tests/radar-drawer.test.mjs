@@ -37,6 +37,23 @@ describe('right panel of the radar', () => {
     assert.deepEqual(calls, [false, false, false, false, false]);
   });
 
+  it('lets go of the selection once, whether it closes itself or the shell hides it', () => {
+    for (const how of ['close', 'hidden']) {
+      let released = 0;
+      const drawer = new RadarRightDrawer(node(), {
+        onClose: () => { released += 1; },
+        // The shell answers a close of the drawer with the news that it is hidden.
+        onShowDrawer: (open) => { if (!open) drawer.hidden(); },
+      });
+      drawer[how]();
+      assert.equal(released, 0, `${how}: nothing was open`);
+      drawer.openNode({ id: 'sess:a', kind: 'session', label: 'A' });
+      drawer[how]();
+      drawer[how]();
+      assert.deepEqual([released, drawer.isOpen], [1, false], how);
+    }
+  });
+
   it('is built once for each thing opened, whatever news the radar sends', () => {
     const news = () => ({ sessions: [{ id: 'a', active: true, title: 'A' }], nodes: [], edges: [] });
     for (const kind of ['session', 'workspace', 'command']) {

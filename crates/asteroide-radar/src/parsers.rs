@@ -345,8 +345,12 @@ pub fn parse_claude_line(
                     _ => {}
                 }
             }
-            if val.pointer("/message/stop_reason").and_then(Value::as_str) == Some("end_turn") {
-                out.push(ctx.turn_done("completed"));
+            // A usage limit also ends the turn, with a message that the tool itself writes.
+            let failed = val.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true);
+            match val.pointer("/message/stop_reason").and_then(Value::as_str) {
+                Some("stop_sequence") if failed => out.push(ctx.turn_done("error")),
+                Some("end_turn" | "stop_sequence") => out.push(ctx.turn_done("completed")),
+                _ => {}
             }
         }
         // Only these are new: `api-request-blob` lines repeat old messages, and an old answer read
@@ -492,12 +496,22 @@ fn codex_script_commands(script: &str) -> Vec<String> {
         .collect()
 }
 
+/// What the earlier lines of a Codex trace say about the next ones.
+#[derive(Debug, Default)]
+pub struct CodexState {
+    /// Command read in a script -> its call, when it is the only one of that call.
+    shown: std::collections::HashMap<String, Option<String>>,
+    /// The turn ended: a command that ends later does not start it again.
+    resting: bool,
+}
+
 /// One line of Codex (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`).
 pub fn parse_codex_line(
     line: &str,
     session_id: &str,
     default_workspace: &str,
     fallback_ts: i64,
+    state: &mut CodexState,
 ) -> Vec<TelemetryEvent> {
     let Ok(val) = serde_json::from_str::<Value>(line.trim()) else {
         return Vec::new();
@@ -512,6 +526,11 @@ pub fn parse_codex_line(
         model: owned(payload, "model"),
     };
 
+    match ptype {
+        "task_started" | "user_message" => state.resting = false,
+        "turn_complete" | "task_complete" | "turn_aborted" => state.resting = true,
+        _ => {}
+    }
     match (str_of(&val, "type").unwrap_or(""), ptype) {
         ("session_meta", _) => {
             let mut ev = ctx.started(None);
@@ -551,6 +570,10 @@ pub fn parse_codex_line(
             if commands.is_empty() {
                 return vec![ctx.call(tool, &args, call_id)];
             }
+            let only = call_id.clone().filter(|_| commands.len() == 1);
+            for cmd in &commands {
+                state.shown.insert(cmd.clone(), only.clone());
+            }
             commands
                 .into_iter()
                 .map(|cmd| {
@@ -570,7 +593,7 @@ pub fn parse_codex_line(
         ("event_msg", "user_message") => {
             vec![ctx.started(str_of(payload, "message").and_then(clean_title))]
         }
-        ("event_msg", "item_completed") => codex_item(&ctx, payload.get("item")),
+        ("event_msg", "item_completed") => codex_item(&ctx, payload, state),
         ("event_msg", "exec_command_begin") => {
             let command = match payload.get("command") {
                 Some(Value::Array(parts)) => parts
@@ -601,9 +624,49 @@ pub fn parse_codex_line(
     }
 }
 
-fn codex_item(ctx: &Ctx, item: Option<&Value>) -> Vec<TelemetryEvent> {
-    let Some(item) = item else { return Vec::new() };
+/// The script of `exec` rarely holds its commands as text: the finished item is the one that has the
+/// real command, with its result and its times. Its output is never read (`D-011`).
+fn codex_item(ctx: &Ctx, payload: &Value, state: &mut CodexState) -> Vec<TelemetryEvent> {
+    let Some(item) = payload.get("item") else {
+        return Vec::new();
+    };
+    let ok = str_of(item, "status") != Some("failed");
+    let finished = |tool: &str, input: &Value| {
+        let mut ev = ctx.call(tool, input, owned(item, "id"));
+        let time = |key: &str| payload.get(key).and_then(Value::as_i64);
+        ev.timestamp_ms = time("started_at_ms").unwrap_or(ctx.ts);
+        ev.ended_at_ms = Some(time("completed_at_ms").unwrap_or(ctx.ts));
+        ev.status = Some(if ok { "ok" } else { "error" }.into());
+        if state.resting {
+            ev.phase = AgentPhase::Idle;
+        }
+        vec![ev]
+    };
     match str_of(item, "type").unwrap_or("") {
+        "CommandExecution" => {
+            let Some(command) = codex_command(item.get("command")) else {
+                return Vec::new();
+            };
+            // Already on screen since its script was read: only a failure is news.
+            if let Some(call) = state.shown.remove(&clean_command(&command)) {
+                return call
+                    .filter(|_| !ok)
+                    .map(|id| vec![ctx.call_done(&id, false)])
+                    .unwrap_or_default();
+            }
+            finished("exec_command", &serde_json::json!({ "command": command }))
+        }
+        "McpToolCall" => {
+            let part = |key: &str| str_of(item, key).unwrap_or("tool");
+            let tool = format!("mcp__{}__{}", part("server"), part("tool"));
+            finished(&tool, item.get("arguments").unwrap_or(&Value::Null))
+        }
+        "ImageView" => finished("view_image", item),
+        "Extension" => {
+            let tool = str_of(item, "kind").unwrap_or("tool").replace('.', "_");
+            let query = str_of(item, "query").unwrap_or("");
+            finished(&tool, &serde_json::json!({ "query": query }))
+        }
         "FileChange" => codex_changes(ctx, item.get("changes")),
         "UserMessage" => {
             let text = item.pointer("/content/0/text").and_then(Value::as_str);
@@ -611,6 +674,30 @@ fn codex_item(ctx: &Ctx, item: Option<&Value>) -> Vec<TelemetryEvent> {
         }
         _ => Vec::new(),
     }
+}
+
+/// `["powershell.exe", "-Command", "<command>"]` -> `<command>`.
+fn codex_command(command: Option<&Value>) -> Option<String> {
+    let parts: Vec<&str> = match command? {
+        Value::String(s) => vec![s],
+        Value::Array(parts) => parts.iter().filter_map(Value::as_str).collect(),
+        _ => return None,
+    };
+    let is_shell = parts.first().is_some_and(|p| {
+        let name = p
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(p)
+            .to_ascii_lowercase();
+        let name = name.strip_suffix(".exe").unwrap_or(&name);
+        matches!(name, "powershell" | "pwsh" | "cmd" | "bash" | "sh" | "zsh")
+    });
+    let text = if is_shell && parts.len() > 2 {
+        parts.last()?.to_string()
+    } else {
+        parts.join(" ")
+    };
+    (!text.trim().is_empty()).then_some(text)
 }
 
 fn codex_changes(ctx: &Ctx, changes: Option<&Value>) -> Vec<TelemetryEvent> {
@@ -635,7 +722,7 @@ fn codex_changes(ctx: &Ctx, changes: Option<&Value>) -> Vec<TelemetryEvent> {
 }
 
 /// Antigravity writes every argument as JSON inside a string: `"\"E:\\\\a.rs\""`.
-fn decode_antigravity_args(args: &Value) -> Value {
+pub(crate) fn decode_antigravity_args(args: &Value) -> Value {
     let Some(map) = args.as_object() else {
         return Value::Null;
     };
@@ -749,12 +836,19 @@ fn strip_user_request_tag(content: &str) -> &str {
     t.split("</USER_REQUEST>").next().unwrap_or(t)
 }
 
+/// Copilot ends a "turn" after each answer of the model: only one that asks for no tool is the end.
+#[derive(Debug, Default)]
+pub struct CopilotState {
+    goes_on: bool,
+}
+
 /// One line of GitHub Copilot (`~/.copilot/session-state/<uuid>/events.jsonl`).
 pub fn parse_copilot_line(
     line: &str,
     session_id: &str,
     default_workspace: &str,
     fallback_ts: i64,
+    state: &mut CopilotState,
 ) -> Vec<TelemetryEvent> {
     let Ok(val) = serde_json::from_str::<Value>(line.trim()) else {
         return Vec::new();
@@ -788,7 +882,22 @@ pub fn parse_copilot_line(
             })
             .unwrap_or_default(),
         "assistant.turn_start" => vec![ctx.thinking()],
+        "assistant.message" => {
+            // The messages of a subagent say nothing about the turn of its agent.
+            if str_of(data, "parentToolCallId").is_none() {
+                state.goes_on = data
+                    .get("toolRequests")
+                    .and_then(Value::as_array)
+                    .is_some_and(|calls| !calls.is_empty());
+            }
+            Vec::new()
+        }
+        "assistant.turn_end" if state.goes_on => Vec::new(),
         "assistant.turn_end" => vec![ctx.turn_done("completed")],
+        "abort" => {
+            state.goes_on = false;
+            vec![ctx.turn_done("interrupted")]
+        }
         "session.shutdown" => vec![ctx.turn_done("closed")],
         _ => Vec::new(),
     }
@@ -957,6 +1066,7 @@ mod tests {
             "r",
             "",
             0,
+            &mut CodexState::default(),
         );
         let commands: Vec<_> = ev
             .iter()
@@ -969,8 +1079,102 @@ mod tests {
             "r",
             "",
             0,
+            &mut CodexState::default(),
         );
         assert_eq!(done[0].call_id.as_deref(), Some("c1"));
+    }
+
+    #[test]
+    fn codex_items_tell_the_real_command_and_its_result() {
+        let mut st = CodexState::default();
+        let mut feed = |payload: Value| {
+            let kind = if payload["type"] == "custom_tool_call" {
+                "response_item"
+            } else {
+                "event_msg"
+            };
+            let line = serde_json::json!({ "type": kind, "payload": payload }).to_string();
+            parse_codex_line(&line, "r", "", 9, &mut st)
+        };
+        let item = |id: &str, command: &str, status: &str| {
+            serde_json::json!({ "type": "item_completed", "started_at_ms": 5, "completed_at_ms": 8,
+                "item": { "type": "CommandExecution", "id": id, "status": status,
+                    "command": ["C:\\\\pwsh.exe", "-Command", command], "aggregated_output": "SALIDA" } })
+        };
+        // The script hides its command in a variable.
+        let script = |id: &str, input: &str| serde_json::json!({ "type": "custom_tool_call", "name": "exec", "call_id": id, "input": input });
+        assert_eq!(
+            feed(script("c1", "tools.exec_command({cmd})"))[0].command_summary,
+            None
+        );
+        let ev = feed(item("i1", "cargo test", "failed")).remove(0);
+        assert_eq!(ev.command_summary.as_deref(), Some("cargo test"));
+        assert_eq!((ev.timestamp_ms, ev.ended_at_ms), (5, Some(8)));
+        assert_eq!(
+            (ev.status.as_deref(), ev.phase),
+            (Some("error"), AgentPhase::RunningCommand)
+        );
+        assert!(!format!("{ev:?}").contains("SALIDA"));
+
+        // One that the script does show is not repeated: only its failure is news.
+        feed(script("c2", "tools.exec_command({cmd:\"git status\"})"));
+        assert!(feed(item("i2", "git status", "completed")).is_empty());
+        feed(script("c3", "tools.exec_command({cmd:\"git push\"})"));
+        let failed = feed(item("i3", "git push", "failed")).remove(0);
+        assert_eq!(
+            (failed.call_id.as_deref(), failed.status.as_deref()),
+            (Some("c3"), Some("error"))
+        );
+
+        // What ends after the turn does not wake the agent up.
+        feed(serde_json::json!({ "type": "task_complete" }));
+        assert_eq!(
+            feed(item("i4", "npm run dev", "completed"))[0].phase,
+            AgentPhase::Idle
+        );
+    }
+
+    #[test]
+    fn copilot_ends_its_turn_only_without_more_tools() {
+        let mut st = CopilotState::default();
+        let mut feed = |kind: &str, data: Value| {
+            let line = serde_json::json!({ "type": kind, "data": data }).to_string();
+            parse_copilot_line(&line, "c", "", 0, &mut st)
+        };
+        feed(
+            "assistant.message",
+            serde_json::json!({ "toolRequests": [{ "name": "view" }] }),
+        );
+        feed(
+            "assistant.message",
+            serde_json::json!({ "toolRequests": [], "parentToolCallId": "t" }),
+        );
+        assert!(feed("assistant.turn_end", Value::Null).is_empty());
+        feed(
+            "assistant.message",
+            serde_json::json!({ "content": "Hecho", "toolRequests": [] }),
+        );
+        let end = feed("assistant.turn_end", Value::Null);
+        assert_eq!(end[0].kind, TelemetryEventKind::TurnCompleted);
+        let abort = feed("abort", serde_json::json!({ "reason": "user_initiated" }));
+        assert_eq!(abort[0].status.as_deref(), Some("interrupted"));
+    }
+
+    #[test]
+    fn a_claude_turn_stopped_by_a_limit_has_ended() {
+        let line = |error: bool, stop: &str| {
+            let line = serde_json::json!({ "type": "assistant", "sessionId": "s", "isApiErrorMessage": error,
+                "message": { "stop_reason": stop, "content": [{ "type": "text", "text": "x" }] } });
+            let last = parse_claude_line(&line.to_string(), "s", "", 0)
+                .pop()
+                .unwrap();
+            (last.kind, last.status)
+        };
+        let done = TelemetryEventKind::TurnCompleted;
+        assert_eq!(line(true, "stop_sequence"), (done, Some("error".into())));
+        assert_eq!(line(false, "end_turn"), (done, Some("completed".into())));
+        // It tries again by itself.
+        assert_eq!(line(true, "tool_use").0, TelemetryEventKind::PhaseChanged);
     }
 
     #[test]

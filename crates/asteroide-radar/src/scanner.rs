@@ -13,7 +13,8 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use crate::parsers::{
     clean_title, now_ms, parse_antigravity_line, parse_claude_line, parse_codex_line,
-    parse_copilot_line, parse_cursor_line, parse_opencode_part, AntigravityState,
+    parse_copilot_line, parse_cursor_line, parse_opencode_part, AntigravityState, CodexState,
+    CopilotState,
 };
 
 /// Folders are listed again at this pace; known files are checked on every tick.
@@ -150,6 +151,8 @@ pub struct TraceScanner {
     roots: ProviderRoots,
     session_workspaces: HashMap<String, String>,
     antigravity: HashMap<String, AntigravityState>,
+    codex: HashMap<String, CodexState>,
+    copilot: HashMap<String, CopilotState>,
     opencode: OpencodeState,
     listings: HashMap<PathBuf, (Instant, Vec<PathBuf>)>,
     /// Bytes already read, to skip unchanged files without asking the database.
@@ -162,6 +165,8 @@ impl TraceScanner {
             roots,
             session_workspaces: HashMap::new(),
             antigravity: HashMap::new(),
+            codex: HashMap::new(),
+            copilot: HashMap::new(),
             opencode: OpencodeState::default(),
             listings: HashMap::new(),
             offsets: HashMap::new(),
@@ -307,13 +312,18 @@ impl TraceScanner {
         for file in files {
             let session_id = file_stem(&file, "codex");
             let tail = self.tail(db, &file);
+            if tail.lines.is_empty() {
+                continue;
+            }
+            let mut state = self.codex.remove(&session_id).unwrap_or_default();
             for line in tail.head.iter().chain(&tail.lines) {
                 let ws = self.workspace_of(&session_id, "Codex Workspace");
-                let mut evs = parse_codex_line(line, &session_id, &ws, tail.mtime_ms);
+                let mut evs = parse_codex_line(line, &session_id, &ws, tail.mtime_ms, &mut state);
                 link_codex_parent(&file, &mut evs);
                 self.remember_workspace(&session_id, &evs, "Codex Workspace");
                 out.extend(evs);
             }
+            self.codex.insert(session_id, state);
         }
     }
 
@@ -400,8 +410,9 @@ impl TraceScanner {
             }
             let ws = read_copilot_workspace_yaml(&dir.join("workspace.yaml"))
                 .unwrap_or_else(|| "Copilot Workspace".into());
+            let state = self.copilot.entry(sid.clone()).or_default();
             for line in tail.head.iter().chain(&tail.lines) {
-                out.extend(parse_copilot_line(line, &sid, &ws, tail.mtime_ms));
+                out.extend(parse_copilot_line(line, &sid, &ws, tail.mtime_ms, state));
             }
         }
     }
@@ -592,7 +603,22 @@ impl TraceScanner {
             let idle_known = known.map(|(_, idle)| idle).unwrap_or(0);
             if s.idle > idle_known {
                 let mut ev = event(s.idle, AgentPhase::Idle, TelemetryEventKind::TurnCompleted);
-                ev.status = Some("completed".into());
+                // Older versions have no column for how it ended.
+                let outcome: Option<String> = conn
+                    .query_row(
+                        "SELECT idle_outcome FROM session_v2 WHERE id = ?1",
+                        [&s.id],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(None);
+                ev.status = Some(
+                    match outcome.as_deref() {
+                        Some("failed") => "error",
+                        Some("interrupted") => "interrupted",
+                        _ => "completed",
+                    }
+                    .into(),
+                );
                 out.push(ev);
             }
             self.opencode
